@@ -1,0 +1,39 @@
+import type { Data } from "./model";
+export function csv(d: Data, methods: string[]) {
+  const cell = (s: string) =>
+    '"' + (/^[\s]*[=+@-]/.test(s) ? "'" : "") + s.replaceAll('"', '""') + '"';
+  return (
+    "\ufeffDate,Type,Category,Amount,Currency,Description,Payment,Tags,Notes\r\n" +
+    d.transactions
+      .map((t) => {
+        const a = d.cats.find((a) => a.id === t.category);
+        return [
+          t.date,
+          t.type,
+          (a?.parent
+            ? d.cats.find((x) => x.id === a.parent)?.name + " / "
+            : "") + (a?.name || ""),
+          (t.amount / 100).toFixed(2),
+          t.currency,
+          t.description,
+          methods[t.method],
+          t.tags,
+          t.notes,
+        ]
+          .map(cell)
+          .join(",");
+      })
+      .join("\r\n")
+  );
+}
+export function download(body: string, ext: string) {
+  const a = document.createElement("a");
+  a.download = "finance-" + new Date().toISOString().slice(0, 10) + "." + ext;
+  a.href = URL.createObjectURL(
+    new Blob([body], {
+      type: ext === "json" ? "application/json" : "text/csv;charset=utf-8",
+    }),
+  );
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
