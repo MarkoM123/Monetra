@@ -101,7 +101,7 @@ export function Gate({ children }: { children: ReactNode }) {
   return (
     <main>
       <section>
-        <h2>Personal Finance Tracker</h2>
+        <h2>Monetra</h2>
         <form
           onSubmit={async (e) => {
             e.preventDefault();

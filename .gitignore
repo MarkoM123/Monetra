@@ -1,2 +1,8 @@
 node_modules
 dist
+out/
+*.p12
+*.jks
+*.keystore
+*.apk
+.env*

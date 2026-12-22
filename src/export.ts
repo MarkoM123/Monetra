@@ -27,6 +27,10 @@ export function csv(d: Data, methods: string[]) {
   );
 }
 export function download(body: string, ext: string) {
+  if (window.MonetraNative) {
+    window.MonetraNative.save(body, ext);
+    return;
+  }
   const a = document.createElement("a");
   a.download = "finance-" + new Date().toISOString().slice(0, 10) + "." + ext;
   a.href = URL.createObjectURL(

@@ -69,13 +69,19 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
   return (
     <>
       <div className="printonly">
-        <h1>Personal Finance Tracker</h1>
+        <h1>Monetra</h1>
         {month(m)}
       </div>
       {analytics && (
         <header>
           <h2>{l("Analiza", "Analytics")}</h2>
-          <button onClick={() => window.print()}>
+          <button
+            onClick={() =>
+              window.MonetraNative
+                ? window.MonetraNative.print()
+                : window.print()
+            }
+          >
             <Printer size={18} /> PDF
           </button>
         </header>

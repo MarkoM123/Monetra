@@ -117,7 +117,7 @@ function App() {
           ) : (
             <div>
               <img src="./192.png" />
-              Personal Finance Tracker
+              Monetra
             </div>
           )}
           <button aria-label="Settings" onClick={() => go("settings")}>
@@ -223,5 +223,9 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </Gate>,
 );
-if ("serviceWorker" in navigator && import.meta.env.PROD)
+if (
+  !window.MonetraNative &&
+  "serviceWorker" in navigator &&
+  import.meta.env.PROD
+)
   navigator.serviceWorker.register("./sw.js");

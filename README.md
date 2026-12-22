@@ -1,6 +1,31 @@
-# Personal Finance Tracker 1.0
+# Monetra
 
 Aplikacija za jednu osobu radi lokalno u pregledaču. Početna podešavanja su srpski (latinica), EUR, tamna tema i prvi dan kalendarskog meseca. Početna baza ima kategorije bez transakcija.
+
+## Instalacija i objava
+
+- [Početni potpisani APK 1.0.1](https://github.com/MarkoM123/Monetra/raw/refs/heads/main/android/initial/Monetra.apk) i [SHA-256](android/initial/Monetra.apk.sha256). Za novija izdanja pogledajte [Releases](https://github.com/MarkoM123/Monetra/releases).
+- Na Androidu 8+ sa ažurnim Android System WebView otvorite preuzet APK. Ako Android zatraži, dozvolite instalaciju iz tog izvora samo za vreme instaliranja, pa opozovite dozvolu. Paket rs.monetra.personal sadrži lokalne web resurse, ne zahteva pristup internetu i koristi sistemski birač dokumenata za uvoz i izvoz. Za PDF je potrebna Android usluga štampanja. APK je izrađen Android SDK alatima uz Java WebView, bez Capacitor-a. Nije testiran na fizičkom uređaju.
+- [PWA](https://markom123.github.io/Monetra/) postaje dostupna nakon aktiviranja [Pages](https://github.com/MarkoM123/Monetra/settings/pages) → Source → GitHub Actions i uspešnog pokretanja [Monetra workflow-a](https://github.com/MarkoM123/Monetra/actions/workflows/monetra.yml) na main. Otvorite adresu u Chrome-u i instalirajte kroz meni.
+- PWA i APK ne dele podatke. Za prelazak ručno prenesite JSON kroz Opcije. Uvoz zamenjuje prethodnu evidenciju u ciljnoj aplikaciji. Sačuvajte kopiju pre ažuriranja ili deinstalacije.
+
+## GitHub Actions i potpisivanje
+
+Push na main ili ručni Run workflow pokreće lint, testove, TypeScript, Vite, pripremu PWA i APK. Kada Pages nije aktivan, objava web verzije se preskače uz upozorenje. Bez tajni Android job proverava izgradnju sa privremenim ključem i za objavu koristi isključivo prethodno potpisanu verziju 1.0.1. Privremeni paket se ne distribuira.
+
+Za automatsku objavu budućih verzija istim potpisom, vlasnik postavlja dve tajne u Settings → Secrets and variables → Actions. Iz privatnog paketa za potpisivanje sačuvajte Monetra.p12 i password.txt van repozitorijuma. Na svom računaru uz prijavljeni GitHub CLI, u direktorijumu sa ključem pokrenite
+
+    base64 -w0 Monetra.p12 | gh secret set MONETRA_KEYSTORE_BASE64 --repo MarkoM123/Monetra
+    gh secret set MONETRA_STORE_PASSWORD --repo MarkoM123/Monetra < password.txt
+
+Na Windows PowerShell-u uz GitHub CLI koristite
+
+    [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path ./Monetra.p12).Path)) | gh secret set MONETRA_KEYSTORE_BASE64 --repo MarkoM123/Monetra
+    (Get-Content ./password.txt -Raw).Trim() | gh secret set MONETRA_STORE_PASSWORD --repo MarkoM123/Monetra
+
+Ne stavljajte ključ i lozinku u Git ili u logove. Čuvajte ih odvojeno na sigurnom. Proverite ko ima pravo izmene workflow-a. Otisak sertifikata SHA-256 je c7c662803f112b04117b7b73dc22984b037607ee49a22223b9baaceb55a530de.
+
+Za ručnu izgradnju na Linuxu potrebni su JDK 21, Android SDK platforma 35, build-tools 35.0.0 i zip. Posle npm ci i npm run build podesite ANDROID_HOME, KEYSTORE, STORE_PASSWORD i veći VERSION_CODE, pa pokrenite bash android/build.sh. Rezultat je out/Monetra.apk.
 
 ## Pokretanje
 
@@ -63,4 +88,4 @@ IndexedDB je vezan za profil i origin. Brisanje podataka sajta, gubitak uređaja
 
 ## Granice provere
 
-Produkcijska verzija je proverena u Chromiumu sa mobilnim prikazom 360 × 800. Provera uključuje manifest i uslove instalacije, CRUD, JSON, PDF izlaz, navigaciju, temu, budžet, ciljeve, kategorije, PIN, ponavljanja i ponovno pokretanje bez mreže. Provera na fizičkom Honor telefonu, MagicOS-u, Android WebView-u i izgradnja Docker slike nisu obavljene. Isporuka je PWA bez APK-a, biometrije ili sinhronizacije. Jezik interfejsa može biti srpski ili engleski. Imena kategorija su podaci i ostaju kako su sačuvana. Za ličnu upotrebu aplikacija čita celu evidenciju u memoriju. Nije testirana sa višegodišnjim evidencijama velike zapremine.
+Produkcijska verzija je proverena u Chromiumu sa mobilnim prikazom 360 × 800. Provera uključuje manifest i uslove instalacije, CRUD, JSON, PDF izlaz, navigaciju, temu, budžet, ciljeve, kategorije, PIN, ponavljanja i ponovno pokretanje bez mreže. Provera na fizičkom Honor telefonu, MagicOS-u, Android WebView-u i izgradnja Docker slike nisu obavljene. PWA i APK imaju odvojene baze. Biometrija i automatska sinhronizacija nisu uključene. Jezik interfejsa može biti srpski ili engleski. Imena kategorija su podaci i ostaju kako su sačuvana. Za ličnu upotrebu aplikacija čita celu evidenciju u memoriju. Nije testirana sa višegodišnjim evidencijama velike zapremine.
