@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2 Android preview (unreleased)
+- Opt-in native notification queue, offline review, mapping, rule learning and duplicate suggestions.
+- Cards, dated financial positions and CSV/XLSX review. Dexie v4 adds optional extensions.
+- Physical device validation pending. See ANDROID-PREVIEW.md.
+
 ## 1.1.0
 - Fixed repository SHA-256 checkout and explicit Pages deployment.
 - Versioned data migration, original v1 backup checkpoint and pre-restore checkpoint.

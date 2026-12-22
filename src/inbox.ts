@@ -53,6 +53,23 @@ export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
   )
     throw Error("Prenos / Transfer");
   d.transactions.push(t);
+  for (const other of options(d).events) {
+    if (
+      other.id !== e.id &&
+      !other.posted &&
+      ["review", "unknown"].includes(other.state) &&
+      other.amount === t.amount &&
+      other.currency === t.currency &&
+      Math.abs(days(other.date, t.date)) <= 5 &&
+      (!other.account ||
+        other.account === t.account ||
+        other.account === t.transfer?.to)
+    ) {
+      other.related = t.id;
+      if (!["refund", "reversal"].includes(other.type))
+        other.state = "duplicate";
+    }
+  }
   e.posted = t.id;
   e.state = automatic ? "automatic" : "confirmed";
 }
@@ -87,7 +104,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     (t) =>
       t.amount === e.amount &&
       t.currency === e.currency &&
-      Math.abs(days(t.date, e.date)) <= (statementAccount ? 5 : 1) &&
+      Math.abs(days(t.date, e.date)) <= 5 &&
       (!a || t.account === a.id || t.transfer?.to === a.id),
   );
   e.related = prior?.posted || match?.id;

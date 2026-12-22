@@ -85,7 +85,29 @@ export function Entry({ tx, rule, kind }: Editor) {
                 } as Classification)
               : undefined,
         };
+        const detected = tx && d.inbox?.events.find((e) => e.posted === tx.id);
+        const alias = detected?.original || detected?.merchant;
+        const remember =
+          alias &&
+          type === "out" &&
+          !repeat &&
+          item.category &&
+          item.category !== tx?.category &&
+          !d.inbox?.rules.some(
+            (r) => r.alias.toLowerCase() === alias.toLowerCase(),
+          ) &&
+          confirm(
+            l("Zapamtiti kategoriju za ", "Remember category for ") +
+              alias +
+              "?",
+          );
         finish((d) => {
+          if (remember && alias && item.category)
+            d.inbox?.rules.push({
+              alias,
+              merchant: detected!.merchant.slice(0, 80),
+              category: item.category,
+            });
           if (type === "move" && !item.transfer && (!tx || tx.transfer))
             throw Error(
               l("Izaberite odredišni račun", "Select destination account"),

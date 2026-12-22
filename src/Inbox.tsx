@@ -58,7 +58,8 @@ export function Monitor() {
   }, [save]);
   return (
     <button onClick={() => go("inbox")}>
-      {label} · {l("Automatika i izvodi", "Automation & statements")} (
+      {label && label + " · "}{" "}
+      {l("Automatika i izvodi", "Automation & statements")} (
       {d.inbox?.events.filter((e) =>
         ["review", "duplicate", "unknown"].includes(e.state),
       ).length || 0}
@@ -96,6 +97,12 @@ function Review({ e }: { e: Evidence }) {
         {e.source} · {e.original} · {e.type} · {e.score}/100{" "}
         {e.last && "••" + e.last} {e.risk && "⚠"}
       </p>
+      {["refund", "reversal"].includes(e.type) && (
+        <p>
+          Proverite vezu sa kupovinom. Ručno knjiženje kao priliv povećava
+          prijavljene prihode.
+        </p>
+      )}
       {target && (
         <p>
           Veza · {target.date} {target.description}{" "}
@@ -109,7 +116,17 @@ function Review({ e }: { e: Evidence }) {
               ev.preventDefault();
               const f = new FormData(ev.currentTarget),
                 v = (k: string) => String(f.get(k) || "");
-              if (e.related && !confirm("Moguće dupliranje. Knjižiti zasebno?"))
+              if (
+                (e.related ||
+                  d.transactions.some(
+                    (t) =>
+                      t.account === v("account") &&
+                      t.amount ===
+                        Number(v("amount").replace(",", ".")) * 100 &&
+                      t.date === v("date"),
+                  )) &&
+                !confirm("Moguće dupliranje. Knjižiti zasebno?")
+              )
                 return;
               void save((data) => {
                 const b = options(data),

@@ -152,3 +152,23 @@ test("statement review, same payment, replay and invalid sign", () => {
     ),
   );
 });
+test("earlier statement review acquires a matching later payment", () => {
+  const d = setup();
+  stage(
+    d,
+    [
+      {
+        description: "Maxi",
+        date: today(),
+        currency: "EUR",
+        n: 1200,
+        out: true,
+      },
+    ],
+    d.accounts[0].id,
+    "file",
+  );
+  ingest(d, r);
+  assert.equal(d.transactions.length, 1);
+  assert.equal(options(d).events[1].state, "duplicate");
+});

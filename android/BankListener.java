@@ -52,9 +52,9 @@ public final class BankListener extends NotificationListenerService {
                     if(v!=null&&v.length()>0&&b.indexOf(v.toString())<0)b.append(v).append("\n");
                 }
                 String s=b.toString();
-                if(s.matches("(?isu).*\\b(otp|pin|cvv2?|cvc2?|password|lozinka|kod|code|token|šifra|sifra)\\b.*")
+                if(s.matches("(?isu).*\\b(otp|pin|passcode|security|password|verification|verifikacija|jednokratn[a-z]*|cvv2?|cvc2?|password|lozinka|kod|code|token|šifra|sifra)\\b.*")
                     ||!s.matches("(?isu).*(rsd|eur|usd|chf|gbp|€|£|[$]|kartic|card|plać|placanj|payment|transakc|refund|uplata|isplata|stanje|balance|purchase|transfer|withdraw).*"))return;
-                s=s.replaceAll("(?:[0-9][ -]?){12,19}","[redacted]");
+                s=s.replaceAll("(?:[0-9][ .-]?){12,19}","[redacted]");
                 if(s.length()>4096)s="[oversize]";
                 String key=hash(sb.getKey()),id=hash(key+"|"+sb.getPostTime()+"|"+s);
                 JSONObject obj=new JSONObject().put("id",id).put("key",key).put("source",source).put("time",sb.getPostTime()).put("text",s);

@@ -100,6 +100,13 @@ export function detect({ text, time, ...event }: Raw) {
     ? [supplied[3], supplied[2], supplied[1]].join("-")
     : s.match(/\b\d{4}-\d\d-\d\d\b/)?.[0] || day;
   const risk =
+    /(?:^|[^a-z])(?:no|rejected|unsuccessful|void|blokiran|odbijen|nije|neuspešno|neuspesno|pokušaj|pokusaj|unsuccessful|error|expired|fraud|otkazano|povrat|unsuccessful)(?:$|[^a-z])/i.test(
+      s,
+    ) ||
+    /(\d[ '’]\d|\d\.\d+\.\d+|\d,\d+,\d+|\*\*\d{4}.*\*\*\d{4}|\d[.,]\s+\d)/.test(
+      s,
+    ) ||
+    /\b(?:JPY|CAD|AUD|BAM|HRK|HUF|RON|TRY|CNY|PLN)\b/i.test(s) ||
     /\d \d{3}\b|[?]|(?:not|nije|nije bilo|never|ako|if|attempt|limit|example|primer|do not|nije uspešna)\b|[$]/i.test(
       s,
     ) ||

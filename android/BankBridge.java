@@ -16,7 +16,7 @@ public final class BankBridge {
         SharedPreferences p=BankListener.prefs(a);
         return new JSONObject().put("on",p.getBoolean("on",false)).put("apps",new JSONArray(p.getStringSet("apps",Collections.emptySet())))
             .put("days",p.getInt("days",7)).put("connected",BankListener.connected)
-            .put("granted",a.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(a,BankListener.class)))
+            .put("granted",android.os.Build.VERSION.SDK_INT<27?BankListener.connected:a.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(a,BankListener.class)))
             .put("error",p.getBoolean("error",false)).put("expired",p.getBoolean("expired",false)).toString();
     }
     @JavascriptInterface public String apps() throws JSONException{

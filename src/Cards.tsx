@@ -45,11 +45,11 @@ export function Cards() {
             if (
               await save((data) => {
                 const a = data.accounts.find((x) => x.id === v("account"))!;
-                if (/(?:\d[ -]?){12}/.test(v("name") + v("bank")))
+                if (/(?:\d[ -]?){12}/.test(v("cardName") + v("bank")))
                   throw Error("Samo poslednje 4 cifre");
                 (data.cards ??= []).push({
                   id: uid(),
-                  name: v("name"),
+                  name: v("cardName"),
                   bank: v("bank"),
                   last: v("last") || undefined,
                   account: a.id,
@@ -63,7 +63,7 @@ export function Cards() {
               form.reset();
           }}
         >
-          <input required name="name" placeholder="Naziv kartice" />
+          <input required name="cardName" placeholder="Naziv kartice" />
           <input required name="bank" placeholder="Izdavalac" />
           <input
             name="last"
