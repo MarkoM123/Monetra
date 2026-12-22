@@ -1,0 +1,88 @@
+package rs.monetra.personal;
+
+import android.app.Notification;
+import android.content.*;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.security.keystore.*;
+import android.service.notification.*;
+import android.util.Base64;
+import java.security.*;
+import javax.crypto.*;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.*;
+
+public final class BankListener extends NotificationListenerService {
+    static volatile boolean connected;
+    static SharedPreferences prefs(Context c){return c.getSharedPreferences("monitor",0);}
+    static SQLiteDatabase queue(Context c){
+        SQLiteDatabase db=c.openOrCreateDatabase("inbox.db",0,null);
+        db.execSQL("CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, ts INTEGER, iv BLOB, body BLOB)");
+        long limit=System.currentTimeMillis()-86400000L*prefs(c).getInt("days",7);
+        int expired=db.delete("events","ts<?",new String[]{String.valueOf(limit)});
+        if(expired>0) prefs(c).edit().putBoolean("expired",true).apply();
+        return db;
+    }
+    static Key key() throws Exception{
+        KeyStore ks=KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        if(ks.containsAlias("inbox-v1"))return ks.getKey("inbox-v1",null);
+        KeyGenerator g=KeyGenerator.getInstance("AES","AndroidKeyStore");
+        g.init(new KeyGenParameterSpec.Builder("inbox-v1",KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());
+        return g.generateKey();
+    }
+    static String hash(String s)throws Exception{
+        return Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8")),2);
+    }
+    public void onListenerConnected(){connected=true;}
+    public void onListenerDisconnected(){connected=false;}
+    // A dismissal is not a cancellation of a payment. Keep the original event.
+    public void onNotificationPosted(StatusBarNotification sb){
+        synchronized(BankListener.class){
+            SharedPreferences p=prefs(this);
+            String source=sb.getPackageName();
+            if(!p.getBoolean("on",false)||!p.getStringSet("apps",java.util.Collections.emptySet()).contains(source))return;
+            try{
+                Notification n=sb.getNotification();
+                if(n.visibility==Notification.VISIBILITY_SECRET||(n.flags&Notification.FLAG_GROUP_SUMMARY)!=0)return;
+                StringBuilder b=new StringBuilder();
+                for(String k:new String[]{Notification.EXTRA_TITLE,Notification.EXTRA_TEXT,Notification.EXTRA_BIG_TEXT}){
+                    CharSequence v=n.extras.getCharSequence(k);
+                    if(v!=null&&v.length()>0&&b.indexOf(v.toString())<0)b.append(v).append("\n");
+                }
+                String s=b.toString();
+                if(s.matches("(?isu).*\\b(otp|pin|cvv2?|cvc2?|password|lozinka|kod|code|token|šifra|sifra)\\b.*")
+                    ||!s.matches("(?isu).*(rsd|eur|usd|chf|gbp|€|£|[$]|kartic|card|plać|placanj|payment|transakc|refund|uplata|isplata|stanje|balance|purchase|transfer|withdraw).*"))return;
+                s=s.replaceAll("(?:[0-9][ -]?){12,19}","[redacted]");
+                if(s.length()>4096)s="[oversize]";
+                String key=hash(sb.getKey()),id=hash(key+"|"+sb.getPostTime()+"|"+s);
+                JSONObject obj=new JSONObject().put("id",id).put("key",key).put("source",source).put("time",sb.getPostTime()).put("text",s);
+                Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.ENCRYPT_MODE,key());
+                cipher.updateAAD(id.getBytes("UTF-8"));
+                byte[] payload=cipher.doFinal(obj.toString().getBytes("UTF-8"));
+                try(SQLiteDatabase db=queue(this)){
+                    db.execSQL("INSERT OR IGNORE INTO events VALUES(?,?,?,?)",new Object[]{id,sb.getPostTime(),cipher.getIV(),payload});
+                }
+            }catch(Exception error){p.edit().putBoolean("error",true).apply();}
+        }
+    }
+    static synchronized String read(Context c,String ack)throws Exception{
+        JSONArray rows=new JSONArray();
+        try(SQLiteDatabase db=queue(c)){
+            if(ack!=null){
+                if(ack.equals("*"))db.delete("events",null,null);
+                else db.delete("events","id=?",new String[]{ack});
+            }else try(Cursor cur=db.rawQuery("SELECT id,iv,body FROM events ORDER BY ts,rowid LIMIT 25",null)){
+                while(cur.moveToNext()){
+                    Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+                    cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,cur.getBlob(1)));
+                    cipher.updateAAD(cur.getString(0).getBytes("UTF-8"));
+                    rows.put(new JSONObject(new String(cipher.doFinal(cur.getBlob(2)),"UTF-8")));
+                }
+            }
+        }
+        return rows.toString();
+    }
+}

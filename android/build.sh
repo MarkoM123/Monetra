@@ -18,7 +18,7 @@ cp public/512.png "$work/res/drawable-nodpi/icon.png"
     --version-code "$code" --version-name "${VERSION_NAME:-1.1.$code}" -A dist "$work/resources.zip"
 compiler=(javac)
 if [[ -n "${ECJ:-}" ]]; then compiler=(java -jar "$ECJ"); fi
-"${compiler[@]}" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" android/MainActivity.java
+"${compiler[@]}" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" android/*.java
 "$tools/d8" --min-api 26 --lib "$platform" --output "$work" "$work"/classes/rs/monetra/personal/*.class
 (cd "$work" && zip -q app.apk classes.dex)
 "$tools/zipalign" -f 4 "$work/app.apk" "$work/aligned.apk"

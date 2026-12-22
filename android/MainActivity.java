@@ -82,6 +82,7 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
+        web.addJavascriptInterface(new BankBridge(this), "BankInbox");
         web.addJavascriptInterface(new Documents(), "MonetraNative");
         web.loadUrl(HOME);
     }
