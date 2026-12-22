@@ -1,7 +1,7 @@
 name: Monetra
 on:
   push:
-    branches: [main]
+    branches: [main, android-inbox]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +13,6 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout exact revision (SHA-1 or SHA-256)
@@ -58,6 +57,21 @@ jobs:
           done
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_v11.py
+          TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_inbox.py
+      - uses: actions/setup-java@v5
+        if: github.ref != 'refs/heads/main'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify preview APK without production keys
+        if: github.ref != 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          export KEYSTORE="$RUNNER_TEMP/preview.p12"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          export STORE_PASSWORD=$(openssl rand -hex 24)
+          keytool -genkeypair -alias monetra -keyalg RSA -validity 2 -dname CN=Test -storetype PKCS12 -keystore "$KEYSTORE" -storepass:env STORE_PASSWORD
+          VERSION_NAME=1.2-preview VERSION_CODE=111 bash android/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Monetra-PWA
@@ -67,6 +81,7 @@ jobs:
         with:
           path: dist/
   pages:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -81,6 +96,7 @@ jobs:
       - uses: actions/deploy-pages@v4
         id: deployment
   android:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -159,6 +175,7 @@ jobs:
             gh release create "v$VERSION" out/Monetra.apk out/Monetra.apk.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Monetra $VERSION" --notes "Android 8+ with modern Android System WebView. Back up your data before upgrading."
           fi
   ios:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: macos-latest
     permissions:
