@@ -18,6 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: refs/heads/main
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -46,20 +47,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check Pages source
-        id: site
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type | grep -qx workflow; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::Select GitHub Actions in Settings > Pages and run Monetra again."
-            echo "Pages deployment skipped. Select GitHub Actions in Settings > Pages and rerun." >> "$GITHUB_STEP_SUMMARY"
-          fi
+      - uses: actions/configure-pages@v5
       - uses: actions/deploy-pages@v4
         id: deployment
-        if: steps.site.outputs.enabled == 'true'
   android:
     needs: build
     runs-on: ubuntu-latest
@@ -68,6 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: refs/heads/main
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
