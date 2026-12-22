@@ -203,6 +203,26 @@ const inbox = z.strictObject({
 const baseSchema = z.strictObject({
   version: z.literal(2),
   inbox: inbox.optional(),
+  positions: z
+    .array(
+      z.strictObject({
+        date,
+        currency,
+        fx: fxSchema,
+        assets: z.int().nonnegative(),
+        debt: z.int().nonnegative(),
+        lines: z.array(
+          z.strictObject({
+            name,
+            currency,
+            amount: z.int(),
+            base: z.int(),
+            source: z.enum(["ledger", "confirmed", "valuation"]),
+          }),
+        ),
+      }),
+    )
+    .optional(),
   cards: z
     .array(
       z.strictObject({
@@ -285,6 +305,17 @@ export const schema = baseSchema.superRefine((d, c) => {
     keys.add(key);
   }
   const accounts = new Map(d.accounts.map((a) => [a.id, a]));
+  if (
+    d.positions &&
+    new Set(d.positions.map((p) => p.date)).size !== d.positions.length
+  )
+    fail();
+  for (const p of d.positions || [])
+    if (
+      p.assets !== p.lines.reduce((s, x) => s + Math.max(0, x.base), 0) ||
+      p.debt !== p.lines.reduce((s, x) => s + Math.max(0, -x.base), 0)
+    )
+      fail();
   for (const card of d.cards || []) {
     const a = accounts.get(card.account);
     if (!a || (card.kind === "credit") !== (a.type === "credit")) fail();

@@ -104,3 +104,30 @@ test("credit purchase followed by repayment counts once even for shared cards", 
   d.cards[0].last = "1234567890123456";
   assert.throws(() => schema.parse(d));
 });
+import { freeze, measure } from "../src/positions";
+test("date-specific FX, assets minus liabilities, immutable saved position", () => {
+  const d = setup(),
+    a = d.accounts[0];
+  a.opening = 400000;
+  d.accounts.push({
+    ...a,
+    id: uid(),
+    default: false,
+    currency: "USD",
+    opening: -60000,
+    type: "credit",
+  });
+  const date = "2020-01-02";
+  assert.throws(() => freeze(d, date));
+  d.rateHistory.push({
+    date,
+    source: "manual",
+    rates: { ...d.settings.rates, USD: 1200000 },
+  });
+  freeze(d, date, true);
+  d.rateHistory[0].rates.USD = 1000000;
+  assert.equal(measure(d, date).debt, 60000);
+  assert.equal(schema.parse(d).positions![0].debt, 50000);
+  assert.equal(d.positions![0].assets, 400000);
+  assert.throws(() => freeze(d, date));
+});

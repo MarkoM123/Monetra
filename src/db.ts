@@ -110,6 +110,7 @@ export async function commit(
     await db.table("extensions").put({
       id: "state",
       value: {
+        ...(data.positions ? { positions: data.positions } : {}),
         ...(data.cards ? { cards: data.cards } : {}),
         ...(data.inbox ? { inbox: data.inbox } : {}),
       },

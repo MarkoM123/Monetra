@@ -1,3 +1,4 @@
+import {Positions} from "./Positions"
 import { Cards } from "./Cards";
 import { useState } from "react";
 import {
@@ -85,6 +86,7 @@ export function Accounts() {
         </button>
       </section>
       <Cards />
+      <Positions/>
       {adding && (
         <section>
           <form
