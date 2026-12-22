@@ -27,6 +27,7 @@ const tables = {
 db.version(1).stores({ ...oldTables, transactions: "id,date,category" });
 db.version(2).stores(oldTables);
 db.version(3).stores(tables);
+db.version(4).stores({ ...tables, extensions: "id" });
 const oldKeys = ["cats", "transactions", "budgets", "rules", "goals"] as const;
 const keys = [...oldKeys, "accounts", "assets"] as const;
 export function validate(raw: unknown) {
@@ -44,6 +45,7 @@ async function load(meta: Record<string, unknown>) {
   return {
     version,
     settings: meta.settings,
+    ...((await db.table("extensions").get("state"))?.value || {}),
     ...Object.fromEntries(
       await Promise.all(
         (version === 2 ? keys : oldKeys).map(async (k) => [
@@ -101,6 +103,12 @@ export async function commit(
     const history = db.table("rateHistory");
     await history.clear();
     await history.bulkPut(data.rateHistory);
+    await db
+      .table("extensions")
+      .put({
+        id: "state",
+        value: { ...(data.inbox ? { inbox: data.inbox } : {}) },
+      });
     const rev = uid();
     await db
       .table("meta")

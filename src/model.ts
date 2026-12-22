@@ -159,8 +159,49 @@ const settings = z.strictObject({
   rates: ratesSchema,
   provider: z.enum(["manual", "frankfurter"]).optional(),
 });
+const evidence = z.strictObject({
+  id: note,
+  key: note,
+  source: note,
+  time: z.int(),
+  date,
+  type: note,
+  amount: amount.optional(),
+  currency: currency.optional(),
+  merchant: note,
+  original: note,
+  last: z
+    .string()
+    .regex(/^\d{4}$/)
+    .optional(),
+  ref: note.optional(),
+  score: z.int().min(0).max(100),
+  risk: z.boolean(),
+  state: z.enum([
+    "review",
+    "unknown",
+    "ignored",
+    "duplicate",
+    "automatic",
+    "confirmed",
+    "matched",
+  ]),
+  account: id.optional(),
+  category: id.optional(),
+  related: id.optional(),
+  posted: id.optional(),
+});
+export type Evidence = z.infer<typeof evidence>;
+const inbox = z.strictObject({
+  events: z.array(evidence),
+  mappings: z.array(z.strictObject({ source: note, last: note, account: id })),
+  rules: z.array(z.strictObject({ alias: note, merchant: name, category: id })),
+  auto: z.boolean(),
+  threshold: z.int().min(80).max(100),
+});
 const baseSchema = z.strictObject({
   version: z.literal(2),
+  inbox: inbox.optional(),
   accounts: z.array(account),
   assets: z.array(asset),
   rateHistory: z.array(fxSchema),
