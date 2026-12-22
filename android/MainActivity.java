@@ -76,7 +76,7 @@ public final class MainActivity extends Activity {
                 upload = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,
-                            new String[]{"application/json","text/plain","application/octet-stream"});
+                            new String[]{"application/json","text/csv","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","text/plain","application/octet-stream"});
                 try { startActivityForResult(intent, 1); }
                 catch (android.content.ActivityNotFoundException e) { upload = null; callback.onReceiveValue(null); }
                 return true;

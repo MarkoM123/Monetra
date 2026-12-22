@@ -131,3 +131,24 @@ test("date-specific FX, assets minus liabilities, immutable saved position", () 
   assert.equal(d.positions![0].assets, 400000);
   assert.throws(() => freeze(d, date));
 });
+import { statement, csvRows, stage } from "../src/statement";
+test("statement review, same payment, replay and invalid sign", () => {
+  const d = setup();
+  ingest(d, r);
+  const rows = statement(
+    csvRows(
+      "Datum;Opis;Iznos;Valuta\n" +
+        today() +
+        ';"MAXI; Beograd";-12,00;EUR'.replaceAll("\\n", "\n"),
+    ).map((r) => r),
+  );
+  stage(d, rows, d.accounts[0].id, "a");
+  stage(d, rows, d.accounts[0].id, "a");
+  assert.equal(d.transactions.length, 1);
+  assert.equal(options(d).events[0].state, "duplicate");
+  assert.throws(() =>
+    statement(
+      csvRows("date,description,debit,credit,currency\n2024-01-01,A,10,10,EUR"),
+    ),
+  );
+});

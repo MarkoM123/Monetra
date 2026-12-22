@@ -1,3 +1,4 @@
+import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
 import { useApp } from "./ui";
 import { ingest, options, book } from "./inbox";
@@ -384,6 +385,7 @@ export function Inbox() {
         ))}
       </section>
       <section>
+        <Statements />
         <h2>Pregled događaja</h2>
         <select value={filter} onChange={(ev) => select(ev.target.value)}>
           <option value="">Sve</option>
