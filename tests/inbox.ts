@@ -70,3 +70,37 @@ test("queue acknowledgement after durable commit and reopening", async () => {
   assert.equal(again.data.inbox?.events.length, 1);
   assert.equal(again.data.transactions.length, 0);
 });
+import { uid, schema } from "../src/model";
+import { cashSummary } from "../src/ledger";
+import { totals, today } from "../src/finance";
+test("credit purchase followed by repayment counts once even for shared cards", () => {
+  const d = setup(),
+    a = d.accounts[0],
+    credit = { ...a, id: uid(), type: "credit" as const, default: false };
+  a.opening = 5000;
+  d.accounts.push(credit);
+  d.cards = ["1234", "4321"].map((last) => ({
+    id: uid(),
+    name: "Card",
+    bank: "Bank",
+    kind: "credit",
+    last,
+    account: credit.id,
+  }));
+  options(d).mappings[0].account = credit.id;
+  ingest(d, r);
+  assert.equal(cashSummary(d).netWorth, 3800);
+  d.transactions.push({
+    ...d.transactions[0],
+    id: uid(),
+    account: a.id,
+    type: "move",
+    category: null,
+    transfer: { to: credit.id, received: 1200 },
+    date: today(),
+  });
+  assert.equal(cashSummary(schema.parse(d)).netWorth, 3800);
+  assert.equal(totals(d.settings, d.transactions).expense, 1200);
+  d.cards[0].last = "1234567890123456";
+  assert.throws(() => schema.parse(d));
+});

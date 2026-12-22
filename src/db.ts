@@ -39,7 +39,11 @@ export function validate(raw: unknown) {
     totals({ ...d.settings, currency }, d.transactions);
   return d;
 }
-export const restore = (text: string) => validate(JSON.parse(text));
+export const restore = (text: string) => {
+  const d = validate(JSON.parse(text));
+  if (d.inbox) d.inbox.auto = false;
+  return d;
+};
 async function load(meta: Record<string, unknown>) {
   const version = meta.version === 2 ? 2 : 1;
   return {
@@ -103,12 +107,13 @@ export async function commit(
     const history = db.table("rateHistory");
     await history.clear();
     await history.bulkPut(data.rateHistory);
-    await db
-      .table("extensions")
-      .put({
-        id: "state",
-        value: { ...(data.inbox ? { inbox: data.inbox } : {}) },
-      });
+    await db.table("extensions").put({
+      id: "state",
+      value: {
+        ...(data.cards ? { cards: data.cards } : {}),
+        ...(data.inbox ? { inbox: data.inbox } : {}),
+      },
+    });
     const rev = uid();
     await db
       .table("meta")

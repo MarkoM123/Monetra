@@ -47,6 +47,7 @@ export const accountTypes = [
   "other",
 ] as const;
 const account = z.strictObject({
+  institution: name.optional(),
   id,
   name,
   type: z.enum(accountTypes),
@@ -202,6 +203,24 @@ const inbox = z.strictObject({
 const baseSchema = z.strictObject({
   version: z.literal(2),
   inbox: inbox.optional(),
+  cards: z
+    .array(
+      z.strictObject({
+        id,
+        name,
+        bank: name,
+        last: z
+          .string()
+          .regex(/^\d{4}$/)
+          .optional(),
+        account: id,
+        kind: z.enum(["credit", "debit"]),
+        limit: amount.optional(),
+        cycle: day.optional(),
+        due: date.optional(),
+      }),
+    )
+    .optional(),
   accounts: z.array(account),
   assets: z.array(asset),
   rateHistory: z.array(fxSchema),
@@ -266,6 +285,10 @@ export const schema = baseSchema.superRefine((d, c) => {
     keys.add(key);
   }
   const accounts = new Map(d.accounts.map((a) => [a.id, a]));
+  for (const card of d.cards || []) {
+    const a = accounts.get(card.account);
+    if (!a || (card.kind === "credit") !== (a.type === "credit")) fail();
+  }
   const defaults = d.accounts.filter((a) => a.default);
   if (new Set(defaults.map((a) => a.currency)).size !== defaults.length) fail();
   for (const t of [...d.transactions, ...d.rules]) {

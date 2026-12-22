@@ -1,3 +1,4 @@
+import { Cards } from "./Cards";
 import { useState } from "react";
 import {
   type Account,
@@ -83,6 +84,7 @@ export function Accounts() {
           {l("Portfolio", "Portfolio")}
         </button>
       </section>
+      <Cards />
       {adding && (
         <section>
           <form
@@ -93,6 +95,9 @@ export function Accounts() {
               try {
                 const a: Account = {
                   id: edit?.id || uid(),
+                  ...(val(f, "institution")
+                    ? { institution: val(f, "institution") }
+                    : {}),
                   name: val(f, "name"),
                   type: val(f, "type") as Account["type"],
                   currency: (edit?.currency ||
@@ -120,6 +125,12 @@ export function Accounts() {
               required
               placeholder={l("Naziv", "Name")}
               defaultValue={edit?.name}
+            />
+            <input
+              name="institution"
+              maxLength={80}
+              placeholder="Banka"
+              defaultValue={edit?.institution}
             />
             <select name="type" defaultValue={edit?.type || "checking"}>
               {accountTypes.map((x, i) => (
