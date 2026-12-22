@@ -1,3 +1,5 @@
+import { printReport } from "./platform";
+import { Intelligence } from "./wealth";
 import { useState } from "react";
 import {
   ArrowDownLeft,
@@ -25,6 +27,26 @@ import { Bar, Line, Transactions, pct, useApp, ordered } from "./ui";
 import type { Tx } from "./model";
 export function Dashboard({ analytics }: { analytics: boolean }) {
   const { l, d, m, s, go, money, month, date } = useApp();
+  if (
+    rows(d, m).some((t) => t.type !== "move" && !Number.isFinite(convert(s, t)))
+  )
+    return (
+      <section>
+        <h2>{l("Nedostaju istorijski kursevi", "Missing historical rates")}</h2>
+        <p>
+          {l(
+            "Zbirovi i grafikoni nisu potpuni. U istoriji izmenite kurseve za stavke bez konverzije.",
+            "Totals and charts are incomplete. Edit missing rate snapshots in history.",
+          )}
+        </p>
+        <button onClick={() => go("history")}>
+          {l("Istorija", "History")}
+        </button>
+        <button onClick={() => go("accounts")}>
+          {l("Računi", "Accounts")}
+        </button>
+      </section>
+    );
   const ts = rows(d, m),
     { income, expense, rate, net } = totals(s, ts),
     groups = aggregate(d, ts);
@@ -75,13 +97,7 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
       {analytics && (
         <header>
           <h2>{l("Analiza", "Analytics")}</h2>
-          <button
-            onClick={() =>
-              window.MonetraNative
-                ? window.MonetraNative.print()
-                : window.print()
-            }
-          >
+          <button onClick={printReport}>
             <Printer size={18} /> PDF
           </button>
         </header>
@@ -320,6 +336,7 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
           </section>
         )}
       </div>
+      <Intelligence />
     </>
   );
 }
@@ -347,7 +364,10 @@ function Trend({ analytics }: { analytics: boolean }) {
       income: id ? 0 : v.income,
     };
   });
-  const max = Math.max(1, ...data.flatMap((a) => [a.income, a.expense]));
+  const max = Math.max(
+    1,
+    ...data.flatMap((a) => [a.income, a.expense]).filter(Number.isFinite),
+  );
   return (
     <section>
       <header>
@@ -377,6 +397,16 @@ function Trend({ analytics }: { analytics: boolean }) {
             ))}
         </select>
       )}
+      {data.some(
+        (v) => !Number.isFinite(v.income) || !Number.isFinite(v.expense),
+      ) && (
+        <small>
+          {l(
+            "Nepoznati kursevi: nedostaju pojedini stubovi i zbir.",
+            "Missing rates: affected bars and totals omitted.",
+          )}
+        </small>
+      )}
       <div className="bars">
         {data.map((v) => (
           <div
@@ -385,8 +415,12 @@ function Trend({ analytics }: { analytics: boolean }) {
               month(v.k) + " " + money(v.income) + " / " + money(v.expense)
             }
           >
-            {!id && <b style={{ height: (v.income / max) * 100 + "%" }} />}
-            <b style={{ height: (v.expense / max) * 100 + "%" }} />
+            {!id && Number.isFinite(v.income) && (
+              <b style={{ height: (v.income / max) * 100 + "%" }} />
+            )}
+            {Number.isFinite(v.expense) && (
+              <b style={{ height: (v.expense / max) * 100 + "%" }} />
+            )}
           </div>
         ))}
       </div>

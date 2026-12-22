@@ -48,6 +48,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         web = new WebView(this);
         web.setBackgroundColor(0xff101516);
         android.widget.FrameLayout container = new android.widget.FrameLayout(this);
@@ -131,6 +132,11 @@ public final class MainActivity extends Activity {
                 notifySave(true);
             }).start();
         }
+    }
+
+    @Override protected void onPause() {
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('monetra-background'))", null);
+        super.onPause();
     }
 
     @Override public void onBackPressed() {

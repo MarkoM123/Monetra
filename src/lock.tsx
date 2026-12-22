@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { uid } from "./model";
 import { useApp } from "./ui";
 const key = "finance:screen:" + location.pathname;
 const locked = () => !!localStorage.getItem(key);
@@ -35,8 +36,8 @@ export function LockSettings() {
       <h2>{l("Zaključavanje ekrana", "Screen lock")}</h2>
       <p>
         {l(
-          "PIN je lokalna zaštita prikaza. Ne šifruje bazu i nije deo kopije. Aplikacija se zaključava pri otvaranju i nakon minuta u pozadini.",
-          "PIN protects the display only. It does not encrypt data and is excluded from backups. Locks on startup and after a minute in the background.",
+          "PIN je lokalna zaštita prikaza. Ne šifruje bazu i nije deo kopije. Aplikacija se zaključava pri otvaranju i odlasku u pozadinu.",
+          "PIN protects the display only. It does not encrypt data and is excluded from backups. Locks on startup and backgrounding.",
         )}
       </p>
       <form
@@ -52,16 +53,24 @@ export function LockSettings() {
           } else {
             if (pin !== f.get("again"))
               return alert(l("PIN se ne poklapa", "PIN mismatch"));
-            const salt = crypto.randomUUID();
+            const salt = uid();
             localStorage.setItem(key, salt + ":" + (await digest(pin, salt)));
           }
           form.reset();
           set(locked());
         }}
       >
+        {!crypto.subtle && (
+          <p>
+            {l(
+              "Web Crypto nije dostupan na ovom uređaju.",
+              "Web Crypto is unavailable on this device.",
+            )}
+          </p>
+        )}
         <Pin />
         {!enabled && <Pin repeat />}
-        <button>
+        <button disabled={!crypto.subtle}>
           {enabled
             ? l("Isključi PIN", "Disable PIN")
             : l("Uključi PIN", "Enable PIN")}
@@ -87,39 +96,80 @@ function Pin({ repeat = false }) {
 }
 export function Gate({ children }: { children: ReactNode }) {
   const [show, set] = useState(locked),
-    [error, fail] = useState(false);
+    [ever, setEver] = useState(!locked()),
+    [error, fail] = useState(false),
+    [checking, setChecking] = useState(false),
+    [attempts, setAttempts] = useState(0);
   useEffect(() => {
-    let hidden = 0;
     function visibility() {
-      if (document.hidden) hidden = Date.now();
-      else if (hidden && Date.now() - hidden >= 60000) set(locked());
+      if (document.hidden) visibilityLock();
+    }
+    window.addEventListener("monetra-background", visibilityLock);
+    function visibilityLock() {
+      if (locked()) {
+        document
+          .querySelector("dialog[open]")
+          ?.dispatchEvent(new Event("cancel"));
+        set(true);
+      }
     }
     document.addEventListener("visibilitychange", visibility);
-    return () => document.removeEventListener("visibilitychange", visibility);
+    return () => {
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("monetra-background", visibilityLock);
+    };
   }, []);
-  if (!show) return children;
   return (
-    <main>
-      <section>
-        <h2>Monetra</h2>
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const form = e.currentTarget;
-            if (await check(String(new FormData(form).get("pin")))) {
-              fail(false);
-              set(false);
-            } else {
-              form.reset();
-              fail(true);
-            }
-          }}
-        >
-          <Pin />
-          {error && <p className="out">Pogrešan PIN / Incorrect PIN</p>}
-          <button className="primary">PIN →</button>
-        </form>
-      </section>
-    </main>
+    <>
+      {ever && (
+        <div hidden={show} inert={show}>
+          {children}
+        </div>
+      )}
+      {show && (
+        <main>
+          <section>
+            <h2>Monetra</h2>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = e.currentTarget;
+                if (checking) return;
+                setChecking(true);
+                try {
+                  if (attempts >= 3)
+                    await new Promise((r) =>
+                      setTimeout(
+                        r,
+                        Math.min(30000, 1000 * 2 ** Math.min(attempts - 2, 5)),
+                      ),
+                    );
+                  if (await check(String(new FormData(form).get("pin")))) {
+                    fail(false);
+                    setAttempts(0);
+                    setEver(true);
+                    set(false);
+                  } else {
+                    form.reset();
+                    fail(true);
+                    setAttempts((a) => a + 1);
+                  }
+                } catch {
+                  fail(true);
+                } finally {
+                  setChecking(false);
+                }
+              }}
+            >
+              <Pin />
+              {error && <p className="out">Pogrešan PIN / Incorrect PIN</p>}
+              <button disabled={checking} className="primary">
+                PIN →
+              </button>
+            </form>
+          </section>
+        </main>
+      )}
+    </>
   );
 }

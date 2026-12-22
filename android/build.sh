@@ -15,7 +15,7 @@ mkdir -p "$work"/{res/drawable-nodpi,classes}
 cp public/512.png "$work/res/drawable-nodpi/icon.png"
 "$tools/aapt2" compile --dir "$work/res" -o "$work/resources.zip"
 "$tools/aapt2" link -o "$work/app.apk" -I "$platform" --manifest android/AndroidManifest.xml \
-    --version-code "$code" --version-name "1.0.$code" -A dist "$work/resources.zip"
+    --version-code "$code" --version-name "${VERSION_NAME:-1.1.$code}" -A dist "$work/resources.zip"
 compiler=(javac)
 if [[ -n "${ECJ:-}" ]]; then compiler=(java -jar "$ECJ"); fi
 "${compiler[@]}" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" android/MainActivity.java

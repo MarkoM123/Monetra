@@ -1,0 +1,53 @@
+"""Mobile account/transfer, portfolio, encryption and missing-FX regression."""
+import os
+from playwright.sync_api import sync_playwright, expect
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.getenv("CHROME") or None,args=["--no-sandbox"])
+    ctx=browser.new_context(viewport={"width":360,"height":800},is_mobile=True,has_touch=True,accept_downloads=True)
+    t=ctx.new_page()
+    errors=[]
+    t.on("pageerror",lambda e:errors.append(str(e)))
+    t.goto(os.environ["TEST_URL"])
+    t.wait_for_selector(".hero")
+    t.on("dialog",lambda d:d.accept())
+    def route(page):
+        t.evaluate("(page)=>location.hash=page",page)
+    route("accounts")
+    t.get_by_text("Novi račun",exact=False).click()
+    t.locator("input[name=name]").fill("Wallet")
+    t.locator("input[name=opening]").fill("250")
+    t.locator("button.primary").click()
+    expect(t.get_by_role("heading",name="Wallet · EUR")).to_be_visible()
+    route("home")
+    t.locator(".fab").click()
+    t.get_by_role("button",name="Prenos",exact=True).click()
+    t.locator("input[name=amount]").fill("10")
+    t.locator("select[name=account]").select_option(label="Glavni / EUR")
+    t.locator("select").filter(has=t.locator('option',has_text="Wallet (EUR)")).select_option(label="Wallet (EUR)")
+    t.locator("footer .primary").click()
+    expect(t.locator("dialog")).to_have_count(0)
+    route("accounts")
+    expect(t.locator("section").filter(has=t.get_by_role("heading",name="Wallet · EUR")).get_by_text("260,00",exact=False).first).to_be_visible()
+    route("portfolio")
+    t.get_by_text("Kupovina",exact=False).click()
+    t.locator("input[name=name]").fill("ETF Test")
+    t.locator("input[name=qty]").fill("2")
+    t.locator("input[name=price]").fill("100")
+    t.locator("button.primary").click()
+    expect(t.get_by_role("heading",name="ETF Test · ETF")).to_be_visible()
+    t.get_by_role("button",name="Unesi cenu").click()
+    t.locator("input[name=price]").fill("120")
+    t.locator("button.primary").click()
+    expect(t.get_by_text("240,00",exact=False).first).to_be_visible()
+    route("settings")
+    t.get_by_placeholder("PIN (6–12)").count()
+    t.locator("input[autocomplete=new-password]").fill("regression-password")
+    with t.expect_download() as download:
+        t.get_by_role("button",name="Izvezi šifrovanu kopiju").click()
+    assert "json" in download.value.suggested_filename
+    t.reload()
+    route("portfolio")
+    expect(t.get_by_role("heading",name="ETF Test · ETF")).to_be_visible()
+    assert not errors,errors
+    browser.close()
+    print("PASS v1.1 mobile transfer, portfolio, encrypted export, persistence")

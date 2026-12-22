@@ -239,7 +239,13 @@ export function Budgets() {
                 a={money(n, b.currency) + " / " + money(b.amount, b.currency)}
                 b={pct(v)}
               />
-              <Bar value={v} />
+              {Number.isFinite(v) ? (
+                <Bar value={v} />
+              ) : (
+                <p>
+                  {l("Nedostaje istorijski kurs", "Missing historical rate")}
+                </p>
+              )}
               <Line
                 a={
                   v > 100

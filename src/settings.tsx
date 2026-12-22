@@ -1,16 +1,29 @@
+import { useState } from "react";
+import { FrankfurterProvider, recordRate } from "./rates";
+import { encryptBackup, decryptBackup, isEncrypted } from "./security";
+import { today } from "./finance";
 import { LockSettings } from "./lock";
 import { currencies, type Settings } from "./model";
 import { parseMoney } from "./finance";
-import { restore } from "./db";
+import { migrationBackup, restore } from "./db";
 import { csv, download } from "./export";
 import { useApp } from "./ui";
 export function Preferences() {
   const { d, s, l, save, go, methods } = useApp();
+  const [rateDate, setRateDate] = useState(today()),
+    [busy, setBusy] = useState(false),
+    [password, setPassword] = useState("");
   return (
     <>
       <section>
         <h2>{l("Upravljanje", "Manage")}</h2>
         <div className="actions">
+          <button onClick={() => go("accounts")}>
+            {l("Računi", "Accounts")}
+          </button>
+          <button onClick={() => go("portfolio")}>
+            {l("Portfolio", "Portfolio")}
+          </button>
           <button onClick={() => go("categories")}>
             {l("Kategorije", "Categories")}
           </button>
@@ -45,6 +58,7 @@ export function Preferences() {
                     locale: v("locale"),
                     format: v("format"),
                     rates,
+                    provider: v("provider") as Settings["provider"],
                   } as Settings;
                   return d;
                 })
@@ -122,8 +136,8 @@ export function Preferences() {
           </label>
           <p>
             {l(
-              "Kursevi za 1 EUR. Prazno polje isključuje valutu. Promene kurseva i početka meseca utiču i na istorijske preglede.",
-              "Rates per EUR. Blank disables a currency. Rates and month start also affect past reports.",
+              "Kursevi za 1 EUR. Prazno polje znači da kurs nije dostupan. Novi kursevi ne menjaju sačuvane istorijske kurseve.",
+              "Rates per EUR. Blank means unavailable. New rates never change saved historical rates.",
             )}
           </p>
           <div className="pair">
@@ -138,11 +152,59 @@ export function Preferences() {
               </label>
             ))}
           </div>
+          <label>
+            {l("Dobavljač kurseva (opciono)", "Rate provider (optional)")}
+            <select name="provider" defaultValue={s.provider || "manual"}>
+              <option value="manual">{l("Ručno", "Manual")}</option>
+              <option value="frankfurter">Frankfurter</option>
+            </select>
+          </label>
           <button className="primary">
             {l("Sačuvaj podešavanja", "Save settings")}
           </button>
         </form>
       </section>
+      {s.provider === "frankfurter" && (
+        <section>
+          <h2>{l("Istorijski kursevi", "Historical rates")}</h2>
+          <input
+            type="date"
+            value={rateDate}
+            onChange={(e) => setRateDate(e.target.value)}
+            max={today()}
+          />
+          <button
+            disabled={busy || !rateDate || !!window.MonetraNative}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const fx = await new FrankfurterProvider().rates(rateDate);
+                await save((d) => recordRate(d, fx));
+              } catch (e) {
+                alert(String(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {l(
+              "Preuzmi kurs (bez slanja podataka)",
+              "Fetch rate (no financial data sent)",
+            )}
+          </button>
+          <small>
+            {l(
+              "Android APK nema mrežnu dozvolu; koristite ručni unos. Preuzeti kurs ne menja stare transakcije.",
+              "Android APK has no network permission; use manual entry. Fetched rates never alter existing transactions.",
+            )}
+          </small>
+          {d.rateHistory.slice(-12).map((x) => (
+            <p key={x.date}>
+              {x.date} · {x.source}
+            </p>
+          ))}
+        </section>
+      )}
       <section>
         <h2>{l("Podaci i kopije", "Data & backup")}</h2>
         <p>
@@ -152,6 +214,28 @@ export function Preferences() {
           )}
         </p>
         <div className="actions">
+          <button
+            onClick={() =>
+              migrationBackup().then((v) =>
+                v
+                  ? download(JSON.stringify(v), "json")
+                  : alert(l("Nema kopije v1", "No v1 backup")),
+              )
+            }
+          >
+            {l("Kopija pre migracije", "Pre-migration backup")}
+          </button>
+          <button
+            onClick={() =>
+              migrationBackup("before-restore").then((v) =>
+                v
+                  ? download(JSON.stringify(v), "json")
+                  : alert(l("Nema kopije", "No checkpoint")),
+              )
+            }
+          >
+            {l("Kopija pre poslednjeg uvoza", "Pre-restore checkpoint")}
+          </button>
           <button onClick={() => download(JSON.stringify(d), "json")}>
             ↓ JSON
           </button>
@@ -159,6 +243,34 @@ export function Preferences() {
             ↓ CSV
           </button>
         </div>
+        <label>
+          {l(
+            "Lozinka za šifrovanu kopiju (12+ znakova)",
+            "Encrypted backup password (12+ characters)",
+          )}
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+        <button
+          disabled={password.length < 12 || !crypto.subtle}
+          onClick={async () => {
+            try {
+              download(
+                await encryptBackup(JSON.stringify(d), password),
+                "json",
+              );
+              setPassword("");
+            } catch (e) {
+              alert(String(e));
+            }
+          }}
+        >
+          {l("Izvezi šifrovanu kopiju", "Export encrypted backup")}
+        </button>
         <label>
           {l("Vrati JSON kopiju", "Restore JSON backup")}
           <input
@@ -170,7 +282,13 @@ export function Preferences() {
               if (file)
                 try {
                   if (file.size > 50000000) throw Error();
-                  const data = restore(await file.text());
+                  const contents = await file.text();
+                  const data = restore(
+                    isEncrypted(contents)
+                      ? await decryptBackup(contents, password)
+                      : contents,
+                  );
+                  setPassword("");
                   if (
                     confirm(
                       l(

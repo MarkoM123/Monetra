@@ -1,4 +1,11 @@
-import { uid, type Data, type Tx, type Settings, type Rule } from "./model";
+import {
+  uid,
+  type Data,
+  type Tx,
+  type Fx,
+  type Settings,
+  type Rule,
+} from "./model";
 export function parseMoney(raw: string, n = 2) {
   const s = raw.trim().replace(",", ".");
   if (!/^\d+([.]\d+)?$/.test(s) || s.length > 20)
@@ -11,15 +18,24 @@ export function parseMoney(raw: string, n = 2) {
 }
 export function convert(
   s: Settings,
-  t: Pick<Tx, "currency" | "amount">,
+  t: Pick<Tx, "currency" | "amount"> & { fx?: Fx },
   to = s.currency,
 ) {
-  const a = BigInt(s.rates[to]),
-    b = BigInt(s.rates[t.currency]);
-  if (!a || !b) throw Error("Unesite kurs / Set rate");
-  return safe(Number((BigInt(t.amount) * a + b / 2n) / b));
+  if (t.currency === to || t.amount === 0) return safe(t.amount);
+  const rates = t.fx?.rates || s.rates;
+  const a = BigInt(rates[to]),
+    b = BigInt(rates[t.currency]);
+  if (!a || !b) {
+    if (t.fx) return NaN;
+    throw Error("Unesite kurs / Set rate");
+  }
+  return (
+    Math.sign(t.amount) *
+    safe(Number((BigInt(Math.abs(t.amount)) * a + b / 2n) / b))
+  );
 }
 function safe(n: number) {
+  if (Number.isNaN(n)) return n;
   if (!Number.isSafeInteger(n)) throw Error("Prevelik zbir / Total too large");
   return n;
 }
@@ -54,7 +70,12 @@ export function totals(s: Settings, ts: Tx[]) {
   const income = subtotal("in"),
     expense = subtotal("out"),
     net = income - expense;
-  return { income, expense, net, rate: income ? (net / income) * 100 : null };
+  return {
+    income,
+    expense,
+    net,
+    rate: Number.isFinite(net) && income ? (net / income) * 100 : null,
+  };
 }
 export function aggregate(d: Data, ts: Tx[]) {
   const groups = new Map<string, Tx[]>(),
@@ -119,20 +140,34 @@ export function generate(d: Data, now = today()) {
         tags,
         type,
       } = r;
-      d.transactions.push({
-        id: uid(),
-        date: r.next,
-        auto: r.id,
-        created: Date.now(),
-        amount,
-        category,
-        currency,
-        description,
-        method,
-        notes,
-        tags,
-        type,
-      });
+      if (!d.transactions.some((t) => t.auto === r.id && t.date === r.next))
+        d.transactions.push({
+          id: uid(),
+          date: r.next,
+          auto: r.id,
+          created: Date.now(),
+          amount,
+          category,
+          currency,
+          description,
+          method,
+          notes,
+          tags,
+          type,
+          account: r.account,
+          transfer: r.transfer,
+          classification: r.classification,
+          fx: {
+            date: r.next,
+            rates: {
+              ...(d.rateHistory.find((x) => x.date === r.next)?.rates ||
+                d.settings.rates),
+            },
+            source:
+              d.rateHistory.find((x) => x.date === r.next)?.source ||
+              "configured",
+          },
+        });
       r.last = r.next;
       r.next = advance(r, r.last);
     }

@@ -32,9 +32,12 @@ export type Save = (edit: (data: Data) => void | Data) => Promise<boolean>;
 export function format(s: Settings) {
   const l = (sr: string, en: string) => (s.lang === "sr" ? sr : en);
   const money = (n: number, c = s.currency) =>
-    new Intl.NumberFormat(s.locale, { currency: c, style: "currency" }).format(
-      n / 100,
-    );
+    !Number.isFinite(n)
+      ? "—"
+      : new Intl.NumberFormat(s.locale, {
+          currency: c,
+          style: "currency",
+        }).format(n / 100);
   const date = (v: string) =>
     s.format === "iso"
       ? v
@@ -68,7 +71,7 @@ export const Context = createContext(
 );
 export const useApp = () => useContext(Context);
 export const pct = (n: number | null) =>
-  n === null
+  n === null || !Number.isFinite(n)
     ? "—"
     : Number(n.toFixed(1)).toLocaleString(document.documentElement.lang) + "%";
 export const decimal = (n?: number) => (n ? (n / 100).toFixed(2) : "");
@@ -97,9 +100,7 @@ export function Currency({ value }: { value?: Settings["currency"] }) {
   return (
     <select name="currency" defaultValue={value || s.currency}>
       {currencies.map((c) => (
-        <option key={c} disabled={!s.rates[c]}>
-          {c}
-        </option>
+        <option key={c}>{c}</option>
       ))}
     </select>
   );
@@ -152,7 +153,9 @@ export function Bar({
     <div className="track">
       <div
         style={{
-          width: Math.min(value, 100) + "%",
+          width:
+            Math.max(0, Math.min(Number.isFinite(value) ? value : 0, 100)) +
+            "%",
           background: good
             ? "var(--green)"
             : value > 100
@@ -183,14 +186,20 @@ export function Transactions({ list }: { list: Tx[] }) {
             {t.auto ? "↻ " : ""}
             {t.description || a?.name || types.move}
             <small>
-              {date(t.date)} · {a?.name || types.move}
+              {date(t.date)} · {a?.name || types.move} ·{" "}
+              {d.accounts.find((a) => a.id === t.account)?.name || "—"}
             </small>
           </span>
           <strong className={t.type}>
             {t.type === "out" ? "−" : t.type === "in" ? "+" : ""}
             {money(t.amount, t.currency)}
             {t.currency !== s.currency && (
-              <small>≈ {money(convert(s, t))}</small>
+              <small>
+                {Number.isFinite(convert(s, t))
+                  ? "≈ " + money(convert(s, t))
+                  : l("Nema kursa", "Missing rate")}
+                {t.fx?.source === "legacy-estimate" ? " *" : ""}
+              </small>
             )}
           </strong>
         </button>

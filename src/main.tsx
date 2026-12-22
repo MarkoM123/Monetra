@@ -19,6 +19,7 @@ import { Context, format, type Save, type Editor, type Filter } from "./ui";
 import { Entry, OtherEditor } from "./editors";
 import { Dashboard } from "./dashboard";
 import { Budgets, Categories, History, Rules, Goals } from "./pages";
+import { Accounts, Portfolio } from "./wealth";
 import { Preferences } from "./settings";
 import { period, today, shift, at, days } from "./finance";
 import "./style.css";
@@ -31,6 +32,8 @@ const nav = [
   "goals",
   "rules",
   "categories",
+  "accounts",
+  "portfolio",
 ];
 const read = () =>
   nav.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
@@ -167,7 +170,10 @@ function App() {
             {d.transactions.some((t) => t.currency !== s.currency) && (
               <small>
                 ≈ {s.currency} ·{" "}
-                {l("po podešenim kursevima", "using configured rates")}
+                {l(
+                  "po sačuvanim kursevima (* procena iz v1)",
+                  "using saved rates (* v1 estimate)",
+                )}
               </small>
             )}
           </>
@@ -182,6 +188,10 @@ function App() {
           <Goals />
         ) : page === "rules" ? (
           <Rules />
+        ) : page === "accounts" ? (
+          <Accounts />
+        ) : page === "portfolio" ? (
+          <Portfolio />
         ) : page === "categories" ? (
           <Categories />
         ) : (
@@ -225,6 +235,7 @@ createRoot(document.getElementById("root")!).render(
 );
 if (
   !window.MonetraNative &&
+  !window.Capacitor?.isNativePlatform?.() &&
   "serviceWorker" in navigator &&
   import.meta.env.PROD
 )

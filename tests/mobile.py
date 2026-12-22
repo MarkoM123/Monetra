@@ -1,11 +1,11 @@
 """Run after npm run build and npm run preview. Requires Playwright Python and Chromium."""
-import tempfile,os,shutil
+import tempfile,os
 from playwright.sync_api import sync_playwright,expect
 url=os.getenv('TEST_URL','http://localhost:4173/')
 errors=[]
 with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  def launch():
-  ctx=p.chromium.launch_persistent_context(profile,executable_path=os.getenv('CHROME',shutil.which('chromium')),args=['--no-sandbox'],viewport={'width':360,'height':800},is_mobile=True,has_touch=True)
+  ctx=p.chromium.launch_persistent_context(profile,executable_path=os.getenv('CHROME') or None,args=['--no-sandbox'],viewport={'width':360,'height':800},is_mobile=True,has_touch=True)
   page=ctx.pages[0]
   page.on("pageerror",lambda err:errors.append(str(err)))
   page.on("console",lambda m:errors.append(m.text) if m.type=='error' else None)

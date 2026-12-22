@@ -1,9 +1,10 @@
+import { nativeIOS, saveIOS } from "./platform";
 import type { Data } from "./model";
 export function csv(d: Data, methods: string[]) {
   const cell = (s: string) =>
     '"' + (/^[\s]*[=+@-]/.test(s) ? "'" : "") + s.replaceAll('"', '""') + '"';
   return (
-    "\ufeffDate,Type,Category,Amount,Currency,Description,Payment,Tags,Notes\r\n" +
+    "\ufeffDate,Type,Category,Amount,Currency,Description,Payment,Tags,Notes,Account,Transfer destination,Received minor units,Rate date,Rate source,FX snapshot\r\n" +
     d.transactions
       .map((t) => {
         const a = d.cats.find((a) => a.id === t.category);
@@ -19,6 +20,12 @@ export function csv(d: Data, methods: string[]) {
           methods[t.method],
           t.tags,
           t.notes,
+          d.accounts.find((a) => a.id === t.account)?.name || "",
+          d.accounts.find((a) => a.id === t.transfer?.to)?.name || "",
+          t.transfer ? String(t.transfer.received) : "",
+          t.fx?.date || "",
+          t.fx?.source || "",
+          t.fx ? JSON.stringify(t.fx.rates) : "",
         ]
           .map(cell)
           .join(",");
@@ -29,6 +36,10 @@ export function csv(d: Data, methods: string[]) {
 export function download(body: string, ext: string) {
   if (window.MonetraNative) {
     window.MonetraNative.save(body, ext);
+    return;
+  }
+  if (nativeIOS()) {
+    void saveIOS(body, ext).catch((e) => alert(String(e)));
     return;
   }
   const a = document.createElement("a");

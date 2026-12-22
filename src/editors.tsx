@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { Amount, Currency, Sheet, categories, useApp, type Editor } from "./ui";
-import { uid, type Tx, type Data } from "./model";
+import {
+  currencies,
+  uid,
+  type Tx,
+  type Data,
+  type Settings,
+  type Fx,
+  type Classification,
+} from "./model";
+import { snapshot } from "./ledger";
 import { at, parseMoney, period, today, shift } from "./finance";
 const get = (f: FormData, k: string) => String(f.get(k) || "");
 const amount = (f: FormData, k = "amount") => parseMoney(get(f, k));
@@ -22,6 +31,8 @@ export function Entry({ tx, rule, kind }: Editor) {
     finish = useFinish();
   const old = tx || rule;
   const [type, set] = useState<Tx["type"]>(old?.type || "out"),
+    [curr, setCurr] = useState(old?.currency || s.currency),
+    [destination, setDest] = useState(old?.transfer?.to || ""),
     [repeat, toggle] = useState(kind === "rule");
   const start =
     tx?.date ||
@@ -54,8 +65,31 @@ export function Entry({ tx, rule, kind }: Editor) {
           method: +get(f, "method"),
           notes: get(f, "notes"),
           tags: get(f, "tags"),
+          account: get(f, "account") || undefined,
+          transfer:
+            type === "move" && destination
+              ? {
+                  to: destination,
+                  received:
+                    d.accounts.find((x) => x.id === destination)?.currency ===
+                    curr
+                      ? amount(f)
+                      : amount(f, "received"),
+                }
+              : undefined,
+          classification:
+            type === "out" && get(f, "frequency")
+              ? ({
+                  frequency: get(f, "frequency"),
+                  necessity: get(f, "necessity"),
+                } as Classification)
+              : undefined,
         };
         finish((d) => {
+          if (type === "move" && !item.transfer && (!tx || tx.transfer))
+            throw Error(
+              l("Izaberite odredišni račun", "Select destination account"),
+            );
           if (repeat) {
             const next = get(f, "next") || date;
             if (get(f, "end") && next > get(f, "end") && next !== rule?.next)
@@ -90,6 +124,23 @@ export function Entry({ tx, rule, kind }: Editor) {
               date,
               auto: tx?.auto || null,
               created: tx?.created || Date.now(),
+              fx: (() => {
+                const fx: Fx =
+                  tx?.fx && tx.date === date
+                    ? structuredClone(tx.fx)
+                    : snapshot(d, date);
+                let changed = false;
+                if (f.get("fx-override") === "on")
+                  for (const c of currencies.slice(1)) {
+                    const value = get(f, "fx-" + c).trim();
+                    const n = value ? parseMoney(value, 6) : 0;
+                    if (n !== fx.rates[c]) {
+                      fx.rates[c] = n;
+                      changed = true;
+                    }
+                  }
+                return changed ? { ...fx, date, source: "manual" } : fx;
+              })(),
             });
           }
         });
@@ -109,8 +160,142 @@ export function Entry({ tx, rule, kind }: Editor) {
       </div>
       <div className="pair cash">
         <Amount value={old?.amount} />
-        <Currency value={old?.currency} />
+        <select
+          name="currency"
+          value={curr}
+          onChange={(e) => setCurr(e.target.value as Settings["currency"])}
+        >
+          {currencies.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
       </div>
+      <label>
+        {l("Račun", "Account")}
+        <select
+          name="account"
+          key={curr}
+          defaultValue={old?.account || ""}
+          required={type === "move" && (!tx || !!tx.transfer)}
+        >
+          <option value="">
+            {l("Glavni račun (automatski)", "Default account (automatic)")}
+          </option>
+          {d.accounts
+            .filter(
+              (a) =>
+                a.currency === curr && (!a.archived || a.id === old?.account),
+            )
+            .map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      {type === "move" && (
+        <>
+          <label>
+            {l("Odredišni račun", "Destination account")}
+            <select
+              value={destination}
+              onChange={(e) => setDest(e.target.value)}
+              required={!tx || !!tx.transfer}
+            >
+              <option value="">—</option>
+              {d.accounts
+                .filter((a) => !a.archived || a.id === old?.transfer?.to)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} ({a.currency})
+                  </option>
+                ))}
+            </select>
+          </label>
+          {destination &&
+            d.accounts.find((a) => a.id === destination)?.currency !== curr && (
+              <label>
+                {l(
+                  "Primljeni iznos u valuti odredišta",
+                  "Amount received in destination currency",
+                )}
+                <Amount name="received" value={old?.transfer?.received} />
+              </label>
+            )}
+          {tx && !tx.transfer && (
+            <small>
+              {l(
+                "Stari prenos bez računa ostaje neutralan dok ga ne povežete.",
+                "Legacy transfer remains neutral until linked.",
+              )}
+            </small>
+          )}
+        </>
+      )}
+      {type === "out" && (
+        <details>
+          <summary>{l("Vrsta troška", "Expense classification")}</summary>
+          <label>
+            {l("Učestalost", "Frequency")}
+            <select
+              name="frequency"
+              defaultValue={old?.classification?.frequency || ""}
+            >
+              <option value="">{l("Automatski", "Automatic")}</option>
+              <option value="fixed">{l("Fiksni", "Fixed")}</option>
+              <option value="variable">{l("Promenljivi", "Variable")}</option>
+            </select>
+          </label>
+          <label>
+            {l("Namena", "Necessity")}
+            <select
+              name="necessity"
+              defaultValue={old?.classification?.necessity || "unclassified"}
+            >
+              <option value="unclassified">
+                {l("Nerazvrstano", "Unclassified")}
+              </option>
+              <option value="essential">{l("Neophodni", "Essential")}</option>
+              <option value="discretionary">
+                {l("Diskrecioni", "Discretionary")}
+              </option>
+            </select>
+          </label>
+        </details>
+      )}
+      {!repeat && (
+        <details>
+          <summary>
+            {l(
+              "Istorijski kurs / ručna izmena",
+              "Historical rates / manual override",
+            )}
+          </summary>
+          <label className="check">
+            <input name="fx-override" type="checkbox" />
+            {l("Primeni ručne kurseve", "Apply manual rates")}
+          </label>
+          <small>
+            {l(
+              "Jedinica valute za 1 EUR. Ako promenite datum, bez ručnog unosa koristi se kurs za novi datum.",
+              "Units per EUR. If date changes, the new date rate is used unless overridden.",
+            )}
+          </small>
+          {currencies.map((c) => (
+            <label key={c}>
+              {c}
+              <input
+                name={"fx-" + c}
+                readOnly={c === "EUR"}
+                defaultValue={
+                  (tx?.fx || snapshot(d, start)).rates[c] / 1e6 || ""
+                }
+                inputMode="decimal"
+              />
+            </label>
+          ))}
+        </details>
+      )}
       {type !== "move" && (
         <label>
           {l("Kategorija", "Category")}

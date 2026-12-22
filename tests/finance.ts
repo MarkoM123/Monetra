@@ -15,6 +15,7 @@ import {
   spent,
   totals,
 } from "../src/finance";
+import { normalize } from "../src/ledger";
 import { csv } from "../src/export";
 function fixture() {
   const d = initial(),
@@ -135,7 +136,7 @@ test("minor units avoid binary drift and reject invalid inputs", () => {
 test("cross currency rates and half-up rounding", () => {
   const { d, tx } = fixture();
   tx.currency = "USD";
-  assert.throws(() => validate(d));
+  assert.ok(Number.isNaN(convert(d.settings, validate(d).transactions[0])));
   assert.throws(() => convert(d.settings, tx));
   d.settings.rates.USD = 1200000;
   assert.equal(convert(d.settings, tx), 2500);
@@ -211,9 +212,10 @@ test("JSON round trip, unknown keys and CSV formula protection", () => {
   const { d, tx, r } = fixture();
   d.rules.push(r);
   tx.description = '=cmd("x")';
+  normalize(d);
   assert.deepEqual(restore(JSON.stringify(d)), d);
   assert.throws(() => restore('{"__proto__":null}'));
-  assert.throws(() => restore(JSON.stringify({ ...d, version: 2 })));
+  assert.throws(() => restore(JSON.stringify({ ...d, version: 999 })));
   assert.ok(csv(d, ["cash"]).includes("'=cmd"));
 });
 test("IndexedDB create income/expense, edit, stale revision, rollback, delete, double restore and reopen", async () => {

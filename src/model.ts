@@ -1,6 +1,7 @@
 import { z } from "zod";
 export const currencies = ["EUR", "RSD", "USD", "CHF", "GBP"] as const;
-const currency = z.enum(currencies),
+export const currencySchema = z.enum(currencies);
+const currency = currencySchema,
   id = z.uuid(),
   name = z.string().trim().min(1).max(80),
   note = z.string().max(1000);
@@ -23,6 +24,81 @@ const cat = z.strictObject({
   archived: z.boolean(),
   order: z.int(),
 });
+export const ratesSchema = z
+  .record(currency, z.int().min(0).max(100000000000))
+  .refine((r) => r.EUR === 1000000);
+export const fxSchema = z.strictObject({
+  date,
+  rates: ratesSchema,
+  source: z.enum([
+    "manual",
+    "legacy-estimate",
+    "configured",
+    "provider",
+    "missing",
+  ]),
+});
+export const accountTypes = [
+  "checking",
+  "savings",
+  "cash",
+  "credit",
+  "investment",
+  "other",
+] as const;
+const account = z.strictObject({
+  id,
+  name,
+  type: z.enum(accountTypes),
+  currency,
+  opening: z.int().min(-99999999999999).max(99999999999999),
+  opened: date,
+  created: date,
+  archived: z.boolean(),
+  default: z.boolean(),
+});
+const transfer = z.strictObject({ to: id, received: amount });
+const classification = z.strictObject({
+  frequency: z.enum(["fixed", "variable"]),
+  necessity: z.enum(["essential", "discretionary", "unclassified"]),
+});
+export const assetTypes = [
+  "ETF",
+  "stock",
+  "bond",
+  "gold",
+  "silver",
+  "crypto",
+  "other",
+] as const;
+const valuation = z.strictObject({
+  date,
+  price: z.int().nonnegative().max(99999999999999),
+  fx: fxSchema,
+});
+const sale = z.strictObject({
+  id,
+  date,
+  quantity: amount,
+  price: amount,
+  fees: z.int().nonnegative().max(99999999999999),
+  fx: fxSchema,
+  account: id.nullable(),
+});
+const asset = z.strictObject({
+  id,
+  name,
+  type: z.enum(assetTypes),
+  quantity: amount,
+  price: amount,
+  fees: z.int().nonnegative().max(99999999999999),
+  date,
+  currency,
+  fx: fxSchema,
+  account: id.nullable(),
+  vals: z.array(valuation),
+  sales: z.array(sale),
+});
 const item = {
   id,
   type: kind,
@@ -33,12 +109,16 @@ const item = {
   notes: note,
   tags: note,
   method: z.int().min(0).max(4),
+  account: id.optional(),
+  transfer: transfer.optional(),
+  classification: classification.optional(),
 };
 const tx = z.strictObject({
   ...item,
   date,
   auto: id.nullable(),
   created: z.int(),
+  fx: fxSchema.optional(),
 });
 const rule = z.strictObject({
   ...item,
@@ -76,67 +156,134 @@ const settings = z.strictObject({
   theme: z.enum(["dark", "light", "system"]),
   locale: z.enum(["sr-RS", "en-US", "de-DE"]),
   format: z.enum(["sr-RS", "en-GB", "iso"]),
-  rates: z.record(currency, z.int().min(0).max(100000000000)),
+  rates: ratesSchema,
+  provider: z.enum(["manual", "frankfurter"]).optional(),
 });
-export const schema = z
-  .strictObject({
-    version: z.literal(1),
-    settings,
-    cats: z.array(cat),
-    transactions: z.array(tx),
-    rules: z.array(rule),
-    goals: z.array(goal),
-    budgets: z.array(budget),
-  })
-  .superRefine((d, c) => {
-    const fail = () =>
-      c.addIssue({
-        code: "custom",
-        message: "Invalid data / Neispravni podaci",
-      });
-    const cats = new Map(d.cats.map((a) => [a.id, a]));
+const baseSchema = z.strictObject({
+  version: z.literal(2),
+  accounts: z.array(account),
+  assets: z.array(asset),
+  rateHistory: z.array(fxSchema),
+  settings,
+  cats: z.array(cat),
+  transactions: z.array(tx),
+  rules: z.array(rule),
+  goals: z.array(goal),
+  budgets: z.array(budget),
+});
+export const legacySchema = baseSchema
+  .omit({ accounts: true, assets: true, rateHistory: true })
+  .extend({ version: z.literal(1) });
+export const schema = baseSchema.superRefine((d, c) => {
+  const fail = () =>
+    c.addIssue({
+      code: "custom",
+      message: "Invalid data / Neispravni podaci",
+    });
+  const cats = new Map(d.cats.map((a) => [a.id, a]));
+  if (
+    d.settings.rates.EUR !== 1000000 ||
+    !d.settings.rates[d.settings.currency]
+  )
+    fail();
+  for (const rows of [
+    d.cats,
+    d.transactions,
+    d.rules,
+    d.goals,
+    d.budgets,
+    d.accounts,
+    d.assets,
+  ])
+    if (new Set(rows.map((x) => x.id)).size !== rows.length) fail();
+  for (const a of d.cats)
     if (
-      d.settings.rates.EUR !== 1000000 ||
-      !d.settings.rates[d.settings.currency]
+      a.type === "move" ||
+      (a.parent &&
+        (cats.get(a.parent)?.parent !== null ||
+          cats.get(a.parent)?.type !== a.type))
     )
       fail();
-    for (const rows of [d.cats, d.transactions, d.rules, d.goals, d.budgets])
-      if (new Set(rows.map((x) => x.id)).size !== rows.length) fail();
-    for (const a of d.cats)
-      if (
-        a.type === "move" ||
-        (a.parent &&
-          (cats.get(a.parent)?.parent !== null ||
-            cats.get(a.parent)?.type !== a.type))
+  for (const t of [...d.transactions, ...d.rules])
+    if (
+      t.type === "move"
+        ? t.category !== null
+        : !t.category || cats.get(t.category)?.type !== t.type
+    )
+      fail();
+  for (const r of d.rules)
+    if (
+      (r.end && r.end < r.start) ||
+      (r.next && (r.next < r.start || r.next <= r.last))
+    )
+      fail();
+  const keys = new Set<string>();
+  for (const b of d.budgets) {
+    const key = b.month + b.category;
+    if (keys.has(key) || (b.category && cats.get(b.category)?.type !== "out"))
+      fail();
+    keys.add(key);
+  }
+  const accounts = new Map(d.accounts.map((a) => [a.id, a]));
+  const defaults = d.accounts.filter((a) => a.default);
+  if (new Set(defaults.map((a) => a.currency)).size !== defaults.length) fail();
+  for (const t of [...d.transactions, ...d.rules]) {
+    if (t.account && accounts.get(t.account)?.currency !== t.currency) fail();
+    const on = "date" in t ? t.date : t.start;
+    if (t.account && (accounts.get(t.account)?.opened || "") > on) fail();
+    if (t.transfer && (accounts.get(t.transfer.to)?.opened || "") > on) fail();
+    if (
+      t.transfer &&
+      (t.type !== "move" ||
+        !t.account ||
+        t.account === t.transfer.to ||
+        !accounts.has(t.transfer.to))
+    )
+      fail();
+    if (
+      t.transfer &&
+      accounts.get(t.transfer.to)?.currency === t.currency &&
+      t.transfer.received !== t.amount
+    )
+      fail();
+  }
+
+  if (new Set(d.rateHistory.map((r) => r.date)).size !== d.rateHistory.length)
+    fail();
+  for (const a of d.assets) {
+    if (
+      a.account &&
+      (accounts.get(a.account)?.currency !== a.currency ||
+        accounts.get(a.account)!.opened > a.date)
+    )
+      fail();
+    if (
+      new Set(a.vals.map((v) => v.date)).size !== a.vals.length ||
+      a.vals.some((v) => v.date < a.date)
+    )
+      fail();
+    if (
+      new Set(a.sales.map((v) => v.id)).size !== a.sales.length ||
+      a.sales.some(
+        (v) =>
+          v.date < a.date ||
+          (v.account &&
+            (accounts.get(v.account)?.currency !== a.currency ||
+              accounts.get(v.account)!.opened > v.date)),
       )
-        fail();
-    for (const t of [...d.transactions, ...d.rules])
-      if (
-        (t.type === "move"
-          ? t.category !== null
-          : !t.category || cats.get(t.category)?.type !== t.type) ||
-        !d.settings.rates[t.currency]
-      )
-        fail();
-    for (const r of d.rules)
-      if (
-        (r.end && r.end < r.start) ||
-        (r.next && (r.next < r.start || r.next <= r.last))
-      )
-        fail();
-    const keys = new Set<string>();
-    for (const b of d.budgets) {
-      const key = b.month + b.category;
-      if (
-        keys.has(key) ||
-        !d.settings.rates[b.currency] ||
-        (b.category && cats.get(b.category)?.type !== "out")
-      )
-        fail();
-      keys.add(key);
-    }
-    for (const g of d.goals) if (!d.settings.rates[g.currency]) fail();
-  });
+    )
+      fail();
+    if (
+      a.sales.reduce((n, v) => n + BigInt(v.quantity), 0n) > BigInt(a.quantity)
+    )
+      fail();
+  }
+});
+export type LegacyData = z.infer<typeof legacySchema>;
+export type Account = z.infer<typeof account>;
+export type Asset = z.infer<typeof asset>;
+export type Fx = z.infer<typeof fxSchema>;
+export type Classification = z.infer<typeof classification>;
 export type Data = z.infer<typeof schema>;
 export type Tx = Data["transactions"][number];
 export type Cat = Data["cats"][number];
@@ -144,7 +291,21 @@ export type Rule = Data["rules"][number];
 export type Goal = Data["goals"][number];
 export type Budget = Data["budgets"][number];
 export type Settings = Data["settings"];
-export const uid = () => crypto.randomUUID();
+export const uid = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    "",
+  );
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-");
+};
 export const palette = [
   "#a59afa",
   "#48d7b0",
@@ -206,7 +367,10 @@ export function initial(): Data {
     children?.split(",").forEach((n) => add("out", n, icon, a.id, a.color));
   });
   return {
-    version: 1,
+    version: 2,
+    accounts: [],
+    assets: [],
+    rateHistory: [],
     cats,
     transactions: [],
     budgets: [],

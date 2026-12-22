@@ -14,7 +14,7 @@ concurrency:
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout exact revision (SHA-1 or SHA-256)
         env:
@@ -28,7 +28,7 @@ jobs:
           esac
           git init --object-format="$format" .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
           echo "::add-mask::$auth"
           git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
@@ -41,6 +41,23 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Mobile browser regression
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser-qa"
+          source "$RUNNER_TEMP/browser-qa/bin/activate"
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+          mkdir -p "$RUNNER_TEMP/site"
+          ln -s "$PWD/dist" "$RUNNER_TEMP/site/Monetra"
+          python3 -m http.server 4175 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > "$RUNNER_TEMP/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS http://127.0.0.1:4175/Monetra/ >/dev/null; then break; fi
+            sleep 1
+          done
+          TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile.py
+          TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_v11.py
       - uses: actions/upload-artifact@v4
         with:
           name: Monetra-PWA
@@ -51,7 +68,7 @@ jobs:
           path: dist/
   pages:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pages: write
@@ -65,7 +82,7 @@ jobs:
         id: deployment
   android:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
@@ -81,7 +98,7 @@ jobs:
           esac
           git init --object-format="$format" .
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
           echo "::add-mask::$auth"
           git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
@@ -109,7 +126,8 @@ jobs:
           umask 077
           export KEYSTORE="$RUNNER_TEMP/monetra.p12"
           trap 'rm -f "$KEYSTORE"' EXIT
-          export VERSION_CODE=$((GITHUB_RUN_NUMBER+1))
+          export VERSION_CODE=$((110+GITHUB_RUN_NUMBER))
+          export VERSION_NAME="1.1.$GITHUB_RUN_NUMBER"
           if [[ -z "$KEY_B64" && -z "$STORE_PASSWORD" ]]; then
             export STORE_PASSWORD=$(openssl rand -hex 24)
             keytool -genkeypair -alias monetra -keyalg RSA -keysize 3072 -validity 2 -dname CN=Test -storetype PKCS12 -keystore "$KEYSTORE" -storepass:env STORE_PASSWORD
@@ -117,11 +135,12 @@ jobs:
             echo "::warning::Only the pre-signed initial APK can be published until signing secrets are configured."
             (cd android/initial && sha256sum -c Monetra.apk.sha256)
             cp android/initial/Monetra.apk* out/
-            version=1.0.1
+            version=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Monetra.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n1)
+            test -n "$version"
           else
             printf '%s' "$KEY_B64" | base64 -d > "$KEYSTORE"
             bash android/build.sh
-            version="1.0.$VERSION_CODE"
+            version="$VERSION_NAME"
           fi
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs out/Monetra.apk > "$RUNNER_TEMP/signature"
           grep -F 'certificate SHA-256 digest: c7c662803f112b04117b7b73dc22984b037607ee49a22223b9baaceb55a530de' "$RUNNER_TEMP/signature"
@@ -139,3 +158,46 @@ jobs:
           if ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "v$VERSION" out/Monetra.apk out/Monetra.apk.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Monetra $VERSION" --notes "Android 8+ with modern Android System WebView. Back up your data before upgrading."
           fi
+  ios:
+    needs: build
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact revision (SHA-1 or SHA-256)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) echo "::error::Invalid commit hash"; exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: Monetra-PWA
+          path: dist
+      - run: npx cap sync ios
+      - name: Compile native iOS (unsigned device build)
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/monetra-ios" CODE_SIGNING_ALLOWED=NO build
+          test -d "$RUNNER_TEMP/monetra-ios/Build/Products/Release-iphoneos/App.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/monetra-ios/Build/Products/Release-iphoneos/App.app" "$RUNNER_TEMP/Monetra-iOS-unsigned.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Monetra-iOS-unsigned
+          path: ${{ runner.temp }}/Monetra-iOS-unsigned.zip
+          if-no-files-found: error
