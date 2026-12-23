@@ -599,7 +599,13 @@ export function Inbox() {
               form.reset();
             }}
           >
-            <select name="testSource" aria-label="Izvor probne poruke">
+            <select
+              name="testSource"
+              defaultValue={
+                s.apps.find((k) => k.startsWith("sms:")) || "sms:demo:demo"
+              }
+              aria-label="Izvor probne poruke"
+            >
               {s.apps.map((k) => (
                 <option key={k} value={k}>
                   {sourceName(k)}
