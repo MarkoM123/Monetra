@@ -1,0 +1,2 @@
+# Baseline decision — hold beta
+main 48daaae988bcaf809ed6e0dc1272d7d5d03df650d4ab6ca3ed96fa77e811057d. Source review of Android, web, tests, release scripts and policies. npm ci --ignore-scripts, 34 Node tests and production web build passed. No installed package, production signer or physical device observed. The historical initial APK is not evidence for the current build. Keep releases unchanged.

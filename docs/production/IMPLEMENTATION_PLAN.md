@@ -1,0 +1,2 @@
+# Ordered gates
+Verify manifest, distribution split and certificate first. Separate routes against the same data, then check both languages. Reject ambiguous statement columns and unsafe notification classifications. Exercise restore failure and bridge denial. Measure aggregation and run mobile regression before signing. Hold publishing until device and owner gates pass. Revert individual source commits on the review branch if needed. Never downgrade a populated database or change production keys for rollback.
