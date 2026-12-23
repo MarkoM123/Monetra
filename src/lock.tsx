@@ -1,5 +1,5 @@
 import { vault, seal, unseal } from "./vault";
-import { useEffect, useState, type ReactNode } from "react";
+import { useRef, useEffect, useState, type ReactNode } from "react";
 import { uid } from "./model";
 import { useApp } from "./ui";
 const key = "finance:screen:" + location.pathname;
@@ -120,6 +120,7 @@ function Pin({ repeat = false }) {
   );
 }
 export function Gate({ children }: { children: ReactNode }) {
+  const lockGeneration = useRef(0);
   const [show, set] = useState(locked),
     [ever, setEver] = useState(!locked()),
     [error, fail] = useState(false),
@@ -139,6 +140,7 @@ export function Gate({ children }: { children: ReactNode }) {
     }
     window.addEventListener("monetra-background", visibilityLock);
     function visibilityLock() {
+      lockGeneration.current++;
       if (locked()) {
         document
           .querySelector("dialog[open]")
@@ -170,6 +172,7 @@ export function Gate({ children }: { children: ReactNode }) {
                 e.preventDefault();
                 const form = e.currentTarget;
                 if (checking) return;
+                const generation = lockGeneration.current;
                 setChecking(true);
                 try {
                   if (attempts >= 3)
@@ -181,6 +184,7 @@ export function Gate({ children }: { children: ReactNode }) {
                     );
                   if (
                     (await check(String(new FormData(form).get("pin")))) &&
+                    generation === lockGeneration.current &&
                     !document.hidden
                   ) {
                     fail(false);

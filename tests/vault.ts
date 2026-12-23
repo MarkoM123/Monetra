@@ -42,3 +42,14 @@ test("v4 ledger handoff: rollback on bridge failure, durable checkpoint, fail cl
   await assert.rejects(commit(""));
   assert.equal(await db.table("accounts").count(), 0);
 });
+import { checkBackupSize, backupLimit } from "../src/security";
+test("export and restore share the same portable byte limit", () => {
+  checkBackupSize(backupLimit);
+  for (const n of [0, -1, NaN, backupLimit + 1])
+    assert.throws(() => checkBackupSize(n));
+});
+test("allow base64 overhead only for encrypted containers", () => {
+  checkBackupSize(54_000_000, true);
+  assert.throws(() => checkBackupSize(54_000_000));
+  assert.throws(() => checkBackupSize(70_000_001, true));
+});

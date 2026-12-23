@@ -1,7 +1,12 @@
 import { removeCheckpoint } from "./db";
 import { useState } from "react";
 import { FrankfurterProvider, recordRate } from "./rates";
-import { encryptBackup, decryptBackup, isEncrypted } from "./security";
+import {
+  checkBackupSize,
+  encryptBackup,
+  decryptBackup,
+  isEncrypted,
+} from "./security";
 import { today } from "./finance";
 import { LockSettings } from "./lock";
 import { currencies, type Settings } from "./model";
@@ -238,19 +243,28 @@ export function Preferences() {
         {window.LedgerVault && (
           <button
             onClick={async () => {
-              const v = await migrationBackup("before-vault");
-              if (v && password.length >= 12)
-                download(
-                  await encryptBackup(JSON.stringify(v), password),
-                  "json",
-                );
-              else
+              try {
+                const v = await migrationBackup("before-vault");
+                if (v && password.length >= 12)
+                  download(
+                    await encryptBackup(JSON.stringify(v), password),
+                    "json",
+                  );
+                else
+                  alert(
+                    l(
+                      "Proverite lozinku i dostupnost kopije",
+                      "Check your password and backup availability",
+                    ),
+                  );
+              } catch {
                 alert(
                   l(
-                    "Proverite lozinku i dostupnost kopije",
-                    "Check your password and backup availability",
+                    "Proverite kopiju i ograničenje od 50 MB.",
+                    "Check backup availability and the 50 MB size limit.",
                   ),
                 );
+              }
             }}
           >
             {l(
@@ -343,11 +357,13 @@ export function Preferences() {
               e.target.value = "";
               if (file)
                 try {
-                  if (!/\.json$/i.test(file.name) || file.size > 50000000)
-                    throw Error();
+                  checkBackupSize(file.size, true);
+                  if (!/\.json$/i.test(file.name)) throw Error();
                   const contents = await file.text();
+                  const encrypted = isEncrypted(contents);
+                  checkBackupSize(file.size, encrypted);
                   const data = restore(
-                    isEncrypted(contents)
+                    encrypted
                       ? await decryptBackup(contents, password)
                       : contents,
                   );
@@ -364,8 +380,8 @@ export function Preferences() {
                 } catch {
                   alert(
                     l(
-                      "Neispravna kopija ili datoteka preko 50 MB.",
-                      "Invalid backup or file above 50 MB.",
+                      "Neispravna kopija ili prekoračenje limita (50 MB podataka, 70 MB šifrovano).",
+                      "Invalid backup or limit exceeded (50 MB data, 70 MB encrypted).",
                     ),
                   );
                 }
