@@ -74,7 +74,7 @@ jobs:
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_v11.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_inbox.py
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # setup-java@v5
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '21'
@@ -138,7 +138,7 @@ jobs:
         with:
           name: Monetra-PWA
           path: dist
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # setup-java@v5
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '21'
