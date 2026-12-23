@@ -1,7 +1,8 @@
 import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
-import { useApp } from "./ui";
-import { ingest, options, book } from "./inbox";
+import { Line, Transactions, useApp } from "./ui";
+import { balanceChecks } from "./reconcile";
+import { ingest, options, book, previewMessage } from "./inbox";
 import { type Evidence, type Tx, uid } from "./model";
 import { type Raw } from "./detect";
 import { parseMoney } from "./finance";
@@ -9,6 +10,7 @@ import { snapshot } from "./ledger";
 const bridge = window.BankInbox;
 type Status = {
   apps: string[];
+  sms?: string;
   on: boolean;
   granted: boolean;
   connected: boolean;
@@ -56,8 +58,14 @@ export function Monitor() {
     const timer = setInterval(tick, 5000);
     return () => clearInterval(timer);
   }, [save]);
+  const alerts = balanceChecks(d).filter((c) => c.alert).length;
   return (
     <button onClick={() => go("inbox")}>
+      {alerts > 0 && (
+        <strong className="out">
+          {l("Proveri stanje", "Check balances")} ({alerts}) ·{" "}
+        </strong>
+      )}
       {label && label + " · "}{" "}
       {l("Automatika i izvodi", "Automation & statements")} (
       {d.inbox?.events.filter((e) =>
@@ -90,12 +98,20 @@ function Review({ e }: { e: Evidence }) {
   return (
     <details>
       <summary>
-        {e.date} · {e.merchant || e.type} ·{" "}
-        {e.amount && e.currency ? money(e.amount, e.currency) : "—"} · {e.state}
+        {e.date} · {e.merchant || (e.type === "debit" ? "Odliv" : e.type)} ·{" "}
+        {e.amount
+          ? e.currency
+            ? money(e.amount, e.currency)
+            : e.amount / 100 + " (proveri valutu)"
+          : "—"}{" "}
+        · {e.state}
       </summary>
       <p>
-        {e.source} · {e.original} · {e.type} · {e.score}/100{" "}
-        {e.last && "••" + e.last} {e.risk && "⚠"}
+        {e.source.startsWith("sms:")
+          ? "SMS · " + e.source.split(":").slice(2).join(":")
+          : e.source}{" "}
+        · {e.original} · {e.type} · {e.score}/100 {e.last && "••" + e.last}{" "}
+        {e.risk && "⚠"}
       </p>
       {["refund", "reversal"].includes(e.type) && (
         <p>
@@ -108,6 +124,12 @@ function Review({ e }: { e: Evidence }) {
           Veza · {target.date} {target.description}{" "}
           {money(target.amount, target.currency)}
         </p>
+      )}
+      {e.type === "debit" && !e.posted && (
+        <small>
+          Odliv sa računa. Proveri da li je trošak ili prenos između svojih
+          računa.
+        </small>
       )}
       {!e.posted && e.state !== "ignored" && (
         <>
@@ -144,7 +166,14 @@ function Review({ e }: { e: Evidence }) {
                   description: merchant,
                   notes: "",
                   tags: "",
-                  method: 1,
+                  method:
+                    kind === "move"
+                      ? 3
+                      : a.type === "credit"
+                        ? 2
+                        : a.type === "cash"
+                          ? 0
+                          : 1,
                   auto: null,
                   amount,
                   created: Date.now(),
@@ -233,6 +262,13 @@ function Review({ e }: { e: Evidence }) {
               const id = String(new FormData(ev.currentTarget).get("link"));
               void save((data) => {
                 const x = options(data).events.find((x) => x.id === e.id)!;
+                const linked = data.transactions.find((t) => t.id === id);
+                if (
+                  x.account &&
+                  x.account !== linked?.account &&
+                  x.account !== linked?.transfer?.to
+                )
+                  delete x.available;
                 x.posted = id;
                 x.state = "matched";
               });
@@ -255,11 +291,112 @@ function Review({ e }: { e: Evidence }) {
     </details>
   );
 }
+function BalanceReview() {
+  const { d, money, save, l, date } = useApp();
+  const checks = balanceChecks(d);
+  if (!checks.length) return null;
+  return (
+    <section>
+      <h2>{l("Provera stanja", "Balance check")}</h2>
+      {checks.map(
+        ({ account, event, bank, ledger, difference, alert, recent }) => {
+          const show = (n: number) => money(n, account.currency);
+          const time = new Date(event.time).toLocaleTimeString(
+            d.settings.locale,
+            { hour: "2-digit", minute: "2-digit" },
+          );
+          return (
+            <div key={event.id}>
+              <h3>
+                {account.name} · {date(event.date)} {time}
+              </h3>
+              <Line
+                a={l("Raspoloživo po SMS-u", "Available via SMS")}
+                b={show(bank)}
+              />
+              <Line
+                a={l("Monetra u tom trenutku", "Monetra at that time")}
+                b={show(ledger)}
+              />
+              {difference === 0 ? (
+                <strong className="in">
+                  {l("Stanja se poklapaju", "Balances match")}
+                </strong>
+              ) : (
+                <>
+                  <strong className={alert ? "out" : ""}>
+                    {difference < 0
+                      ? l("Banka prikazuje manje za ", "Bank shows less by ")
+                      : l("Banka prikazuje više za ", "Bank shows more by ")}
+                    {show(Math.abs(difference))}
+                  </strong>
+                  <small>
+                    {l(
+                      "Proveri propuštene uplate, troškove i prenose. Rezervacije ili dozvoljeni minus mogu uticati na raspoloživi iznos.",
+                      "Check for missing deposits, purchases and transfers. Holds or overdrafts can affect the available amount.",
+                    )}
+                  </small>
+                  <details>
+                    <summary>
+                      {l(
+                        "Proveri promet do poruke",
+                        "Review activity up to the message",
+                      )}
+                    </summary>
+                    <Transactions list={recent} />
+                    {d.inbox?.events
+                      .filter(
+                        (x) =>
+                          x.account === account.id &&
+                          !x.posted &&
+                          x.time <= event.time &&
+                          ["review", "unknown", "duplicate"].includes(x.state),
+                      )
+                      .slice(0, 10)
+                      .map((x) => (
+                        <Review key={x.id} e={x} />
+                      ))}
+                  </details>
+                  {alert ? (
+                    <button
+                      onClick={() =>
+                        save((data) => {
+                          const entry = data.inbox?.events.find(
+                            (x) => x.id === event.id,
+                          );
+                          if (entry?.available)
+                            entry.available.reviewedDifference = difference;
+                        })
+                      }
+                    >
+                      {l(
+                        "Pregledano · bez izmene stanja",
+                        "Reviewed · keep balance",
+                      )}
+                    </button>
+                  ) : (
+                    <small>{l("Pregledano", "Reviewed")}</small>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        },
+      )}
+    </section>
+  );
+}
 export function Inbox() {
   const { d, save } = useApp(),
     b = d.inbox,
     [s, set] = useState(status),
-    [filter, select] = useState("");
+    [filter, select] = useState(""),
+    [preview, setPreview] = useState<Evidence | null | undefined>(null);
+  function sourceName(key: string) {
+    return key.startsWith("sms:")
+      ? "SMS · " + key.split(":").slice(2).join(":")
+      : apps[key] || key;
+  }
   const apps: Record<string, string> = JSON.parse(bridge?.apps() || "{}");
   const config = (v: Partial<Status>) => {
     const n = { ...s, ...v };
@@ -269,6 +406,7 @@ export function Inbox() {
   };
   return (
     <>
+      <BalanceReview />
       <section>
         <h2>Automatske transakcije</h2>
         {bridge ? (
@@ -276,21 +414,58 @@ export function Inbox() {
             <p>
               Android dozvoljava čitanje obaveštenja svih aplikacija. Monetra
               obrađuje samo odabrane izvore. Šifrovani red se briše nakon
-              prenosa. Izdvojeni podaci ostaju u lokalnoj bazi i
-              kopijama.
+              prenosa. Izdvojeni podaci ostaju u lokalnoj bazi i kopijama.
             </p>
             <button onClick={() => bridge.settings()}>
               Android dozvola · {status().granted ? "✓" : "—"}
             </button>
+            {s.sms && (
+              <form
+                onSubmit={(ev) => {
+                  ev.preventDefault();
+                  const form = ev.currentTarget;
+                  const sender = String(
+                    new FormData(form).get("sender") || "",
+                  ).trim();
+                  if (!sender) return;
+                  config({
+                    apps: [
+                      ...new Set([
+                        ...s.apps.filter((k) => k !== s.sms),
+                        "sms:" + s.sms + ":" + sender,
+                      ]),
+                    ],
+                  });
+                  form.reset();
+                }}
+              >
+                <h3>SMS banke</h3>
+                <small>
+                  Izaberi samo svoju banku. Unesi tačan naziv pošiljaoca iz
+                  obaveštenja aplikacije {apps[s.sms] || s.sms}. Naziv ne
+                  potvrđuje identitet banke. Skriveni tekst se ne može obraditi.
+                </small>
+                <label>
+                  Pošiljalac
+                  <input
+                    name="sender"
+                    maxLength={80}
+                    required
+                    placeholder="Naziv banke ili kratak broj"
+                  />
+                </label>
+                <button>Dodaj SMS pošiljaoca</button>
+              </form>
+            )}
             <select
               value=""
               onChange={(ev) => config({ apps: [...s.apps, ev.target.value] })}
             >
               <option value="" disabled>
-                Dodaj izvor
+                Dodaj aplikaciju banke
               </option>
               {Object.keys(apps)
-                .filter((k) => !s.apps.includes(k))
+                .filter((k) => k !== s.sms && !s.apps.includes(k))
                 .sort()
                 .map((k) => (
                   <option key={k} value={k}>
@@ -303,7 +478,7 @@ export function Inbox() {
                 key={k}
                 onClick={() => config({ apps: s.apps.filter((x) => x !== k) })}
               >
-                {k} ×
+                {sourceName(k)} ×
               </button>
             ))}
             <label>
@@ -323,10 +498,23 @@ export function Inbox() {
             >
               {s.on ? "Zaustavi" : "Uključi"} praćenje
             </button>
+            <h3>Poveži karticu sa računom</h3>
+            <p>
+              Izaberi izvor, poslednje četiri cifre kartice i račun. Ponovi za
+              svaku karticu. SMS bez prepoznate kartice ide na proveru.
+              Knjiženje se obavlja kada otvoriš Monetru.
+            </p>
             <form
               onSubmit={(ev) => {
                 ev.preventDefault();
                 const f = new FormData(ev.currentTarget);
+                if (
+                  String(f.get("source")).startsWith("sms:") &&
+                  !f.get("last")
+                ) {
+                  alert("Unesi poslednje četiri cifre kartice.");
+                  return;
+                }
                 void save((data) => {
                   const box = options(data);
                   box.auto = f.has("auto");
@@ -357,7 +545,9 @@ export function Inbox() {
               <select name="source">
                 <option value="">Izvor za povezivanje</option>
                 {s.apps.map((k) => (
-                  <option key={k}>{k}</option>
+                  <option key={k} value={k}>
+                    {sourceName(k)}
+                  </option>
                 ))}
               </select>
               <input
@@ -369,7 +559,7 @@ export function Inbox() {
               <select name="account">
                 <option value="">Ukloni vezu</option>
                 {d.accounts
-                  .filter((a) => !a.archived)
+                  .filter((a) => !a.archived && a.type !== "cash")
                   .map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
@@ -380,7 +570,7 @@ export function Inbox() {
             </form>
             {b?.mappings.map((m) => (
               <p key={m.source + m.last}>
-                {m.source} · {m.last} →{" "}
+                {sourceName(m.source)} · {m.last} →{" "}
                 {d.accounts.find((a) => a.id === m.account)?.name}
               </p>
             ))}
@@ -388,6 +578,86 @@ export function Inbox() {
         ) : (
           <small>Praćenje obaveštenja zahteva Android APK.</small>
         )}
+        <details>
+          <summary>Testiraj poruku bez knjiženja</summary>
+          <small>
+            Koristi primer sa maskiranom karticom. Bez PIN-a, kodova i punih
+            brojeva. Test ne menja stanje i ne čuva poruku.
+          </small>
+          <form
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              const form = ev.currentTarget,
+                f = new FormData(form);
+              setPreview(
+                previewMessage(
+                  d,
+                  String(f.get("testSource")),
+                  String(f.get("sample")),
+                ),
+              );
+              form.reset();
+            }}
+          >
+            <select
+              name="testSource"
+              defaultValue={
+                s.apps.find((k) => k.startsWith("sms:")) || "sms:demo:demo"
+              }
+              aria-label="Izvor probne poruke"
+            >
+              {s.apps.map((k) => (
+                <option key={k} value={k}>
+                  {sourceName(k)}
+                </option>
+              ))}
+              <option value="sms:demo:demo">Primer bez povezanog računa</option>
+            </select>
+            <input
+              type="text"
+              required
+              name="sample"
+              autoComplete="off"
+              maxLength={4096}
+              placeholder="Karticom ****1234 iznos 338 RSD Maxi"
+            />
+            <button>Proveri poruku</button>
+          </form>
+          {preview === undefined && (
+            <p>Poruka je preskočena zbog osetljivog sadržaja.</p>
+          )}
+          {preview && (
+            <div role="status">
+              <strong>
+                {preview.state === "automatic"
+                  ? "Automatsko knjiženje"
+                  : preview.state === "duplicate"
+                    ? "Mogući duplikat"
+                    : preview.state === "ignored"
+                      ? "Preskočeno"
+                      : "Potrebna potvrda"}
+              </strong>
+              {preview.available && (
+                <p>
+                  Raspoloživo po SMS-u · {preview.available.amount / 100}{" "}
+                  {preview.available.currency}
+                </p>
+              )}
+              <p>
+                {preview.amount ? preview.amount / 100 : "—"}{" "}
+                {preview.currency || "· proveri valutu"} ·{" "}
+                {preview.merchant || "Nepoznat trgovac"}
+              </p>
+              <p>
+                {d.accounts.find((a) => a.id === preview.account)?.name ||
+                  "Račun nije povezan"}{" "}
+                ·{" "}
+                {d.cats.find((c) => c.id === preview.category)?.name ||
+                  "Bez kategorije"}
+              </p>
+            </div>
+          )}
+        </details>
         {b?.rules.map((r, i) => (
           <button
             key={i}
@@ -415,7 +685,9 @@ export function Inbox() {
             "confirmed",
             "matched",
           ].map((k) => (
-            <option key={k}>{k}</option>
+            <option key={k} value={k}>
+              {k}
+            </option>
           ))}
         </select>
         {b?.events
