@@ -2,16 +2,16 @@ import { useApp } from "./ui";
 import { csvRows, statement, stage } from "./statement";
 import { workbook } from "./xlsx";
 export function Statements() {
-  const { save, d } = useApp();
+  const { l, save, d } = useApp();
   return (
     <section>
       <details>
-        <summary>Izvod · CSV / XLSX</summary>
+        <summary>{l("Izvod · CSV / XLSX", "Statement · CSV / XLSX")}</summary>
         <small>
-          Do 1000 stavki, 3 MB. Prvi list, datum kao tekst YYYY-MM-DD, opis,
-          valuta, iznos (negativan za trošak) ili duguje i potražuje. Svaki red
-          ide na proveru pre knjiženja. Samo očišćeni opisi bez poverljivih
-          podataka.
+          {l(
+            "Do 1000 stavki, 3 MB. Prvi list, datum kao tekst YYYY-MM-DD, opis, valuta, iznos (negativan za trošak) ili duguje i potražuje. Svaki red ide na proveru pre knjiženja. Samo očišćeni opisi bez poverljivih podataka.",
+            "Up to 1,000 rows and 3 MB. Use the first sheet with date as YYYY-MM-DD text, description, currency and amount (negative for expenses) or debit and credit. Every row goes to review. Remove confidential information from descriptions first.",
+          )}
         </small>
         <form
           onSubmit={async (ev) => {
@@ -36,7 +36,7 @@ export function Statements() {
                     dates.at(-1) +
                     " · " +
                     rows.length +
-                    " → pregled?",
+                    l(" → pregled?", " → review?"),
                 )
               )
                 return;
@@ -55,12 +55,17 @@ export function Statements() {
               )
                 form.reset();
             } catch (err) {
-              alert("Proverite format izvoda. " + String(err));
+              alert(
+                l("Proverite format izvoda.", "Check the statement format.") +
+                  (err instanceof Error && /^Red [0-9]+$/.test(err.message)
+                    ? " " + err.message.replace("Red", l("Red", "Row"))
+                    : ""),
+              );
             }
           }}
         >
           <select name="account" required>
-            <option value="">Račun izvoda</option>
+            <option value="">{l("Račun izvoda", "Statement account")}</option>
             {d.accounts
               .filter((a) => !a.archived)
               .map((a) => (
@@ -70,7 +75,7 @@ export function Statements() {
               ))}
           </select>
           <input required name="file" type="file" accept=".csv,.xlsx" />
-          <button>Učitaj za proveru</button>
+          <button>{l("Učitaj za proveru", "Load for review")}</button>
         </form>
       </details>
     </section>

@@ -31,11 +31,11 @@ export function Monitor() {
         set(
           (s.on
             ? s.granted && s.connected
-              ? "🟢 Praćenje"
-              : "⚠ Praćenje prekinuto"
+              ? l("🟢 Praćenje", "🟢 Monitoring")
+              : l("⚠ Praćenje prekinuto", "⚠ Monitoring interrupted")
             : "") +
-            (s.error ? " ⚠ Greška reda" : "") +
-            (s.expired ? " ⚠ Istekli događaji" : ""),
+            (s.error ? l(" ⚠ Greška reda", " ⚠ Queue error") : "") +
+            (s.expired ? l(" ⚠ Istekli događaji", " ⚠ Expired events") : ""),
         );
         if (!s.on || !s.granted) return;
         const rows: Raw[] = JSON.parse(bridge.batch());
@@ -47,7 +47,7 @@ export function Monitor() {
         )
           for (const r of rows) bridge.ack(r.id);
       } catch {
-        set("⚠ Sinhronizacija");
+        set(l("⚠ Sinhronizacija", "⚠ Sync failed"));
       } finally {
         busy = false;
       }
@@ -55,7 +55,7 @@ export function Monitor() {
     void tick();
     const timer = setInterval(tick, 5000);
     return () => clearInterval(timer);
-  }, [save]);
+  }, [save, l]);
   return (
     <button onClick={() => go("inbox")}>
       {label && label + " · "}{" "}
@@ -68,7 +68,7 @@ export function Monitor() {
   );
 }
 function Review({ e }: { e: Evidence }) {
-  const { d, save, money } = useApp();
+  const { l, d, save, money } = useApp();
   const move = ["withdrawal", "repayment", "transfer", "cardTransfer"].includes(
     e.type,
   );
@@ -99,13 +99,15 @@ function Review({ e }: { e: Evidence }) {
       </p>
       {["refund", "reversal"].includes(e.type) && (
         <p>
-          Proverite vezu sa kupovinom. Ručno knjiženje kao priliv povećava
-          prijavljene prihode.
+          {l(
+            "Proverite vezu sa kupovinom. Ručno knjiženje kao priliv povećava prijavljene prihode.",
+            "Check the original purchase. Recording this as an inflow increases reported income.",
+          )}
         </p>
       )}
       {target && (
         <p>
-          Veza · {target.date} {target.description}{" "}
+          {l("Veza ·", "Link ·")} {target.date} {target.description}{" "}
           {money(target.amount, target.currency)}
         </p>
       )}
@@ -125,7 +127,12 @@ function Review({ e }: { e: Evidence }) {
                         Number(v("amount").replace(",", ".")) * 100 &&
                       t.date === v("date"),
                   )) &&
-                !confirm("Moguće dupliranje. Knjižiti zasebno?")
+                !confirm(
+                  l(
+                    "Moguće dupliranje. Knjižiti zasebno?",
+                    "Possible duplicate. Post separately?",
+                  ),
+                )
               )
                 return;
               void save((data) => {
@@ -163,7 +170,12 @@ function Review({ e }: { e: Evidence }) {
                       (r) => r.alias.toLowerCase() === alias.toLowerCase(),
                     )
                   )
-                    throw Error("Proverite postojeće pravilo ili naziv");
+                    throw Error(
+                      l(
+                        "Proverite postojeće pravilo ili naziv",
+                        "Check the existing rule or name",
+                      ),
+                    );
                   b.rules.push({ alias, merchant, category });
                 }
               });
@@ -174,18 +186,18 @@ function Review({ e }: { e: Evidence }) {
               name="merchant"
               required
               maxLength={80}
-              placeholder="Opis"
+              placeholder={l("Opis", "Description")}
               defaultValue={e.merchant}
             />
             <input
               name="amount"
               required
               inputMode="decimal"
-              placeholder="Iznos"
+              placeholder={l("Iznos", "Amount")}
               defaultValue={e.amount ? e.amount / 100 : ""}
             />
             <select name="account" required defaultValue={e.account || ""}>
-              <option value="">Račun</option>
+              <option value="">{l("Račun", "Account")}</option>
               {accounts}
             </select>
             <select
@@ -193,13 +205,18 @@ function Review({ e }: { e: Evidence }) {
               disabled={move}
               onChange={(ev) => set(ev.target.value as Tx["type"])}
             >
-              <option value="out">Trošak</option>
-              <option value="in">Priliv</option>
-              <option value="move">Prenos</option>
+              <option value="out">{l("Trošak", "Expense")}</option>
+              <option value="in">{l("Priliv", "Inflow")}</option>
+              <option value="move">{l("Prenos", "Transfer")}</option>
             </select>
             {kind === "move" ? (
               <select required name="to">
-                <option value="">Na račun iste valute</option>
+                <option value="">
+                  {l(
+                    "Na račun iste valute",
+                    "To an account in the same currency",
+                  )}
+                </option>
                 {accounts}
               </select>
             ) : (
@@ -209,7 +226,7 @@ function Review({ e }: { e: Evidence }) {
                 required
                 defaultValue={e.category || ""}
               >
-                <option value="">Kategorija</option>
+                <option value="">{l("Kategorija", "Category")}</option>
                 {d.cats
                   .filter((c) => !c.archived && c.type === kind)
                   .map((c) => (
@@ -222,10 +239,13 @@ function Review({ e }: { e: Evidence }) {
             {kind === "out" && (
               <label>
                 <input type="checkbox" name="remember" />
-                Zapamti trgovca i kategoriju
+                {l(
+                  "Zapamti trgovca i kategoriju",
+                  "Remember merchant and category",
+                )}
               </label>
             )}
-            <button>Potvrdi knjiženje</button>
+            <button>{l("Potvrdi knjiženje", "Confirm entry")}</button>
           </form>
           <form
             onSubmit={(ev) => {
@@ -239,7 +259,9 @@ function Review({ e }: { e: Evidence }) {
             }}
           >
             <select required name="link" defaultValue={target?.id || ""}>
-              <option value="">Postojeća stavka</option>
+              <option value="">
+                {l("Postojeća stavka", "Existing entry")}
+              </option>
               {d.transactions
                 .filter((t) => !e.currency || e.currency === t.currency)
                 .map((t) => (
@@ -248,7 +270,7 @@ function Review({ e }: { e: Evidence }) {
                   </option>
                 ))}
             </select>
-            <button>Poveži bez knjiženja</button>
+            <button>{l("Poveži bez knjiženja", "Link without posting")}</button>
           </form>
         </>
       )}
@@ -256,7 +278,7 @@ function Review({ e }: { e: Evidence }) {
   );
 }
 export function Inbox() {
-  const { d, save } = useApp(),
+  const { l, d, save } = useApp(),
     b = d.inbox,
     [s, set] = useState(status),
     [filter, select] = useState("");
@@ -264,30 +286,31 @@ export function Inbox() {
   const config = (v: Partial<Status>) => {
     const n = { ...s, ...v };
     if (!bridge?.configure(n.on, JSON.stringify(n.apps), n.days))
-      alert("Greška");
+      alert(l("Greška", "Error"));
     set(status());
   };
   return (
     <>
       <section>
-        <h2>Automatske transakcije</h2>
+        <h2>{l("Automatske transakcije", "Automatic transactions")}</h2>
         {bridge ? (
           <>
             <p>
-              Android dozvoljava čitanje obaveštenja svih aplikacija. Monetra
-              obrađuje samo odabrane izvore. Šifrovani red se briše nakon
-              prenosa. Izdvojeni podaci ostaju u lokalnoj bazi i
-              kopijama.
+              {l(
+                "Android dozvoljava čitanje obaveštenja svih aplikacija. Monetra obrađuje samo odabrane izvore. Šifrovani red se briše nakon prenosa. Izdvojeni podaci ostaju u lokalnoj bazi i kopijama.",
+                "Android grants access to notifications from all apps. Monetra processes only selected sources. The encrypted queue is cleared after transfer. Extracted data remains in the local database and backups. Access is optional. You can enter transactions manually.",
+              )}
             </p>
             <button onClick={() => bridge.settings()}>
-              Android dozvola · {status().granted ? "✓" : "—"}
+              {l("Android dozvola ·", "Android permission ·")}{" "}
+              {status().granted ? "✓" : "—"}
             </button>
             <select
               value=""
               onChange={(ev) => config({ apps: [...s.apps, ev.target.value] })}
             >
               <option value="" disabled>
-                Dodaj izvor
+                {l("Dodaj izvor", "Add source")}
               </option>
               {Object.keys(apps)
                 .filter((k) => !s.apps.includes(k))
@@ -307,7 +330,7 @@ export function Inbox() {
               </button>
             ))}
             <label>
-              Čuvaj red do (dana)
+              {l("Čuvaj red do (dana)", "Keep queued items for up to (days)")}
               <select
                 value={s.days}
                 onChange={(ev) => config({ days: +ev.target.value })}
@@ -321,7 +344,9 @@ export function Inbox() {
               disabled={!s.apps.length}
               onClick={() => config({ on: !s.on })}
             >
-              {s.on ? "Zaustavi" : "Uključi"} praćenje
+              {s.on
+                ? l("Zaustavi praćenje", "Stop monitoring")
+                : l("Uključi praćenje", "Start monitoring")}
             </button>
             <form
               onSubmit={(ev) => {
@@ -345,17 +370,22 @@ export function Inbox() {
             >
               <label>
                 <input type="checkbox" name="auto" defaultChecked={b?.auto} />
-                Automatski knjiži pouzdane kupovine
+                {l(
+                  "Automatski knjiži pouzdane kupovine",
+                  "Automatically post high-confidence purchases",
+                )}
               </label>
               <label>
-                Minimalni rezultat
+                {l("Minimalni rezultat", "Minimum score")}
                 <select name="score" defaultValue={b?.threshold || 100}>
                   <option>100</option>
                   <option>80</option>
                 </select>
               </label>
               <select name="source">
-                <option value="">Izvor za povezivanje</option>
+                <option value="">
+                  {l("Izvor za povezivanje", "Source to link")}
+                </option>
                 {s.apps.map((k) => (
                   <option key={k}>{k}</option>
                 ))}
@@ -364,10 +394,13 @@ export function Inbox() {
                 name="last"
                 maxLength={4}
                 pattern="[0-9]{4}"
-                placeholder="Poslednje 4 ili prazno za poruke bez broja"
+                placeholder={l(
+                  "Poslednje 4 ili prazno za poruke bez broja",
+                  "Last four digits or blank for messages without a number",
+                )}
               />
               <select name="account">
-                <option value="">Ukloni vezu</option>
+                <option value="">{l("Ukloni vezu", "Remove link")}</option>
                 {d.accounts
                   .filter((a) => !a.archived)
                   .map((a) => (
@@ -376,7 +409,7 @@ export function Inbox() {
                     </option>
                   ))}
               </select>
-              <button>Sačuvaj podešavanja</button>
+              <button>{l("Sačuvaj podešavanja", "Save settings")}</button>
             </form>
             {b?.mappings.map((m) => (
               <p key={m.source + m.last}>
@@ -386,7 +419,12 @@ export function Inbox() {
             ))}
           </>
         ) : (
-          <small>Praćenje obaveštenja zahteva Android APK.</small>
+          <small>
+            {l(
+              "Praćenje obaveštenja zahteva Android APK.",
+              "Notification monitoring requires the Android APK.",
+            )}
+          </small>
         )}
         {b?.rules.map((r, i) => (
           <button
@@ -403,9 +441,9 @@ export function Inbox() {
       </section>
       <section>
         <Statements />
-        <h2>Pregled događaja</h2>
+        <h2>{l("Pregled događaja", "Event review")}</h2>
         <select value={filter} onChange={(ev) => select(ev.target.value)}>
-          <option value="">Sve</option>
+          <option value="">{l("Sve", "All")}</option>
           {[
             "review",
             "unknown",
@@ -427,7 +465,10 @@ export function Inbox() {
           onClick={async () => {
             if (
               confirm(
-                "Obrisati red i sve događaje, uključujući veze sa izvodima? Knjiženja ostaju.",
+                l(
+                  "Obrisati red i sve događaje, uključujući veze sa izvodima? Knjiženja ostaju.",
+                  "Delete queued items and all events including statement links? Posted entries will remain.",
+                ),
               ) &&
               (await save((data) => {
                 options(data).events = [];
@@ -436,7 +477,7 @@ export function Inbox() {
               bridge?.ack("*");
           }}
         >
-          Obriši događaje
+          {l("Obriši događaje", "Delete events")}
         </button>
       </section>
     </>

@@ -103,7 +103,7 @@ function App() {
   const icons = [House, ArrowLeftRight, ChartColumn, Wallet, Settings];
   const labels = l(
     ["Početna", "Promet", "Analiza", "Budžeti", "Opcije"].join("|"),
-    "Home|Activity|Insights|Budgets|Settings",
+    "Home|Activity|Analytics|Budgets|Settings",
   ).split("|");
   const pay = at(today().slice(0, 7), s.pay);
   const until = days(

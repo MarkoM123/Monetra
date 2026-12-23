@@ -3,14 +3,18 @@ import { uid } from "./model";
 import { accountBalance } from "./ledger";
 import { parseMoney } from "./finance";
 export function Cards() {
-  const { d, save, money } = useApp();
+  const { l, d, save, money } = useApp();
   return (
     <section>
       <details>
-        <summary>Kartice · {d.cards?.length || 0}</summary>
+        <summary>
+          {l("Kartice ·", "Cards ·")} {d.cards?.length || 0}
+        </summary>
         <small>
-          Dug je stanje kreditnog računa. Kartice istog računa dele dug. Unesite
-          samo poslednje četiri cifre.
+          {l(
+            "Dug je stanje kreditnog računa. Kartice istog računa dele dug. Unesite samo poslednje četiri cifre.",
+            "Debt is the credit account balance. Cards on one account share the same debt. Enter only the last four digits.",
+          )}
         </small>
         {d.cards?.map((c) => {
           const a = d.accounts.find((a) => a.id === c.account)!;
@@ -19,9 +23,11 @@ export function Cards() {
               {c.name} · {c.bank} ••{c.last} · {a.name}{" "}
               {c.kind === "credit" && (
                 <>
-                  Dug {money(Math.max(0, -accountBalance(d, a)), a.currency)} ·
-                  Limit {c.limit ? money(c.limit, a.currency) : "—"} · Presek{" "}
-                  {c.cycle} · Dospeće {c.due}
+                  {l("Dug", "Debt")}{" "}
+                  {money(Math.max(0, -accountBalance(d, a)), a.currency)} ·
+                  Limit {c.limit ? money(c.limit, a.currency) : "—"} ·{" "}
+                  {l("Presek", "Statement day")} {c.cycle} ·{" "}
+                  {l("Dospeće", "Due date")} {c.due}
                 </>
               )}
               <button
@@ -31,7 +37,7 @@ export function Cards() {
                   })
                 }
               >
-                Ukloni karticu
+                {l("Ukloni karticu", "Remove card")}
               </button>
             </p>
           );
@@ -63,17 +69,26 @@ export function Cards() {
               form.reset();
           }}
         >
-          <input required name="cardName" placeholder="Naziv kartice" />
-          <input required name="bank" placeholder="Izdavalac" />
+          <input
+            required
+            name="cardName"
+            placeholder={l("Naziv kartice", "Card name")}
+          />
+          <input required name="bank" placeholder={l("Izdavalac", "Issuer")} />
           <input
             name="last"
             maxLength={4}
             pattern="[0-9]{4}"
             inputMode="numeric"
-            placeholder="Poslednje 4"
+            placeholder={l("Poslednje 4", "Last four digits")}
           />
           <select required name="account">
-            <option value="">Račun (kreditni za kreditnu karticu)</option>
+            <option value="">
+              {l(
+                "Račun (kreditni za kreditnu karticu)",
+                "Account (choose a credit account for a credit card)",
+              )}
+            </option>
             {d.accounts
               .filter((a) => !a.archived)
               .map((a) => (
@@ -82,19 +97,22 @@ export function Cards() {
                 </option>
               ))}
           </select>
-          <input name="limit" placeholder="Kreditni limit" />
+          <input
+            name="limit"
+            placeholder={l("Kreditni limit", "Credit limit")}
+          />
           <input
             type="number"
             min="1"
             max="31"
             name="cycle"
-            placeholder="Dan preseka"
+            placeholder={l("Dan preseka", "Statement day")}
           />
           <label>
-            Dospeće
+            {l("Dospeće", "Due date")}
             <input type="date" name="due" />
           </label>
-          <button>Dodaj karticu</button>
+          <button>{l("Dodaj karticu", "Add card")}</button>
         </form>
       </details>
     </section>

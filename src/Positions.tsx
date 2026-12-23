@@ -2,7 +2,7 @@ import { freeze, measure } from "./positions";
 import { today } from "./finance";
 import { useApp } from "./ui";
 export function Positions() {
-  const { d, save, money } = useApp(),
+  const { l, d, save, money } = useApp(),
     history = [...(d.positions || [])].sort((a, b) =>
       b.date.localeCompare(a.date),
     );
@@ -11,21 +11,28 @@ export function Positions() {
       const m = measure(d, today());
       return (
         <p>
-          Imovina {money(m.assets)} · Obaveze {money(m.debt)} · Neto{" "}
+          {l("Imovina", "Assets")} {money(m.assets)} ·{" "}
+          {l("Obaveze", "Liabilities")} {money(m.debt)} · {l("Neto", "Net")}{" "}
           {money(m.assets - m.debt)}
         </p>
       );
     } catch {
-      return <p>Nepotpuni kursevi ili procene</p>;
+      return (
+        <p>
+          {l("Nepotpuni kursevi ili procene", "Incomplete rates or valuations")}
+        </p>
+      );
     }
   }
   return (
     <section>
-      <h2>Stanje imovine</h2>
+      <h2>{l("Stanje imovine", "Net worth")}</h2>
       {current()}
       <small>
-        Uključeni su i arhivirani računi sa stanjem. Kredite i dugove vodite kao
-        negativan saldo. Snimak je trajan.
+        {l(
+          "Uključeni su i arhivirani računi sa stanjem. Kredite i dugove vodite kao negativan saldo. Snimak je trajan.",
+          "Archived accounts with balances are included. Record loans and debts as negative balances. Snapshots are permanent.",
+        )}
       </small>
       <form
         onSubmit={(ev) => {
@@ -45,9 +52,12 @@ export function Positions() {
         />
         <label>
           <input name="confirmed" type="checkbox" />
-          Proverio sam sva stanja računa prema izvodima
+          {l(
+            "Proverio sam sva stanja računa prema izvodima",
+            "I checked all account balances against statements",
+          )}
         </label>
-        <button>Sačuvaj snimak</button>
+        <button>{l("Sačuvaj snimak", "Save snapshot")}</button>
       </form>
       {history.map((p, i) => {
         const prior = history[i + 1],
@@ -60,8 +70,8 @@ export function Positions() {
                 " · Δ " + money(net - prior.assets + prior.debt, p.currency)}
             </summary>
             <p>
-              Imovina {money(p.assets, p.currency)} · Dug{" "}
-              {money(p.debt, p.currency)} · FX {p.fx.source}
+              {l("Imovina", "Assets")} {money(p.assets, p.currency)} ·{" "}
+              {l("Dug", "Debt")} {money(p.debt, p.currency)} · FX {p.fx.source}
             </p>
             {p.lines.map((x, i) => (
               <p key={i}>

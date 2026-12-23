@@ -21,7 +21,7 @@ export function Preferences() {
         {window.MonetraUpdates && (
           <>
             <button onClick={() => window.MonetraUpdates?.check()}>
-              Proveri ažuriranja
+              {l("Proveri ažuriranja", "Check for updates")}
             </button>
             <button
               onClick={() =>
@@ -35,7 +35,7 @@ export function Preferences() {
                 )
               }
             >
-              Izvezi dijagnostiku
+              {l("Izvezi dijagnostiku", "Export diagnostics")}
             </button>
           </>
         )}
@@ -244,20 +244,36 @@ export function Preferences() {
                   await encryptBackup(JSON.stringify(v), password),
                   "json",
                 );
-              else alert("Proverite lozinku i dostupnost kopije");
+              else
+                alert(
+                  l(
+                    "Proverite lozinku i dostupnost kopije",
+                    "Check your password and backup availability",
+                  ),
+                );
             }}
           >
-            Šifrovani izvoz pre migracije baze
+            {l(
+              "Šifrovani izvoz pre migracije baze",
+              "Encrypted pre-migration export",
+            )}
           </button>
         )}
         <button
           onClick={async () => {
-            if (confirm("Obrisati lokalne kontrolne kopije?"))
+            if (
+              confirm(
+                l(
+                  "Obrisati lokalne kontrolne kopije?",
+                  "Delete local checkpoints?",
+                ),
+              )
+            )
               for (const id of ["v1", "before-restore", "before-vault"])
                 await removeCheckpoint(id);
           }}
         >
-          Obriši kontrolne kopije
+          {l("Obriši kontrolne kopije", "Delete checkpoints")}
         </button>
         <div className="actions">
           <button
