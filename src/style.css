@@ -589,3 +589,23 @@ footer .primary {
     color: var(--dim);
   }
 }
+.spending header{flex-wrap:wrap;gap:8px}
+.spending input{width:auto;max-width:100%}
+.dayrow{display:flex;gap:6px;overflow:auto;margin-top:8px}
+.dayrow button{white-space:nowrap;flex:none}
+.dayrow [aria-pressed=true]{background:#166b5e;color:white}
+.daychart{width:min(235px,100%);margin:auto;display:grid;place-items:center}
+.daychart>*{grid-area:1/1}
+.daychart svg{width:100%;display:block}
+.daychart strong{max-width:120px;text-align:center;overflow-wrap:anywhere}
+.daygroup{border-top:1px solid var(--line);padding:12px 0}
+.daygroup summary{font-weight:600;cursor:pointer}
+.daygroup small{margin-top:6px}
+.setup{border:1px solid #359b88}
+.setup input,.setup select{min-width:0}
+.spending header h2{font-size:16px}
+.spending header input{font-size:13px;max-width:48%;padding:6px}
+.spending .daychart{width:min(212px,100%)}
+.spending .item strong{overflow-wrap:anywhere}
+.spending .item{gap:8px}
+.setup .pair{grid-template-columns:repeat(2,minmax(0,1fr))}

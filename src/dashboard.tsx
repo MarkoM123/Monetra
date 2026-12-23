@@ -1,3 +1,4 @@
+import { Spending } from "./overview";
 import { printReport } from "./platform";
 import { cashSummary } from "./ledger";
 import { Intelligence } from "./wealth";
@@ -26,27 +27,31 @@ import {
 } from "./finance";
 import { Bar, Line, Transactions, pct, useApp, ordered } from "./ui";
 import type { Tx } from "./model";
-export function Dashboard({ analytics }: { analytics: boolean }) {
+export function Dashboard({
+  analytics,
+  activityDate,
+}: {
+  analytics: boolean;
+  activityDate: string;
+}) {
   const { l, d, m, s, go, money, month, date } = useApp();
   const ts = rows(d, m);
-  if (ts.some((t) => t.type !== "move" && !Number.isFinite(convert(s, t))))
-    return (
-      <section>
-        <h2>{l("Nedostaju istorijski kursevi", "Missing historical rates")}</h2>
-        <p>
-          {l(
-            "Zbirovi i grafikoni nisu potpuni. U istoriji izmenite kurseve za stavke bez konverzije.",
-            "Totals and charts are incomplete. Edit missing rate snapshots in history.",
-          )}
-        </p>
-        <button onClick={() => go("history")}>
-          {l("Istorija", "History")}
-        </button>
-        <button onClick={() => go("accounts")}>
-          {l("Računi", "Accounts")}
-        </button>
-      </section>
-    );
+  const missing = ts.some(
+    (t) => t.type !== "move" && !Number.isFinite(convert(s, t)),
+  );
+  const notice = missing && (
+    <section>
+      <p>
+        {l(
+          "Iznosi su prikazani u originalnoj valuti. Za zajednički zbir uvezite kurs za datum transakcije.",
+          "Amounts are in original currencies. Import rates for the transaction date for a combined total.",
+        )}
+      </p>
+      <button onClick={() => go("settings")}>
+        {l("Kursna lista", "Exchange rates")}
+      </button>
+    </section>
+  );
   const { income, expense, rate, net } = totals(s, ts);
   const b = d.budgets.find((x) => x.month === m && !x.category),
     used = b ? (spent(d, ts, null, b.currency) / b.amount) * 100 : null;
@@ -59,6 +64,8 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
       .sort((a, b) => a.next.localeCompare(b.next))[0];
     return (
       <div className="grid">
+        <Spending key={m + activityDate} initial={activityDate} list={ts} />
+        {notice}
         <section className="hero">
           <svg viewBox="0 0 200 140" aria-hidden="true">
             {Array.from({ length: 17 }, (_, i) => (
@@ -78,6 +85,16 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
             ))}
           </svg>
           <span>{l("Preostalo ovog meseca", "Monthly balance")}</span>
+          {missing &&
+            [...new Set(ts.map((t) => t.currency))].map((currency) => {
+              const x = totals(
+                { ...s, currency },
+                ts.filter((t) => t.currency === currency),
+              );
+              return (
+                <Line key={currency} a={currency} b={money(x.net, currency)} />
+              );
+            })}
           <h1 className={net < 0 ? "out" : ""}>{money(net)}</h1>
           <div className="pair">
             {[income, expense].map((n, i) => (
@@ -108,7 +125,7 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
               <ChevronRight />
             </button>
           </header>
-          {b && used !== null ? (
+          {b && used !== null && Number.isFinite(used) ? (
             <>
               <Line
                 a={
@@ -250,57 +267,65 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
         </header>
       )}
       <div className="grid">
-        <section>
-          <h2>{l("Struktura rashoda", "Expense breakdown")}</h2>
-          <div className="ringbox">
-            <svg viewBox="0 0 120 120" className="ring">
-              <circle cx="60" cy="60" r="50" stroke="var(--line)" />
-              {expense > 0 &&
-                groups.map((g, i) => (
-                  <circle
-                    key={g.cat.id}
-                    cx="60"
-                    cy="60"
-                    r="50"
-                    stroke={g.cat.color}
-                    pathLength="100"
-                    strokeDasharray={(g.value / expense) * 100 + " 100"}
-                    strokeDashoffset={
-                      (-sum(groups.slice(0, i).map((x) => x.value)) / expense) *
-                      100
-                    }
-                    onClick={() => go("history", { category: g.cat.id })}
-                  />
-                ))}
-            </svg>
-            <div>
-              <small>{l("Ukupno", "Total")}</small>
-              <strong>{money(expense)}</strong>
+        {notice}
+        {missing ? (
+          <Spending monthly list={ts} />
+        ) : (
+          <section>
+            <h2>{l("Struktura rashoda", "Expense breakdown")}</h2>
+            <div className="ringbox">
+              <svg viewBox="0 0 120 120" className="ring">
+                <circle cx="60" cy="60" r="50" stroke="var(--line)" />
+                {expense > 0 &&
+                  groups.map((g, i) => (
+                    <circle
+                      key={g.cat.id}
+                      cx="60"
+                      cy="60"
+                      r="50"
+                      stroke={g.cat.color}
+                      pathLength="100"
+                      strokeDasharray={(g.value / expense) * 100 + " 100"}
+                      strokeDashoffset={
+                        (-sum(groups.slice(0, i).map((x) => x.value)) /
+                          expense) *
+                        100
+                      }
+                      onClick={() => go("history", { category: g.cat.id })}
+                    />
+                  ))}
+              </svg>
+              <div>
+                <small>{l("Ukupno", "Total")}</small>
+                <strong>{money(expense)}</strong>
+              </div>
             </div>
-          </div>
-          {!groups.length && (
-            <p className="center">
-              {l(
-                "Dodajte prvi rashod pomoću +",
-                "Add your first expense with +",
-              )}
-            </p>
-          )}
-          {groups.map((g) => (
-            <button
-              key={g.cat.id}
-              className="item"
-              onClick={() => go("history", { category: g.cat.id })}
-            >
-              <b style={{ background: g.cat.color }} />
-              {g.cat.name} ({g.count})<span />
-              <strong>
-                {money(g.value)}
-                <small>{pct(expense ? (100 * g.value) / expense : null)}</small>
-              </strong>
-            </button>
-          ))}
-        </section>
+            {!groups.length && (
+              <p className="center">
+                {l(
+                  "Dodajte prvi rashod pomoću +",
+                  "Add your first expense with +",
+                )}
+              </p>
+            )}
+            {groups.map((g) => (
+              <button
+                key={g.cat.id}
+                className="item"
+                onClick={() => go("history", { category: g.cat.id })}
+              >
+                <b style={{ background: g.cat.color }} />
+                {g.cat.name} ({g.count})<span />
+                <strong>
+                  {money(g.value)}
+                  <small>
+                    {pct(expense ? (100 * g.value) / expense : null)}
+                  </small>
+                </strong>
+              </button>
+            ))}
+          </section>
+        )}
         <Trend analytics={analytics} />
         <section>
           <h2>{l("Uvidi", "Insights")}</h2>

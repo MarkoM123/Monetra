@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
+import { Start, AutoRates } from "./Start";
+import { displayData } from "./rates";
 import { Inbox, Monitor } from "./Inbox";
 import { Gate } from "./lock";
 import { createRoot } from "react-dom/client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   House,
   ArrowLeftRight,
@@ -44,6 +46,7 @@ function App() {
     [page, route] = useState(read),
     [filter, filterBy] = useState<Filter>({}),
     [editor, open] = useState<Editor | null>(null),
+    [activityDate, focusDay] = useState(""),
     [selected, select] = useState(""),
     [error, fail] = useState("");
   useEffect(() => {
@@ -69,6 +72,10 @@ function App() {
     };
     return () => clearInterval(timer);
   }, []);
+  const displayed = useMemo(
+    () => (state ? displayData(state.data) : null),
+    [state],
+  );
   if (!state || error) return <main>{error || "…"}</main>;
   const d = state.data,
     s = d.settings,
@@ -80,12 +87,24 @@ function App() {
   document.documentElement.lang = l("sr-Latn", "en");
   const go = (p: string, f: Filter = {}) => {
     filterBy(f);
+    window.scrollTo(0, 0);
     location.hash = p;
   };
   const save: Save = async (edit) => {
     try {
       const next = await commit(state.revision, edit);
       set(next);
+      if (editor?.kind === "tx") {
+        const added = next.data.transactions.at(-1);
+        if (
+          added &&
+          (next.data.transactions.length > d.transactions.length ||
+            added.id === editor.tx?.id)
+        ) {
+          select(period(added.date, next.data.settings.first));
+          focusDay(added.date);
+        }
+      }
       if (next.data.settings.first !== s.first) select("");
       return true;
     } catch (err) {
@@ -129,7 +148,9 @@ function App() {
             <Settings />
           </button>
         </header>
-        <Monitor />
+        <AutoRates />
+        {page === "home" && <Start />}
+        {page !== "home" && <Monitor />}
         {nav.indexOf(page) < 4 && (
           <>
             <div className="month">
@@ -155,7 +176,13 @@ function App() {
               <button aria-label="Next" onClick={() => select(shift(m, 1))}>
                 <ChevronRight />
               </button>
-              <button aria-label="Today" onClick={() => select("")}>
+              <button
+                aria-label="Today"
+                onClick={() => {
+                  select("");
+                  focusDay(today());
+                }}
+              >
                 <CalendarDays />
               </button>
             </div>
@@ -181,27 +208,45 @@ function App() {
             )}
           </>
         )}
-        {page === "inbox" ? (
-          <Inbox />
-        ) : page === "home" || page === "analytics" ? (
-          <Dashboard analytics={page === "analytics"} />
-        ) : page === "history" ? (
-          <History key={JSON.stringify(filter)} filter={filter} />
-        ) : page === "budgets" ? (
-          <Budgets />
-        ) : page === "goals" ? (
-          <Goals />
-        ) : page === "rules" ? (
-          <Rules />
-        ) : page === "accounts" ? (
-          <Accounts />
-        ) : page === "portfolio" ? (
-          <Portfolio />
-        ) : page === "categories" ? (
-          <Categories />
-        ) : (
-          <Preferences />
-        )}
+        <Context.Provider
+          value={{
+            ...fmt,
+            d: ["home", "history", "analytics", "budgets"].includes(page)
+              ? displayed!
+              : d,
+            s,
+            m,
+            save,
+            open,
+            go,
+          }}
+        >
+          {page === "inbox" ? (
+            <Inbox />
+          ) : page === "home" || page === "analytics" ? (
+            <Dashboard
+              analytics={page === "analytics"}
+              activityDate={activityDate}
+            />
+          ) : page === "history" ? (
+            <History key={JSON.stringify(filter)} filter={filter} />
+          ) : page === "budgets" ? (
+            <Budgets />
+          ) : page === "goals" ? (
+            <Goals />
+          ) : page === "rules" ? (
+            <Rules />
+          ) : page === "accounts" ? (
+            <Accounts />
+          ) : page === "portfolio" ? (
+            <Portfolio />
+          ) : page === "categories" ? (
+            <Categories />
+          ) : (
+            <Preferences />
+          )}
+        </Context.Provider>
+        {page === "home" && <Monitor />}
       </main>
       {nav.indexOf(page) < 3 && (
         <button

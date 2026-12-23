@@ -22,7 +22,10 @@ import {
 import { uid, type Tx } from "./model";
 export function History({ filter }: { filter: Filter }) {
   const { d, s, l, m, methods, types, money, date } = useApp();
-  const [f, set] = useState<Record<string, string>>({ ...filter }),
+  const [f, set] = useState<Record<string, string>>({
+      group: "date",
+      ...filter,
+    }),
     [page, paginate] = useState(0);
   function field(k: string) {
     return {
@@ -59,7 +62,7 @@ export function History({ filter }: { filter: Filter }) {
         (f.group === "cat"
           ? name(a).localeCompare(name(b))
           : f.group === "date"
-            ? b.date.localeCompare(a.date)
+            ? (f.sort === "old" ? 1 : -1) * a.date.localeCompare(b.date)
             : 0) ||
         (f.sort === "high"
           ? convert(s, b) - convert(s, a)
@@ -70,13 +73,22 @@ export function History({ filter }: { filter: Filter }) {
               : b.date.localeCompare(a.date)) ||
         b.created - a.created,
     );
+  const days = new Map<string, Tx[]>();
+  if (f.group === "date")
+    for (const t of list) {
+      const items = days.get(t.date) || [];
+      items.push(t);
+      days.set(t.date, items);
+    }
   const v = totals(s, list),
-    last = Math.max(0, Math.ceil(list.length / 30) - 1),
+    last = Math.max(0, Math.ceil((days.size || list.length) / 30) - 1),
     p = Math.min(page, last);
   return (
     <section>
       <h2>
-        {l("Transakcije", "Transactions")} · {list.length}
+        {f.group === "date"
+          ? l("Promet po danima", "Daily activity")
+          : l("Transakcije", "Transactions")}
       </h2>
       <input
         placeholder={l(
@@ -143,7 +155,7 @@ export function History({ filter }: { filter: Filter }) {
         </div>
         <button
           onClick={() => {
-            set({});
+            set({ group: "date" });
             paginate(0);
           }}
         >
@@ -155,14 +167,42 @@ export function History({ filter }: { filter: Filter }) {
         b={<span className="out">− {money(v.expense)}</span>}
       />
       {!list.length && <Transactions list={[]} />}
-      {list.slice(p * 30, p * 30 + 30).map((t, i, a) => (
-        <div key={t.id}>
-          {f.group && (!i || group(t) !== group(a[i - 1])) && (
-            <h3>{group(t)}</h3>
-          )}
-          <Transactions list={[t]} />
-        </div>
-      ))}
+      {days.size
+        ? [...days].slice(p * 30, p * 30 + 30).map(([day, items]) => (
+            <details
+              className="daygroup"
+              key={day}
+              open={(f.from === day && f.to === day) || !!f.category}
+            >
+              <summary>
+                {date(day)} · {items.length} {l("stavki", "entries")}
+                {[...new Set(items.map((t) => t.currency))].map((currency) => {
+                  const x = totals(
+                    { ...s, currency },
+                    items.filter((t) => t.currency === currency),
+                  );
+                  return (
+                    <small key={currency}>
+                      <span className="in">+ {money(x.income, currency)}</span>{" "}
+                      ·{" "}
+                      <span className="out">
+                        − {money(x.expense, currency)}
+                      </span>
+                    </small>
+                  );
+                })}
+              </summary>
+              <Transactions list={items} />
+            </details>
+          ))
+        : list.slice(p * 30, p * 30 + 30).map((t, i, a) => (
+            <div key={t.id}>
+              {f.group && (!i || group(t) !== group(a[i - 1])) && (
+                <h3>{group(t)}</h3>
+              )}
+              <Transactions list={[t]} />
+            </div>
+          ))}
       {last > 0 && (
         <header>
           <button disabled={!p} onClick={() => paginate(p - 1)}>
@@ -189,6 +229,33 @@ export function Budgets() {
           + {l("Limit", "Limit")}
         </button>
       </header>
+      {!d.budgets.some((b) => b.month === m) && (
+        <section>
+          <p>
+            {l(
+              "Postavi mesečni limit ili izaberi kategoriju za koju želiš da pratiš potrošnju.",
+              "Set a monthly limit or choose a category to track.",
+            )}
+          </p>
+          {[
+            ...new Set(
+              ts.filter((t) => t.type === "out").map((t) => t.currency),
+            ),
+          ].map((currency) => (
+            <Line
+              key={currency}
+              a={l("Potrošeno", "Spent")}
+              b={money(
+                totals(
+                  { ...d.settings, currency },
+                  ts.filter((t) => t.currency === currency),
+                ).expense,
+                currency,
+              )}
+            />
+          ))}
+        </section>
+      )}
       <button
         disabled={!previous.length}
         onClick={() =>
@@ -239,11 +306,38 @@ export function Budgets() {
                 a={money(n, b.currency) + " / " + money(b.amount, b.currency)}
                 b={pct(v)}
               />
+              {!Number.isFinite(v) &&
+                [
+                  ...new Set(
+                    ts
+                      .filter(
+                        (t) => t.type === "out" && matches(d, t, b.category),
+                      )
+                      .map((t) => t.currency),
+                  ),
+                ].map((c) => (
+                  <Line
+                    key={c}
+                    a={l("Potrošeno", "Spent")}
+                    b={money(
+                      spent(
+                        d,
+                        ts.filter((t) => t.currency === c),
+                        b.category,
+                        c,
+                      ),
+                      c,
+                    )}
+                  />
+                ))}
               {Number.isFinite(v) ? (
                 <Bar value={v} />
               ) : (
                 <p>
-                  {l("Nedostaje istorijski kurs", "Missing historical rate")}
+                  {l(
+                    "Za zbir u valuti budžeta uvezite kurs u Opcijama.",
+                    "Import rates in Settings to see this budget total.",
+                  )}
                 </p>
               )}
               <Line

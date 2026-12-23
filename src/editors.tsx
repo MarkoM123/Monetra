@@ -180,6 +180,25 @@ export function Entry({ tx, rule, kind }: Editor) {
           </button>
         ))}
       </div>
+      <label>
+        {l("Datum", "Date")}
+        <input required type="date" name="date" defaultValue={start} />
+        {type === "in" && !old && (
+          <button
+            type="button"
+            onClick={(e) => {
+              const input = e.currentTarget.form!.elements.namedItem(
+                "date",
+              ) as HTMLInputElement;
+              const date = at(m, s.pay);
+              input.value =
+                period(date, s.first) === m ? date : at(shift(m, 1), s.pay);
+            }}
+          >
+            {l("Dan plate", "Payday")} · {s.pay}
+          </button>
+        )}
+      </label>
       <div className="pair cash">
         <Amount value={old?.amount} />
         <select
@@ -340,25 +359,6 @@ export function Entry({ tx, rule, kind }: Editor) {
         />
       </label>
       <div className="pair">
-        <label>
-          {l("Datum", "Date")}
-          <input required type="date" name="date" defaultValue={start} />
-          {type === "in" && !old && (
-            <button
-              type="button"
-              onClick={(e) => {
-                const input = e.currentTarget.form!.elements.namedItem(
-                  "date",
-                ) as HTMLInputElement;
-                const date = at(m, s.pay);
-                input.value =
-                  period(date, s.first) === m ? date : at(shift(m, 1), s.pay);
-              }}
-            >
-              {l("Dan plate", "Payday")} · {s.pay}
-            </button>
-          )}
-        </label>
         <label>
           {l("Plaćanje", "Payment")}
           <select name="method" defaultValue={old?.method}>

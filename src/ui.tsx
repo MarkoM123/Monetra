@@ -27,7 +27,12 @@ export type Editor = {
   parent?: string;
   dir?: "in" | "out";
 };
-export type Filter = { category?: string; type?: string };
+export type Filter = {
+  from?: string;
+  to?: string;
+  category?: string;
+  type?: string;
+};
 export type Save = (edit: (data: Data) => void | Data) => Promise<boolean>;
 export function format(s: Settings) {
   const l = (sr: string, en: string) => (s.lang === "sr" ? sr : en);
