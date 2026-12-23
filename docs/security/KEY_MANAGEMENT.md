@@ -1,0 +1,14 @@
+# Key custody and recovery
+
+Keep the original production Android signing key offline with two separately controlled, tested backup copies. Certificate SHA-256 c7c662803f112b04117b7b73dc22984b037607ee49a22223b9baaceb55a530de. Never use a preview key for distribution. Use environment-only MONETRA_KEYSTORE_BASE64 and MONETRA_STORE_PASSWORD after protecting production-signing. Keep the distinct metadata private key off GitHub. Provision MONETRA_UPDATE_PUBLIC_DER as base64-encoded DER public key in the protected environment. Compare the independently recorded fingerprint with the public asset in the APK. A new trust anchor requires a higher-code transition APK verified using the existing keys. Android signing rotation needs an independently tested lineage and verifier change. Do not rotate automatically.
+
+For reviewed releases, check build provenance, SBOM, package identity and apksigner results separately. Offline operators set VERSION_NAME, VERSION_CODE, MINIMUM_CODE, MANDATORY, RELEASE_NOTES and supply METADATA_KEY_FILE outside the checkout and METADATA_PASSPHRASE via a secure process. Run:
+
+    node tools/release.mjs sign Monetra.apk public.der monetra.signed
+    node tools/release.mjs verify Monetra.apk public.der monetra.signed
+
+Independently verify the same candidate before publishing. Publish only to a new immutable version tag with APK, digest, signed envelope, release notes, minimum support, SBOM and provenance. Refuse replacement. No automatic public release. A stolen Android signing key can still sign a sideloaded build outside the updater.
+
+Android ledger alias monetra-ledger-1 is separate from inbox-v1. Random provider-generated GCM IVs and authenticated purpose labels separate records. Dexie v5 stores a sealed ledger, revision and protected migration/restore checkpoints. It verifies the serialized round trip before clearing legacy rows in one transaction. Storage metadata, memory and deleted pages are outside that guarantee. Never delete invalidated keys or reset data automatically. Recover from an external encrypted backup in a clean profile. Future key migration must decrypt under the old alias, verify a new alias and all checkpoint round trips atomically and retain the old key until restart verification. No automatic key rotation is active.
+
+PIN uses salted PBKDF2-SHA256 with 600000 iterations, persistent local cooldown and five-minute inactivity lock. Android protects the verifier on creation or successful legacy unlock. Browser verification remains subject to profile access. PIN does not unlock the encryption key. Separate encrypted JSON v1 envelope contains versioned ledger data. Keep at least two verified encrypted generations offline, remove superseded copies manually and delete local checkpoints only after recovery testing. Plain CSV and JSON remain user-controlled exports.

@@ -1,3 +1,4 @@
+import { vault, seal, unseal } from "./vault";
 import { useEffect, useState, type ReactNode } from "react";
 import { uid } from "./model";
 import { useApp } from "./ui";
@@ -25,8 +26,28 @@ async function digest(pin: string, salt: string) {
   return btoa(String.fromCharCode(...new Uint8Array(bits)));
 }
 async function check(pin: string) {
-  const [salt, value] = (localStorage.getItem(key) || "").split(":");
-  return value === (await digest(pin, salt));
+  const now = Date.now(),
+    delay = Number(localStorage.getItem(key + ":until"));
+  if (delay > now || !/^[0-9]{6,12}$/.test(pin)) return false;
+  const raw = localStorage.getItem(key) || "";
+  const record = raw.startsWith("sealed:")
+    ? unseal("screen", raw.slice(7))
+    : raw;
+  const [salt, value] = record.split(":");
+  const n = Math.min(12, Number(localStorage.getItem(key + ":n") || 0) + 1);
+  localStorage.setItem(key + ":n", String(n));
+  if (n >= 3)
+    localStorage.setItem(
+      key + ":until",
+      String(now + Math.min(300000, 1000 * 2 ** (n - 3))),
+    );
+  if (value !== (await digest(pin, salt)) || raw !== localStorage.getItem(key))
+    return false;
+  if (vault() && !raw.startsWith("sealed:"))
+    localStorage.setItem(key, "sealed:" + seal("screen", record));
+  localStorage.removeItem(key + ":n");
+  localStorage.removeItem(key + ":until");
+  return true;
 }
 export function LockSettings() {
   const { l } = useApp(),
@@ -54,7 +75,11 @@ export function LockSettings() {
             if (pin !== f.get("again"))
               return alert(l("PIN se ne poklapa", "PIN mismatch"));
             const salt = uid();
-            localStorage.setItem(key, salt + ":" + (await digest(pin, salt)));
+            const record = salt + ":" + (await digest(pin, salt));
+            localStorage.setItem(
+              key,
+              vault() ? "sealed:" + seal("screen", record) : record,
+            );
           }
           form.reset();
           set(locked());
@@ -101,6 +126,14 @@ export function Gate({ children }: { children: ReactNode }) {
     [checking, setChecking] = useState(false),
     [attempts, setAttempts] = useState(0);
   useEffect(() => {
+    let timer = 0;
+    const reset = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(visibilityLock, 300000);
+    };
+    reset();
+    const inputs = ["keydown", "pointerdown", "scroll"];
+    inputs.forEach((k) => window.addEventListener(k, reset));
     function visibility() {
       if (document.hidden) visibilityLock();
     }
@@ -115,6 +148,8 @@ export function Gate({ children }: { children: ReactNode }) {
     }
     document.addEventListener("visibilitychange", visibility);
     return () => {
+      clearTimeout(timer);
+      inputs.forEach((k) => window.removeEventListener(k, reset));
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("monetra-background", visibilityLock);
     };
@@ -144,7 +179,10 @@ export function Gate({ children }: { children: ReactNode }) {
                         Math.min(30000, 1000 * 2 ** Math.min(attempts - 2, 5)),
                       ),
                     );
-                  if (await check(String(new FormData(form).get("pin")))) {
+                  if (
+                    (await check(String(new FormData(form).get("pin")))) &&
+                    !document.hidden
+                  ) {
                     fail(false);
                     setAttempts(0);
                     setEver(true);

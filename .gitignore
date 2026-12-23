@@ -6,3 +6,9 @@ out/
 *.keystore
 *.apk
 .env*
+
+*.pem
+*.pfx
+*.key
+*.der
+*.signed

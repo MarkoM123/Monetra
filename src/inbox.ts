@@ -1,0 +1,161 @@
+import { canonical, detect, type Raw } from "./detect";
+import { type Data, type Evidence, type Tx, uid } from "./model";
+import { snapshot } from "./ledger";
+import { today, days } from "./finance";
+export function options(d: Data): NonNullable<Data["inbox"]> {
+  return (d.inbox ??= {
+    events: [],
+    rules: [],
+    mappings: [],
+    auto: false,
+    threshold: 100,
+  });
+}
+const lower = (s: string) => s.trim().toLowerCase();
+export function classify(d: Data, e: Evidence) {
+  const box = options(d);
+  const rule =
+    box.rules.find((r) => lower(r.alias) === lower(e.original || e.merchant)) ||
+    box.rules.find((r) => lower(r.alias) === lower(e.merchant));
+  if (rule) {
+    e.merchant = rule.merchant;
+    return rule.category;
+  }
+  if (!e.merchant) return;
+  const past = new Set(
+    d.transactions
+      .filter(
+        (t) => t.type === "out" && lower(t.description) === lower(e.merchant),
+      )
+      .map((t) => t.category),
+  );
+  if (past.size === 1) return [...past][0] || undefined;
+  const name = new Map([
+    ["Lidl", "Supermarket"],
+    ["Maxi", "Supermarket"],
+    ["NIS Petrol", "Gorivo"],
+    ["Netflix", "Pretplate"],
+  ]).get(canonical(e.merchant));
+  return d.cats.find(
+    (c) =>
+      !c.archived &&
+      c.name === name &&
+      (!c.parent ||
+        d.cats.find((p) => p.id === c.parent)?.name !== "Putovanja"),
+  )?.id;
+}
+export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
+  if (e.posted || ["failed", "pending", "balance"].includes(e.type))
+    throw Error("Status");
+  if (
+    ["withdrawal", "transfer", "cardTransfer", "repayment"].includes(e.type) &&
+    t.type !== "move"
+  )
+    throw Error("Prenos / Transfer");
+  d.transactions.push(t);
+  for (const other of options(d).events) {
+    if (
+      other.id !== e.id &&
+      !other.posted &&
+      ["review", "unknown"].includes(other.state) &&
+      other.amount === t.amount &&
+      other.currency === t.currency &&
+      Math.abs(days(other.date, t.date)) <= 5 &&
+      (!other.account ||
+        other.account === t.account ||
+        other.account === t.transfer?.to)
+    ) {
+      other.related = t.id;
+      if (!["refund", "reversal"].includes(other.type))
+        other.state = "duplicate";
+    }
+  }
+  e.posted = t.id;
+  e.state = automatic ? "automatic" : "confirmed";
+}
+export function ingest(d: Data, r: Raw, statementAccount?: string) {
+  const b = options(d);
+  if (b.events.some((e) => e.id === r.id)) return;
+  const e: Evidence = { ...detect(r), state: "review" };
+  const mapping = b.mappings.find(
+    (m) => m.source === r.source && m.last === (e.last || ""),
+  );
+  e.account = statementAccount || mapping?.account;
+  e.category = classify(d, e);
+  const a = d.accounts.find(
+    (x) =>
+      x.id === e.account &&
+      !x.archived &&
+      x.currency === e.currency &&
+      x.opened <= e.date,
+  );
+  const prior = b.events.find(
+    (x) =>
+      x.posted &&
+      ((x.source === e.source &&
+        ((e.ref && e.ref === x.ref) ||
+          (x.key === e.key && Math.abs(x.time - e.time) < 86400000))) ||
+        (x.amount === e.amount &&
+          x.currency === e.currency &&
+          Math.abs(x.time - e.time) < 600000 &&
+          (!x.last || !e.last || x.last === e.last))),
+  );
+  const match = d.transactions.find(
+    (t) =>
+      t.amount === e.amount &&
+      t.currency === e.currency &&
+      Math.abs(days(t.date, e.date)) <= 5 &&
+      (!a || t.account === a.id || t.transfer?.to === a.id),
+  );
+  e.related = prior?.posted || match?.id;
+  b.events.unshift(e);
+  if (["failed", "pending", "balance"].includes(e.type)) e.state = "ignored";
+  else if (["refund", "reversal"].includes(e.type)) {
+    e.related ??= d.transactions.find(
+      (t) =>
+        t.type === "out" &&
+        e.merchant &&
+        canonical(t.description) === e.merchant &&
+        t.currency === e.currency &&
+        t.amount === e.amount &&
+        t.date <= e.date &&
+        (!a || t.account === a.id),
+    )?.id;
+  } else if (e.related) e.state = "duplicate";
+  else if (e.type === "unknown" || !e.amount || !e.currency)
+    e.state = "unknown";
+  else if (
+    !statementAccount &&
+    b.auto &&
+    a &&
+    e.date <= today() &&
+    e.score >= b.threshold &&
+    !e.risk &&
+    e.merchant &&
+    ["card", "completed"].includes(e.type) &&
+    d.cats.some((c) => c.id === e.category && !c.archived && c.type === "out")
+  ) {
+    book(
+      d,
+      e,
+      {
+        id: uid(),
+        type: "out",
+        account: a.id,
+        category: e.category!,
+        amount: e.amount,
+        currency: e.currency,
+        description: e.merchant,
+        date: e.date,
+        created: e.time,
+        fx: snapshot(d, e.date),
+        tags: "",
+        notes: "",
+        method: 1,
+        auto: null,
+      },
+      true,
+    );
+  }
+  return e;
+}

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Inbox, Monitor } from "./Inbox";
 import { Gate } from "./lock";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
@@ -34,6 +35,7 @@ const nav = [
   "categories",
   "accounts",
   "portfolio",
+  "inbox",
 ];
 const read = () =>
   nav.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
@@ -48,7 +50,7 @@ function App() {
     function load() {
       commit("")
         .then(set)
-        .catch((err) => fail(String(err)));
+        .catch(() => fail("Greška otvaranja baze / Could not open database"));
     }
     load();
     let day = today();
@@ -127,6 +129,7 @@ function App() {
             <Settings />
           </button>
         </header>
+        <Monitor />
         {nav.indexOf(page) < 4 && (
           <>
             <div className="month">
@@ -178,7 +181,9 @@ function App() {
             )}
           </>
         )}
-        {page === "home" || page === "analytics" ? (
+        {page === "inbox" ? (
+          <Inbox />
+        ) : page === "home" || page === "analytics" ? (
           <Dashboard analytics={page === "analytics"} />
         ) : page === "history" ? (
           <History key={JSON.stringify(filter)} filter={filter} />
@@ -228,6 +233,7 @@ function App() {
     </Context.Provider>
   );
 }
+if (window.top !== window.self) throw Error("Embedded context blocked");
 createRoot(document.getElementById("root")!).render(
   <Gate>
     <App />

@@ -232,7 +232,7 @@ export function cashSummary(d: Data) {
     convert(d.settings, {
       currency: a.currency,
       amount: accountBalance(d, a),
-      fx: { date: today(), source: "configured", rates: d.settings.rates },
+      fx: snapshot(d, today()),
     });
   const cash = sum(active.map(accountValue));
   const allocated = sum(
@@ -240,12 +240,24 @@ export function cashSummary(d: Data) {
       convert(d.settings, {
         currency: g.currency,
         amount: g.current,
-        fx: { date: today(), source: "configured", rates: d.settings.rates },
+        fx: snapshot(d, today()),
       }),
     ),
   );
   const accounts = sum(d.accounts.map(accountValue));
-  const investments = portfolio(d).value;
+  const investments = sum(
+    d.assets.map((a) => {
+      const p = position(a, today());
+      if (!p) return 0;
+      return p.value === null
+        ? NaN
+        : convert(d.settings, {
+            amount: p.value,
+            currency: a.currency,
+            fx: snapshot(d, today()),
+          });
+    }),
+  );
   return {
     cash,
     allocated,

@@ -1,4 +1,6 @@
 # Monetra
+> Android security preview on this branch supersedes historical build, storage and release instructions below. See [SECURITY.md](SECURITY.md).
+
 
 Aplikacija za jednu osobu radi lokalno u pregledaču. Početna podešavanja su srpski (latinica), EUR, tamna tema i prvi dan kalendarskog meseca. Početna baza ima kategorije bez transakcija.
 
@@ -120,3 +122,7 @@ Select the App target and a valid development team and provisioning profile; sel
 GitHub repository uses SHA-256 Git object IDs. Standard checkout initialized SHA-1 and failed with exit 128; CI now initializes the repository format from the SHA length, fetches the exact triggering commit and asserts revision equality. The workflow runs lint, unit and IndexedDB migration tests, TypeScript/Vite build, Chromium mobile PWA QA, Pages deployment, Android package/signature verification, and unsigned iOS compilation. Without the original signing secrets Android CI builds a test package but only publishes the checked-in signed production APK after its SHA-256 and certificate are verified. Version 1.1.0 uses the existing certificate and versionCode 110; subsequent signed CI updates use 110 + run number.
 
 Physical-device checklist (Honor/MagicOS and iPhone): export JSON/CSV to Files, import plain and encrypted JSON, PDF/system printing, rotation and keyboard in entry dialogs, native back navigation, safe areas/cutouts, PIN through background/resume and app-switcher privacy, offline launch/data persistence, upgrade over a populated v1 installation, low storage and app process death during file picker. Chromium tests exercise web equivalents and data migration; APK signature/package verification alone does not verify device behavior. Native iOS unsigned build is not an install test. Live database encryption, biometric access and direct Apple signing/distribution are future work.
+
+## Android preview
+
+[Audit, setup, supported formats, changed files and device test plan](ANDROID-PREVIEW.md)

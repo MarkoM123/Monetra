@@ -16,6 +16,8 @@ export class FrankfurterProvider implements RateProvider {
     url.searchParams.set("quotes", currencies.slice(1).join(","));
     const res = await fetch(url, {
       credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
       signal: AbortSignal.timeout(12000),
     });
     if (!res.ok) throw new Error("Rate provider unavailable");
