@@ -19,7 +19,7 @@
   "type": "module",
   "dependencies": {
     "@capacitor/core": "7.6.11",
-    "@capacitor/ios": "7.6.11",
+    "@capacitor/ios": "9.2.0",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
