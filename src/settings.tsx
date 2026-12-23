@@ -22,8 +22,14 @@ export function Preferences() {
   return (
     <>
       <section>
-        <h2>{l("Moji podaci", "My finances")}</h2>
+        <h2>{l("Profil", "Profile")}</h2>
         <div className="actions">
+          <button className="primary" onClick={() => go("accounts")}>
+            {l("Trenutno stanje", "Current balances")}
+          </button>
+          <button onClick={() => go("budgets")}>
+            {l("Budžeti", "Budgets")}
+          </button>
           <button onClick={() => go("inbox")}>
             {l("Uvezi izvod", "Import statement")}
           </button>
@@ -67,9 +73,6 @@ export function Preferences() {
           </>
         )}
         <div className="actions">
-          <button onClick={() => go("accounts")}>
-            {l("Računi", "Accounts")}
-          </button>
           <button onClick={() => go("portfolio")}>
             {l("Portfolio", "Portfolio")}
           </button>

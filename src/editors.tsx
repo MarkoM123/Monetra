@@ -9,7 +9,12 @@ import {
   type Fx,
   type Classification,
 } from "./model";
-import { snapshot } from "./ledger";
+import {
+  accountBalance,
+  unusedDefault,
+  paymentMethod,
+  snapshot,
+} from "./ledger";
 import { at, parseMoney, period, today, shift } from "./finance";
 const get = (f: FormData, k: string) => String(f.get(k) || "");
 const amount = (f: FormData, k = "amount") => parseMoney(get(f, k));
@@ -27,11 +32,20 @@ function useFinish() {
   };
 }
 export function Entry({ tx, rule, kind }: Editor) {
-  const { d, s, m, l, methods, types } = useApp(),
+  const { d, s, m, l, methods, types, money, go } = useApp(),
     finish = useFinish();
   const old = tx || rule;
+  const accounts = d.accounts.filter(
+    (a) => a.id === old?.account || (!a.archived && !unusedDefault(d, a)),
+  );
+  const initialCurrency = accounts.some((a) => a.currency === s.currency)
+    ? s.currency
+    : accounts[0]?.currency || s.currency;
+  const [source, choose] = useState(old?.account || "");
+  const selected = accounts.find((a) => a.id === source);
+  const [customMethod, setMethod] = useState<number | undefined>(old?.method);
   const [type, set] = useState<Tx["type"]>(old?.type || "out"),
-    [curr, setCurr] = useState(old?.currency || s.currency),
+    [curr, setCurr] = useState(old?.currency || initialCurrency),
     [destination, setDest] = useState(old?.transfer?.to || ""),
     [repeat, toggle] = useState(kind === "rule");
   const start =
@@ -56,6 +70,23 @@ export function Entry({ tx, rule, kind }: Editor) {
       }
       submit={(f) => {
         const date = get(f, "date");
+        if (
+          !selected &&
+          !(type === "move" && tx?.type === "move" && !tx.transfer)
+        )
+          throw Error(
+            l(
+              "Izaberi račun za ovu transakciju.",
+              "Select an account for this transaction.",
+            ),
+          );
+        if (selected && selected.opened > date)
+          throw Error(
+            l(
+              "Datum je pre početnog stanja računa. U profilu možeš promeniti datum početnog stanja.",
+              "The date is before the account opening date. Adjust it in your profile.",
+            ),
+          );
         const item = {
           id: old?.id || uid(),
           type,
@@ -63,10 +94,13 @@ export function Entry({ tx, rule, kind }: Editor) {
           currency: currency(f),
           category: get(f, "category") || null,
           description: get(f, "description"),
-          method: +get(f, "method"),
+          method:
+            type === "move"
+              ? 3
+              : (customMethod ?? (selected ? paymentMethod(selected) : 3)),
           notes: get(f, "notes"),
           tags: get(f, "tags"),
-          account: get(f, "account") || undefined,
+          account: selected?.id,
           transfer:
             type === "move" && destination
               ? {
@@ -112,7 +146,11 @@ export function Entry({ tx, rule, kind }: Editor) {
               merchant: detected!.merchant.slice(0, 80),
               category: item.category,
             });
-          if (type === "move" && !item.transfer && (!tx || tx.transfer))
+          if (
+            type === "move" &&
+            !item.transfer &&
+            (!tx || tx.type !== "move" || tx.transfer)
+          )
             throw Error(
               l("Izaberite odredišni račun", "Select destination account"),
             );
@@ -221,7 +259,12 @@ export function Entry({ tx, rule, kind }: Editor) {
         <select
           name="currency"
           value={curr}
-          onChange={(e) => setCurr(e.target.value as Settings["currency"])}
+          onChange={(e) => {
+            setCurr(e.target.value as Settings["currency"]);
+            choose("");
+            setMethod(undefined);
+            setDest("");
+          }}
         >
           {currencies.map((c) => (
             <option key={c}>{c}</option>
@@ -251,39 +294,57 @@ export function Entry({ tx, rule, kind }: Editor) {
       </label>
 
       <label>
-        {l("Plaćanje", "Payment")}
-        <select name="method" defaultValue={old?.method}>
-          {methods.map((v, i) => (
-            <option value={i} key={v}>
-              {v}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <label>
-        {l("Račun", "Account")}
+        {type === "in"
+          ? l("Uplata na račun", "Deposit into")
+          : type === "move"
+            ? l("Sa računa", "From account")
+            : l("Plaćanje", "Pay from")}
         <select
           name="account"
-          key={curr}
-          defaultValue={old?.account || ""}
-          required={type === "move" && (!tx || !!tx.transfer)}
+          required={
+            type !== "move" || !tx || !!tx.transfer || tx.type !== "move"
+          }
+          value={source}
+          onChange={(e) => {
+            choose(e.target.value);
+            setMethod(undefined);
+            if (destination === e.target.value) setDest("");
+          }}
         >
           <option value="">
-            {l("Glavni račun (automatski)", "Default account (automatic)")}
+            {l("Izaberi račun ili gotovinu", "Choose account or cash")}
           </option>
-          {d.accounts
-            .filter(
-              (a) =>
-                a.currency === curr && (!a.archived || a.id === old?.account),
-            )
-            .map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
+          {accounts
+            .filter((a) => a.currency === curr)
+            .map((a) => {
+              const cards = d.cards
+                ?.filter((c) => c.account === a.id && c.name !== a.name)
+                .map((c) => c.name)
+                .join(", ");
+              return (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                  {cards ? " (" + cards + ")" : ""} ·{" "}
+                  {money(accountBalance(d, a), a.currency)}
+                </option>
+              );
+            })}
         </select>
       </label>
+      {!accounts.some((a) => a.currency === curr) && (
+        <button type="button" onClick={() => go("accounts")}>
+          {l("Dodaj račun za ", "Add an account for ")}
+          {curr}
+        </button>
+      )}
+      {selected && (
+        <small>
+          {type === "out"
+            ? l("Skida se sa računa: ", "Paid from: ")
+            : l("Račun: ", "Account: ")}
+          {selected.name} · {money(accountBalance(d, selected), curr)}
+        </small>
+      )}
       {type === "move" && (
         <>
           <label>
@@ -291,11 +352,16 @@ export function Entry({ tx, rule, kind }: Editor) {
             <select
               value={destination}
               onChange={(e) => setDest(e.target.value)}
-              required={!tx || !!tx.transfer}
+              required={!tx || tx.type !== "move" || !!tx.transfer}
             >
               <option value="">—</option>
               {d.accounts
-                .filter((a) => !a.archived || a.id === old?.transfer?.to)
+                .filter(
+                  (a) =>
+                    a.id !== source &&
+                    ((!a.archived && !unusedDefault(d, a)) ||
+                      a.id === old?.transfer?.to),
+                )
                 .map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} ({a.currency})
@@ -313,7 +379,7 @@ export function Entry({ tx, rule, kind }: Editor) {
                 <Amount name="received" value={old?.transfer?.received} />
               </label>
             )}
-          {tx && !tx.transfer && (
+          {tx?.type === "move" && !tx.transfer && (
             <small>
               {l(
                 "Stari prenos bez računa ostaje neutralan dok ga ne povežete.",
@@ -325,6 +391,24 @@ export function Entry({ tx, rule, kind }: Editor) {
       )}
       <details open={!!old?.notes || !!old?.tags}>
         <summary>{l("Dodatne opcije", "More options")}</summary>
+        {selected && type !== "move" && selected.type !== "cash" && (
+          <label>
+            {l("Način plaćanja za izveštaj", "Payment method for reports")}
+            <select
+              name="method"
+              value={customMethod ?? paymentMethod(selected)}
+              onChange={(e) => setMethod(Number(e.target.value))}
+            >
+              {methods.map((v, i) =>
+                i !== 0 || customMethod === 0 ? (
+                  <option key={i} value={i}>
+                    {v}
+                  </option>
+                ) : null,
+              )}
+            </select>
+          </label>
+        )}
         {type === "out" && (
           <details>
             <summary>

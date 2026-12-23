@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { Start, AutoRates } from "./Start";
+import { AutoRates } from "./Start";
 import { displayData } from "./rates";
 import { Inbox, Monitor } from "./Inbox";
 import { Gate } from "./lock";
@@ -149,7 +149,6 @@ function App() {
           </button>
         </header>
         <AutoRates />
-        {page === "home" && <Start />}
         {page !== "home" && <Monitor />}
         {nav.indexOf(page) < 4 && (
           <>

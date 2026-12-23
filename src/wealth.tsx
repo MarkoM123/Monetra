@@ -12,6 +12,8 @@ import {
 } from "./model";
 import {
   accountBalance,
+  unusedDefault,
+  openingForBalance,
   balanceHistory,
   portfolio,
   position,
@@ -46,69 +48,96 @@ export function Accounts() {
   const { d, l, money, date, save, go } = useApp(),
     [edit, setEdit] = useState<Account | null>(null),
     [adding, add] = useState(false);
+  const accounts = d.accounts.filter((a) => !unusedDefault(d, a));
   const summary = cashSummary(d);
+  const launchAccount = (a: Account | null) => {
+    setEdit(a);
+    add(true);
+  };
   return (
     <>
-      <section>
-        <h2>{l("Računi", "Accounts")}</h2>
-        <Line
-          a={l("Likvidna sredstva", "Liquid balances")}
-          b={money(summary.cash)}
-        />
-        <Line
-          a={l("Rezervisano za ciljeve", "Allocated goals")}
-          b={money(summary.allocated)}
-        />
-        <Line
-          a={l("Nerezervisano", "Unallocated cash")}
-          b={money(summary.available)}
-        />
-        <Line
-          a={l("Neto imovina (evidentirana)", "Recorded net worth")}
-          b={money(summary.netWorth)}
-        />
+      <section className="invest-summary">
+        <header>
+          <h2>{l("Trenutno stanje", "Current balances")}</h2>
+          <button onClick={() => go("settings")}>
+            {l("Profil", "Profile")}
+          </button>
+        </header>
         <small>
-          {l(
-            "Stanja uključuju evidentirane račune i procenjeni portfolio. Nepoznati kursevi ili vrednosti prikazuju —. Kreditne obaveze unosite kao negativno stanje. Istorijski početni saldo je 0 dok ga ne unesete.",
-            "Recorded accounts plus valued portfolio. Unknown rates or valuations show —. Enter credit debt as a negative balance. Migrated opening balance is zero until reconciled.",
-          )}
+          {l("Tekući računi, štednja i gotovina", "Checking, savings and cash")}
         </small>
-        <button
-          onClick={() => {
-            setEdit(null);
-            add(true);
-          }}
-        >
-          + {l("Novi račun", "New account")}
+        <strong>{money(summary.cash)}</strong>
+        {!Number.isFinite(summary.cash) && (
+          <small>
+            {l(
+              "Za zbir u glavnoj valuti dopuni kurseve u profilu.",
+              "Add exchange rates in your profile to see the total.",
+            )}
+          </small>
+        )}
+        <button className="primary" onClick={() => launchAccount(null)}>
+          + {l("Dodaj račun", "Add account")}
         </button>
-        <button onClick={() => go("portfolio")}>
-          {l("Portfolio", "Portfolio")}
-        </button>
+        <p>
+          {l(
+            "Dodaj svaki račun posebno, na primer Kartica 1 i Kartica 2. Za novac u novčaniku izaberi Gotovina. Kartice istog računa dele stanje.",
+            "Add each account separately. Choose Cash for your wallet. Cards on the same account share a balance.",
+          )}
+        </p>
       </section>
-      <Cards />
-      <Positions />
       {adding && (
-        <section>
+        <section key={edit?.id || "new"} ref={scrollToForm}>
+          <h3>
+            {edit
+              ? l("Izmeni račun", "Edit account")
+              : l("Dodaj račun", "Add account")}
+          </h3>
           <form
             key={edit?.id || "new"}
             onSubmit={async (e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
               try {
+                const currency =
+                  edit?.currency || (val(f, "currency") as Account["currency"]);
+                const blank = !edit
+                  ? d.accounts.find(
+                      (x) => x.currency === currency && unusedDefault(d, x),
+                    )
+                  : undefined;
+                const name = val(f, "name").trim();
+                if (
+                  !name ||
+                  accounts.some(
+                    (x) =>
+                      x.id !== edit?.id &&
+                      !x.archived &&
+                      x.currency === currency &&
+                      x.name.toLowerCase() === name.toLowerCase() &&
+                      x.name !== edit?.name,
+                  )
+                )
+                  throw Error(
+                    l(
+                      "Unesi jedinstven naziv računa.",
+                      "Enter a unique account name.",
+                    ),
+                  );
                 const a: Account = {
-                  id: edit?.id || uid(),
+                  id: edit?.id || blank?.id || uid(),
                   ...(val(f, "institution")
                     ? { institution: val(f, "institution") }
                     : {}),
-                  name: val(f, "name"),
+                  name,
                   type: val(f, "type") as Account["type"],
-                  currency: (edit?.currency ||
-                    val(f, "currency")) as Account["currency"],
-                  opening: signed(f, "opening"),
-                  opened: val(f, "opened"),
+                  currency,
+                  opening: edit
+                    ? openingForBalance(d, edit, signed(f, "opening"))
+                    : signed(f, "opening"),
+                  opened: val(f, "opened") || today(),
                   created: edit?.created || today(),
                   archived: edit?.archived || false,
-                  default: edit?.default || false,
+                  default: edit?.default || !!blank,
                 };
                 if (
                   await save((data) => {
@@ -122,54 +151,82 @@ export function Accounts() {
               }
             }}
           >
-            <input
-              name="name"
-              required
-              placeholder={l("Naziv", "Name")}
-              defaultValue={edit?.name}
-            />
+            <label>
+              {l("Naziv računa", "Account name")}
+              <input
+                name="name"
+                maxLength={80}
+                required
+                placeholder={l(
+                  "Kartica 1, Kartica 2, Gotovina…",
+                  "Card 1, Card 2, Cash…",
+                )}
+                defaultValue={edit?.name}
+              />
+            </label>
             <input
               name="institution"
               maxLength={80}
-              placeholder="Banka"
+              placeholder={l("Banka (opciono)", "Bank (optional)")}
               defaultValue={edit?.institution}
             />
-            <select name="type" defaultValue={edit?.type || "checking"}>
-              {accountTypes.map((x, i) => (
-                <option key={x} value={x}>
-                  {l(localeTypes[i], x)}
-                </option>
-              ))}
-            </select>
-            <select
-              disabled={!!edit}
-              name="currency"
-              defaultValue={edit?.currency || d.settings.currency}
-            >
-              {currencies.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
             <label>
-              {l(
-                "Početno stanje (može biti negativno)",
-                "Opening balance (may be negative)",
-              )}
-              <input
-                name="opening"
-                inputMode="decimal"
-                defaultValue={(edit?.opening || 0) / 100}
-              />
+              {l("Vrsta računa", "Account type")}
+              <select
+                name="type"
+                defaultValue={edit?.type || "checking"}
+                onChange={(e) => {
+                  const input = e.target.form!.elements.namedItem(
+                    "name",
+                  ) as HTMLInputElement;
+                  if (e.target.value === "cash" && !input.value)
+                    input.value = l("Gotovina", "Cash");
+                }}
+              >
+                {accountTypes.map((x, i) => (
+                  <option key={x} value={x}>
+                    {l(localeTypes[i], x)}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
-              {l("Datum početnog stanja", "Opening date")}
+              {l("Valuta", "Currency")}
+              <select
+                disabled={!!edit}
+                name="currency"
+                defaultValue={edit?.currency || d.settings.currency}
+              >
+                {currencies.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {l("Trenutno stanje", "Current balance")}
+              <input
+                name="opening"
+                required
+                inputMode="text"
+                defaultValue={edit ? accountBalance(d, edit) / 100 : 0}
+              />
+            </label>
+            <small>
+              {l(
+                "Dug upiši sa znakom minus. Promena stanja koriguje početno stanje bez dodavanja transakcije.",
+                "Enter debt as a negative amount. Editing adjusts the opening balance without adding a transaction.",
+              )}
+            </small>
+            <details>
+              <summary>{l("Datum početnog stanja", "Opening date")}</summary>
               <input
                 type="date"
                 name="opened"
                 required
+                max={today()}
                 defaultValue={edit?.opened || today()}
               />
-            </label>
+            </details>
             <button className="primary">{l("Sačuvaj", "Save")}</button>
             <button type="button" onClick={() => add(false)}>
               {l("Otkaži", "Cancel")}
@@ -177,13 +234,16 @@ export function Accounts() {
           </form>
         </section>
       )}
-      {d.accounts.map((a) => (
+      {accounts.map((a) => (
         <section key={a.id}>
           <h3>
             {a.name} · {a.currency}
             {a.archived ? " (×)" : ""}
           </h3>
-          <Line a={a.type} b={money(accountBalance(d, a), a.currency)} />
+          <Line
+            a={l(localeTypes[accountTypes.indexOf(a.type)], a.type)}
+            b={money(accountBalance(d, a), a.currency)}
+          />
           <button
             onClick={() => {
               setEdit(a);
@@ -220,6 +280,23 @@ export function Accounts() {
           </details>
         </section>
       ))}
+      <Cards />
+      <details>
+        <summary>
+          {l("Pregled imovine i ciljeva", "Net worth and goals")}
+        </summary>
+        <Line
+          a={l("Rezervisano za ciljeve", "Allocated goals")}
+          b={money(summary.allocated)}
+        />
+        <Line
+          a={l("Slobodno", "Unallocated cash")}
+          b={money(summary.available)}
+        />
+        <Line a={l("Neto imovina", "Net worth")} b={money(summary.netWorth)} />
+        <button onClick={() => go("portfolio")}>Portfolio</button>
+        <Positions />
+      </details>
     </>
   );
 }

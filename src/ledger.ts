@@ -411,3 +411,39 @@ export function report(d: Data, m: string, now = today()) {
     elapsed,
   };
 }
+
+// The old app creates a blank account before the owner has entered anything.
+// Reuse only untouched placeholders, never a referenced or archived account.
+export function unusedDefault(d: Data, a: Account) {
+  return (
+    a.default &&
+    !a.archived &&
+    !a.institution &&
+    a.type === "checking" &&
+    a.opened === "1000-01-01" &&
+    a.name === "Glavni / " + a.currency &&
+    a.opening === 0 &&
+    !d.transactions.some(
+      (t) => t.account === a.id || t.transfer?.to === a.id,
+    ) &&
+    !d.rules.some((t) => t.account === a.id || t.transfer?.to === a.id) &&
+    !d.cards?.some((c) => c.account === a.id) &&
+    !d.inbox?.events.some((e) => e.account === a.id) &&
+    !d.inbox?.mappings.some((e) => e.account === a.id) &&
+    !d.assets.some(
+      (x) => x.account === a.id || x.sales.some((y) => y.account === a.id),
+    )
+  );
+}
+export function paymentMethod(a: Account) {
+  return a.type === "cash"
+    ? 0
+    : a.type === "credit"
+      ? 2
+      : a.type === "checking"
+        ? 1
+        : 3;
+}
+export function openingForBalance(d: Data, a: Account, current: number) {
+  return current - accountBalance(d, { ...a, opening: 0 });
+}

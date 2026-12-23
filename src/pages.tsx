@@ -1,3 +1,4 @@
+import { unusedDefault } from "./ledger";
 import { useState } from "react";
 import { ArrowUp, ArrowDown, Plus, PenLine } from "lucide-react";
 import {
@@ -46,6 +47,9 @@ export function History({ filter }: { filter: Filter }) {
         (!f.type || t.type === f.type) &&
         (!f.category || matches(d, t, f.category)) &&
         (!f.method || t.method === +f.method) &&
+        (!f.account ||
+          t.account === f.account ||
+          t.transfer?.to === f.account) &&
         (!f.from || t.date >= f.from) &&
         (!f.to || t.date <= f.to) &&
         (!f.min ||
@@ -116,6 +120,16 @@ export function History({ filter }: { filter: Filter }) {
                 {v}
               </option>
             ))}
+          </select>
+          <select {...field("account")} aria-label={l("Račun", "Account")}>
+            <option value="">{l("Svi računi", "All accounts")}</option>
+            {d.accounts
+              .filter((a) => !unusedDefault(d, a))
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name} · {a.currency}
+                </option>
+              ))}
           </select>
           <select {...field("method")}>
             <option value="">{l("Plaćanje", "Payment")}</option>

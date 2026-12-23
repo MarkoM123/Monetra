@@ -1,6 +1,6 @@
 import { Spending } from "./overview";
 import { printReport } from "./platform";
-import { cashSummary } from "./ledger";
+import { accountBalance, unusedDefault, cashSummary } from "./ledger";
 import { Intelligence } from "./wealth";
 import { useState } from "react";
 import {
@@ -184,11 +184,20 @@ export function Dashboard({
 
         <section>
           <header>
-            <h2>{l("Danas", "Today")}</h2>
+            <h2>{l("Trenutno stanje", "Current balances")}</h2>
             <button onClick={() => go("accounts")}>
               {l("Računi", "Accounts")} <ChevronRight />
             </button>
           </header>
+          {d.accounts
+            .filter((a) => !a.archived && !unusedDefault(d, a))
+            .map((a) => (
+              <Line
+                key={a.id}
+                a={a.name}
+                b={money(accountBalance(d, a), a.currency)}
+              />
+            ))}
           <Line a={l("Neto imovina", "Net worth")} b={money(cash.netWorth)} />
           <Line
             a={l("Slobodno posle ciljeva", "Available after goals")}
