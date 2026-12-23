@@ -172,3 +172,41 @@ test("earlier statement review acquires a matching later payment", () => {
   assert.equal(d.transactions.length, 1);
   assert.equal(options(d).events[1].state, "duplicate");
 });
+test("ambiguous bilingual statements and late currency errors leave no staged rows", () => {
+  const d = setup();
+  const header = "date,description,amount,currency";
+  assert.throws(() => statement(csvRows(header)));
+  assert.throws(() =>
+    statement(csvRows(header + ",iznos\n2026-01-01,A,10,EUR,-5")),
+  );
+  const rows = statement(
+    csvRows(header + "\n2026-01-01,A,10,EUR\n2026-01-02,B,5,USD"),
+  );
+  const prior = structuredClone(d);
+  assert.throws(() => stage(d, rows, d.accounts[0].id, "mixed"));
+  assert.deepEqual(d, prior);
+});
+test("report exports cannot turn unsigned expenses into deposits", () => {
+  assert.throws(() =>
+    statement(
+      csvRows(
+        "Date,Type,Amount,Currency,Description,Received minor units\n2026-01-01,out,10,EUR,Cafe,",
+      ),
+    ),
+  );
+});
+test("failure wording takes priority over positive purchase keywords", () => {
+  for (const suffix of [
+    "rejected",
+    "not processed",
+    "nije odobrena",
+    "nije izvršena",
+    "otkazana",
+  ]) {
+    const d = setup();
+    const event = ingest(d, { ...r, text: r.text + " " + suffix });
+    assert.equal(event?.type, "failed");
+    assert.equal(event?.state, "ignored");
+    assert.equal(d.transactions.length, 0);
+  }
+});

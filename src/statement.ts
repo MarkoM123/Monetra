@@ -30,8 +30,23 @@ export function csvRows(text: string) {
   return rows;
 }
 export function statement(rows: string[][]) {
-  if (!rows.length || rows.length > 1001) throw Error("1–1000");
+  if (rows.length < 2 || rows.length > 1001) throw Error("1–1000");
   const header = rows[0].map((s) => s.trim().toLowerCase());
+  // Our reporting CSV carries unsigned amounts and a separate direction.
+  if (header.includes("type") && header.includes("received minor units"))
+    throw Error("CSV");
+  // A bank may export two amount columns under different language aliases.
+  for (const aliases of [
+    ["date", "datum"],
+    ["description", "opis"],
+    ["currency", "valuta"],
+    ["amount", "iznos"],
+    ["debit", "duguje"],
+    ["credit", "potražuje", "potrazuje"],
+  ]) {
+    if (header.filter((h) => aliases.includes(h)).length > 1)
+      throw Error("CSV");
+  }
   return rows.slice(1).map((r, i) => {
     const col = (...names: string[]) =>
       r[header.findIndex((h) => names.includes(h))]?.trim() || "";
@@ -48,7 +63,7 @@ export function statement(rows: string[][]) {
     );
     const signed = col("amount", "iznos"),
       debit = col("debit", "duguje"),
-      credit = col("credit", "potražuje");
+      credit = col("credit", "potražuje", "potrazuje");
     const n = amount(signed ? signed.replace(/^[+-]/, "") : debit || credit);
     if (
       !validDate(date) ||
@@ -75,13 +90,10 @@ export function stage(
   account: string,
   digest: string,
 ) {
+  const target = d.accounts.find((a) => a.id === account && !a.archived);
+  if (!target || rows.some((r) => r.currency !== target.currency))
+    throw Error("Valuta računa / Account currency");
   rows.forEach((r, i) => {
-    if (
-      !d.accounts.some(
-        (a) => a.id === account && a.currency === r.currency && !a.archived,
-      )
-    )
-      throw Error("Valuta računa");
     const id = "file-" + digest + "-" + i + "-" + account;
     const e = ingest(
       d,

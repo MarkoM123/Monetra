@@ -22,7 +22,7 @@ export function amount(raw: string) {
 const types = [
   [
     "failed",
-    /failed|declined|denied|unsuccessful|odbij|neuspe|neuspje|nije uspe|nije realiz|not (?:approved|completed)|insufficient|nedovolj/,
+    /failed|declined|denied|rejected|not processed|not successful|nije izvrš|nije izvrs|nije odobren|odbačen|odbacen|otkazana|unsuccessful|odbij|neuspe|neuspje|nije uspe|nije realiz|not (?:approved|completed)|insufficient|nedovolj/,
   ],
   [
     "pending",
