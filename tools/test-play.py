@@ -16,7 +16,7 @@ with TemporaryDirectory() as tmp:
     lite = Path(tmp)/'lite'
     subprocess.run(['python3','tools/play-source.py',lite,'lite'],check=True)
     root = ET.parse(lite/'AndroidManifest.xml')
-    assert not root.findall('uses-permission')
+    assert [x.get(name) for x in root.findall('uses-permission')]==['android.permission.INTERNET']
     assert not root.findall('application/service')
     assert not root.findall('application/receiver')
     assert not root.findall('queries')
@@ -24,6 +24,7 @@ with TemporaryDirectory() as tmp:
     assert not (lite/'BankBridge.java').exists()
     activity = (lite/'MainActivity.java').read_text()
     assert 'BankInbox' not in activity and 'MonetraUpdates' not in activity
+    assert 'MonetraRates' in activity and (lite/'ExchangeRates.java').exists()
     assert 'LedgerVault' in activity and 'MonetraNative' in activity
     assert (lite/'Vault.java').exists()
     assert 'BIND_NOTIFICATION_LISTENER_SERVICE' in Path('android/AndroidManifest.xml').read_text()

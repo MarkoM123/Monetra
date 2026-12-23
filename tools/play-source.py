@@ -14,6 +14,7 @@ tree = ET.parse('android/AndroidManifest.xml')
 root = tree.getroot()
 app = root.find('application')
 for parent, tag, value in [(root,'uses-permission','android.permission.INTERNET'),(root,'uses-permission','android.permission.REQUEST_INSTALL_PACKAGES'),(app,'receiver','.Updates')]:
+    if lite and value == 'android.permission.INTERNET': continue
     matches = [n for n in parent.findall(tag) if n.get(name)==value]
     if len(matches)!=1: raise ValueError(value)
     parent.remove(matches[0])
@@ -27,12 +28,12 @@ if lite:
         root.remove(queries)
 tree.write(dest/'AndroidManifest.xml', encoding='utf-8')
 for path in Path('android').glob('*.java'):
-    if path.stem in ('Updates','Release') or (lite and path.stem in ('BankListener', 'BankBridge')): continue
+    if (not lite and path.stem == 'ExchangeRates') or path.stem in ('Updates','Release') or (lite and path.stem in ('BankListener', 'BankBridge')): continue
     source = path.read_text()
     if path.stem == 'MainActivity':
         source = source.replace('web.addJavascriptInterface(new Updates.Menu(this),"MonetraUpdates");','').replace('Updates.resume(this);','')
         if lite:
-            source = source.replace('web.addJavascriptInterface(new BankBridge(this), "BankInbox");', '')
+            source = source.replace('web.addJavascriptInterface(new BankBridge(this), "BankInbox");', 'web.addJavascriptInterface(new ExchangeRates(), "MonetraRates");')
     if lite and any(symbol in source for symbol in ('BankInbox', 'BankListener', 'BankBridge')):
         raise ValueError(path)
     if 'Updates.' in source or 'MonetraUpdates' in source: raise ValueError(path)

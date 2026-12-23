@@ -24,3 +24,6 @@ interface Window {
 interface Window {
   MonetraUpdates?: { check(): void; report(): string };
 }
+interface Window {
+  MonetraRates?: { start(date: string): boolean; read(): string };
+}

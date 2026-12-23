@@ -261,11 +261,7 @@ export const schema = baseSchema.superRefine((d, c) => {
       message: "Invalid data / Neispravni podaci",
     });
   const cats = new Map(d.cats.map((a) => [a.id, a]));
-  if (
-    d.settings.rates.EUR !== 1000000 ||
-    !d.settings.rates[d.settings.currency]
-  )
-    fail();
+  if (d.settings.rates.EUR !== 1000000) fail();
   for (const rows of [
     d.cats,
     d.transactions,
