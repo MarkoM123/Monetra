@@ -22,7 +22,7 @@ export function Statements() {
             try {
               if (file.size > 3000000) throw Error("3 MB");
               const rows = statement(
-                /\\.xlsx$/i.test(file.name)
+                /\.xlsx$/i.test(file.name)
                   ? await workbook.read(file)
                   : csvRows(await file.text()),
               );
