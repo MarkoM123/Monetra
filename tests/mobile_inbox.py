@@ -9,7 +9,7 @@ with sync_playwright() as p:
     t.on("pageerror",lambda e:errors.append(str(e)))
     t.on("dialog",lambda d:d.accept())
     t.add_init_script("""window.BankInbox={
-    status:()=>JSON.stringify({apps:['demo'],on:true,connected:true,granted:true,days:7}),
+    status:()=>JSON.stringify({apps:['demo'],sms:'messages',on:true,connected:true,granted:true,days:7}),
     apps:()=> '{"demo":"Demo"}',ack:id=>{window.ack=id;document.documentElement.dataset.ack=id},
     batch:()=>JSON.stringify(window.ack?[]:[{id:'demo1',source:'demo',key:'key',time:Date.now(),text:'Purchase approved: EUR 20.00. Merchant: MAXI 045.'}])}""")
     t.goto(os.environ["TEST_URL"]+"#inbox")
@@ -17,6 +17,13 @@ with sync_playwright() as p:
     expect(t.locator('summary').filter(has_text='Maxi')).to_have_count(1)
     t.reload()
     expect(t.locator("html")).to_have_attribute("data-ack","demo1")
+    expect(t.locator('summary').filter(has_text='Maxi')).to_have_count(1)
+    expect(t.locator('input[name=sender]')).to_be_visible()
+    t.get_by_text("Testiraj poruku bez knjiženja").click()
+    t.locator('input[name=sample]').fill("Karticom ****1234 iznos 338 RSD Maxi Novi Beograd trenutno raspolozivo 7400 RSD")
+    t.get_by_text("Proveri poruku",exact=True).click()
+    expect(t.locator('div[role=status]')).to_contain_text("338 RSD")
+    expect(t.locator('div[role=status]')).to_contain_text("Supermarket")
     expect(t.locator('summary').filter(has_text='Maxi')).to_have_count(1)
     t.get_by_text("Izvod · CSV / XLSX").click()
     form=t.locator('form:has(input[type=file])')

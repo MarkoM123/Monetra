@@ -91,12 +91,20 @@ function Review({ e }: { e: Evidence }) {
   return (
     <details>
       <summary>
-        {e.date} · {e.merchant || e.type} ·{" "}
-        {e.amount && e.currency ? money(e.amount, e.currency) : "—"} · {e.state}
+        {e.date} · {e.merchant || (e.type === "debit" ? "Odliv" : e.type)} ·{" "}
+        {e.amount
+          ? e.currency
+            ? money(e.amount, e.currency)
+            : e.amount / 100 + " (proveri valutu)"
+          : "—"}{" "}
+        · {e.state}
       </summary>
       <p>
-        {e.source} · {e.original} · {e.type} · {e.score}/100{" "}
-        {e.last && "••" + e.last} {e.risk && "⚠"}
+        {e.source.startsWith("sms:")
+          ? "SMS · " + e.source.split(":").slice(2).join(":")
+          : e.source}{" "}
+        · {e.original} · {e.type} · {e.score}/100 {e.last && "••" + e.last}{" "}
+        {e.risk && "⚠"}
       </p>
       {["refund", "reversal"].includes(e.type) && (
         <p>
@@ -112,7 +120,7 @@ function Review({ e }: { e: Evidence }) {
       )}
       {e.type === "debit" && !e.posted && (
         <small>
-          Odliv bez trgovca. Proveri da li je trošak ili prenos između svojih
+          Odliv sa računa. Proveri da li je trošak ili prenos između svojih
           računa.
         </small>
       )}
