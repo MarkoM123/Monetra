@@ -1,4 +1,5 @@
 import { printReport } from "./platform";
+import { cashSummary, portfolio, accountBalance, snapshot } from "./ledger";
 import { Intelligence } from "./wealth";
 import { useState } from "react";
 import {
@@ -27,9 +28,8 @@ import { Bar, Line, Transactions, pct, useApp, ordered } from "./ui";
 import type { Tx } from "./model";
 export function Dashboard({ analytics }: { analytics: boolean }) {
   const { l, d, m, s, go, money, month, date } = useApp();
-  if (
-    rows(d, m).some((t) => t.type !== "move" && !Number.isFinite(convert(s, t)))
-  )
+  const ts = rows(d, m);
+  if (ts.some((t) => t.type !== "move" && !Number.isFinite(convert(s, t))))
     return (
       <section>
         <h2>{l("Nedostaju istorijski kursevi", "Missing historical rates")}</h2>
@@ -47,61 +47,28 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
         </button>
       </section>
     );
-  const ts = rows(d, m),
-    { income, expense, rate, net } = totals(s, ts),
-    groups = aggregate(d, ts);
+  const { income, expense, rate, net } = totals(s, ts);
   const b = d.budgets.find((x) => x.month === m && !x.category),
     used = b ? (spent(d, ts, null, b.currency) / b.amount) * 100 : null;
-  const prev = rows(d, shift(m, -1)),
-    before = totals(s, prev).expense;
-  const current = period(today(), s.first),
-    start = at(m, s.first),
-    end = at(shift(m, 1), s.first);
-  const elapsed =
-    m > current
-      ? 0
-      : m === current
-        ? days(start, today()) + 1
-        : days(start, end);
-  const out = ts.filter((t) => t.type === "out");
-  const largest = out.sort((a, b) => convert(s, b) - convert(s, a))[0];
-  function peak(week: boolean) {
-    const map = new Map<string, number>();
-    for (const t of out) {
-      const key = week
-        ? String(Math.floor(days(start, t.date) / 7) + 1)
-        : date(t.date);
-      map.set(key, (map.get(key) || 0) + convert(s, t));
-    }
-    const best = [...map].sort((a, b) => b[1] - a[1])[0];
-    return best ? best[0] + " · " + money(best[1]) : "—";
-  }
-  const prior = aggregate(d, prev);
-  const insights = groups.flatMap((g) => {
-    const p = prior.find((a) => a.cat.id === g.cat.id);
-    if (!p || p.value >= g.value || !p.value) return [];
-    const change = ((g.value - p.value) / p.value) * 100;
-    return [
-      g.cat.name +
-        " +" +
-        pct(change) +
-        (change >= 50 ? l(" · veći rast", " · large increase") : ""),
-    ];
-  });
-  return (
-    <>
-      <div className="printonly">
-        <h1>Monetra</h1>
-        {month(m)}
-      </div>
-      {analytics && (
-        <header>
-          <h2>{l("Analiza", "Analytics")}</h2>
-          <button onClick={printReport}>
-            <Printer size={18} /> PDF
-          </button>
-        </header>
-      )}
+  if (!analytics) {
+    const cash = cashSummary(d);
+    const debt = sum(
+      d.accounts
+        .filter((a) => a.type === "credit")
+        .map((a) =>
+          convert(s, {
+            currency: a.currency,
+            amount: Math.max(0, -accountBalance(d, a)),
+            fx: snapshot(d, today()),
+          }),
+        ),
+    );
+    const due = d.rules
+      .filter(
+        (r) => r.active && r.type === "out" && (!r.end || r.next <= r.end),
+      )
+      .sort((a, b) => a.next.localeCompare(b.next))[0];
+    return (
       <div className="grid">
         <section className="hero">
           <svg viewBox="0 0 200 140" aria-hidden="true">
@@ -172,7 +139,7 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
               )}
             </p>
           )}
-          {!analytics && (
+          {
             <div className="pair actions">
               <button onClick={() => go("goals")}>
                 <Target />
@@ -183,8 +150,117 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
                 {l("Ponavljanja", "Schedules")}
               </button>
             </div>
-          )}
+          }
         </section>
+        {
+          <section>
+            <header>
+              <h2>{l("Poslednje transakcije", "Recent transactions")}</h2>
+              <button onClick={() => go("history")}>
+                {l("Sve", "All")}
+                <ChevronRight />
+              </button>
+            </header>
+            <Transactions
+              list={ts
+                .sort(
+                  (a, b) =>
+                    b.date.localeCompare(a.date) || b.created - a.created,
+                )
+                .slice(0, 6)}
+            />
+          </section>
+        }
+
+        <section>
+          <header>
+            <h2>{l("Danas", "Today")}</h2>
+            <button onClick={() => go("accounts")}>
+              {l("Računi", "Accounts")} <ChevronRight />
+            </button>
+          </header>
+          <Line a={l("Neto imovina", "Net worth")} b={money(cash.netWorth)} />
+          <Line
+            a={l("Slobodno posle ciljeva", "Available after goals")}
+            b={money(cash.available)}
+          />
+          <Line
+            a={l("Dug po kreditnim računima", "Credit account debt")}
+            b={money(debt)}
+          />
+          <button onClick={() => go("portfolio")}>
+            {l("Portfolio", "Portfolio")} · {money(portfolio(d).value)}
+          </button>
+          <button onClick={() => go("goals")}>
+            {l("Ostvareni ciljevi", "Goals reached")} ·{" "}
+            {d.goals.filter((g) => g.current >= g.target).length}/
+            {d.goals.length}
+          </button>
+          {due && (
+            <button onClick={() => go("rules")}>
+              {l("Sledeći rashod", "Next expense")} · {date(due.next)} ·{" "}
+              {money(due.amount, due.currency)}
+            </button>
+          )}
+          <button onClick={() => go("analytics")}>
+            {l("Analiza", "Analytics")} <ChevronRight />
+          </button>
+        </section>
+      </div>
+    );
+  }
+  const groups = aggregate(d, ts);
+  const prev = rows(d, shift(m, -1)),
+    before = totals(s, prev).expense;
+  const current = period(today(), s.first),
+    start = at(m, s.first),
+    end = at(shift(m, 1), s.first);
+  const elapsed =
+    m > current
+      ? 0
+      : m === current
+        ? days(start, today()) + 1
+        : days(start, end);
+  const out = ts.filter((t) => t.type === "out");
+  const largest = out.sort((a, b) => convert(s, b) - convert(s, a))[0];
+  function peak(week: boolean) {
+    const map = new Map<string, number>();
+    for (const t of out) {
+      const key = week
+        ? String(Math.floor(days(start, t.date) / 7) + 1)
+        : date(t.date);
+      map.set(key, (map.get(key) || 0) + convert(s, t));
+    }
+    const best = [...map].sort((a, b) => b[1] - a[1])[0];
+    return best ? best[0] + " · " + money(best[1]) : "—";
+  }
+  const prior = aggregate(d, prev);
+  const insights = groups.flatMap((g) => {
+    const p = prior.find((a) => a.cat.id === g.cat.id);
+    if (!p || p.value >= g.value || !p.value) return [];
+    const change = ((g.value - p.value) / p.value) * 100;
+    return [
+      g.cat.name +
+        " +" +
+        pct(change) +
+        (change >= 50 ? l(" · veći rast", " · large increase") : ""),
+    ];
+  });
+  return (
+    <>
+      <div className="printonly">
+        <h1>Monetra</h1>
+        {month(m)}
+      </div>
+      {analytics && (
+        <header>
+          <h2>{l("Analiza", "Analytics")}</h2>
+          <button onClick={printReport}>
+            <Printer size={18} /> PDF
+          </button>
+        </header>
+      )}
+      <div className="grid">
         <section>
           <h2>{l("Struktura rashoda", "Expense breakdown")}</h2>
           <div className="ringbox">
@@ -316,27 +392,23 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
             </>
           )}
         </section>
-        {!analytics && (
-          <section>
-            <header>
-              <h2>{l("Poslednje transakcije", "Recent transactions")}</h2>
-              <button onClick={() => go("history")}>
-                {l("Sve", "All")}
-                <ChevronRight />
-              </button>
-            </header>
-            <Transactions
-              list={ts
-                .sort(
-                  (a, b) =>
-                    b.date.localeCompare(a.date) || b.created - a.created,
-                )
-                .slice(0, 6)}
-            />
-          </section>
-        )}
       </div>
       <Intelligence />
+      {!!d.positions?.length && (
+        <section>
+          <h2>{l("Istorija neto imovine", "Net worth history")}</h2>
+          {[...d.positions]
+            .sort((a, b) => b.date.localeCompare(a.date))
+            .slice(0, 12)
+            .map((p) => (
+              <Line
+                key={p.date}
+                a={date(p.date)}
+                b={money(p.assets - p.debt, p.currency)}
+              />
+            ))}
+        </section>
+      )}
     </>
   );
 }
@@ -350,6 +422,7 @@ function Trend({ analytics }: { analytics: boolean }) {
   const buckets = new Map<string, Tx[]>();
   for (const t of d.transactions) {
     const key = period(t.date, s.first);
+    if (key < months[0] || key > m) continue;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key)!.push(t);
   }
@@ -375,7 +448,7 @@ function Trend({ analytics }: { analytics: boolean }) {
         <ChartNoAxesColumn />
       </header>
       <div className="seg">
-        {[6, 12, 24].map((n) => (
+        {[3, 6, 12, 24].map((n) => (
           <button
             key={n}
             className={n === range ? "selected" : ""}

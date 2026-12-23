@@ -30,6 +30,7 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  entry('21,25')
  expect(t.locator('.hero h1')).to_contain_text('1.228,75')
  t.screenshot(path='/tmp/home.png')
+ click('nav button:nth-child(3)')
  click('.ringbox + .item')
  expect(t.locator('main .item')).to_have_count(1)
  click('.item:has(i)')
