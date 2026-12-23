@@ -12,10 +12,15 @@ mkdir -p out
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work"/{res/drawable-nodpi,classes}
+mkdir -p "$work/res/xml"
+cp android/extraction.xml "$work/res/xml/"
+cp -R dist "$work/assets"
+rm -f "$work/assets/release.der"
+if [[ -n "${RELEASE_PUBLIC_DER:-}" ]]; then cp "$RELEASE_PUBLIC_DER" "$work/assets/release.der"; fi
 cp public/512.png "$work/res/drawable-nodpi/icon.png"
 "$tools/aapt2" compile --dir "$work/res" -o "$work/resources.zip"
 "$tools/aapt2" link -o "$work/app.apk" -I "$platform" --manifest android/AndroidManifest.xml \
-    --version-code "$code" --version-name "${VERSION_NAME:-1.1.$code}" -A dist "$work/resources.zip"
+    --version-code "$code" --version-name "${VERSION_NAME:-1.1.$code}" -A "$work/assets" "$work/resources.zip"
 compiler=(javac)
 if [[ -n "${ECJ:-}" ]]; then compiler=(java -jar "$ECJ"); fi
 "${compiler[@]}" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" -d "$work/classes" android/*.java
@@ -29,5 +34,5 @@ if [[ -n "${ECJ:-}" ]]; then compiler=(java -jar "$ECJ"); fi
 "$tools/aapt" dump badging out/Monetra.apk > "$work/check"
 grep -F "package: name='rs.monetra.personal'" "$work/check"
 grep -F "launchable-activity: name='rs.monetra.personal.MainActivity'" "$work/check"
-if grep -q '^uses-permission:' "$work/check"; then exit 1; fi
+diff -u <(printf "%s\n" android.permission.INTERNET android.permission.REQUEST_INSTALL_PACKAGES) <(awk -F"'" "/^uses-permission:/{print \$2}" "$work/check" | sort)
 (cd out && sha256sum Monetra.apk > Monetra.apk.sha256)

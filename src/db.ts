@@ -1,3 +1,4 @@
+import { vault, seal, unseal } from "./vault";
 import Dexie from "dexie";
 import { schema, uid, type Data } from "./model";
 import {
@@ -28,6 +29,7 @@ db.version(1).stores({ ...oldTables, transactions: "id,date,category" });
 db.version(2).stores(oldTables);
 db.version(3).stores(tables);
 db.version(4).stores({ ...tables, extensions: "id" });
+db.version(5).stores({ ...tables, extensions: "id", sealed: "id" });
 const oldKeys = ["cats", "transactions", "budgets", "rules", "goals"] as const;
 const keys = [...oldKeys, "accounts", "assets"] as const;
 export function validate(raw: unknown) {
@@ -64,7 +66,20 @@ async function load(meta: Record<string, unknown>) {
   };
 }
 export async function migrationBackup(id = "v1") {
-  return (await db.table("migrationBackup").get(id))?.data as unknown;
+  const entry = await db.table("migrationBackup").get(id);
+  return entry?.cipher ? JSON.parse(unseal(id, entry.cipher)) : entry?.data;
+}
+async function checkpoint(id: string, data: unknown) {
+  await db
+    .table("migrationBackup")
+    .put(
+      vault() ? { id, cipher: seal(id, JSON.stringify(data)) } : { id, data },
+    );
+}
+export async function removeCheckpoint(id: string) {
+  if (!["v1", "before-restore", "before-vault"].includes(id))
+    throw Error("Unknown checkpoint");
+  await db.table("migrationBackup").delete(id);
 }
 export async function commit(
   revision: string,
@@ -76,23 +91,44 @@ export async function commit(
       throw Error(
         "Podaci su promenjeni. Osvežite stranicu. / Reload before editing.",
       );
-    const raw = meta ? await load(meta) : null;
+    const stored = await db.table("sealed").get("ledger");
+    if (!!stored !== !!meta?.encrypted) throw Error("Incomplete vault");
+    const decoded = stored
+      ? JSON.parse(unseal("ledger", stored.cipher))
+      : undefined;
+    if (stored && (!decoded?.data || decoded.revision !== meta.revision))
+      throw Error("Revision mismatch");
+    const raw = stored ? decoded.data : meta ? await load(meta) : null;
+    const encrypting = !!vault() && !stored;
+    if (encrypting) {
+      if (raw) await checkpoint("before-vault", raw);
+      for (const row of await db.table("migrationBackup").toArray())
+        if (!row.cipher) await checkpoint(row.id, row.data);
+    }
     const legacy = raw?.version === 1;
-    if (legacy) await db.table("migrationBackup").put({ id: "v1", data: raw });
+    if (legacy) await checkpoint("v1", raw);
     const old = raw ? validate(raw) : emptyData();
     const draft = edit ? structuredClone(old) : old;
     const result = edit?.(draft);
     if (result && result !== draft && raw)
-      await db
-        .table("migrationBackup")
-        .put({ id: "before-restore", data: raw });
+      await checkpoint("before-restore", raw);
     const data = normalize(result || draft);
     if (edit) schema.parse(data);
     const count = generate(data);
     normalize(data);
-    if (!edit && meta && !count && !legacy)
+    if (!edit && meta && !count && !legacy && !encrypting)
       return { data, revision: meta.revision as string };
     validate(data);
+    if (vault()) {
+      const revision = uid();
+      const cipher = seal("ledger", JSON.stringify({ revision, data }));
+      await db.table("sealed").put({ id: "ledger", cipher });
+      if (encrypting)
+        for (const table of [...keys, "extensions", "rateHistory"])
+          await db.table(table).clear();
+      await db.table("meta").put({ id: "state", encrypted: true, revision });
+      return { data, revision };
+    }
     // All rows, rate snapshots, and revision are written atomically. Primary keys remain unchanged.
     for (const k of keys) {
       const table = db.table(k),

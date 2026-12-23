@@ -50,7 +50,7 @@ function App() {
     function load() {
       commit("")
         .then(set)
-        .catch((err) => fail(String(err)));
+        .catch(() => fail("Greška otvaranja baze / Could not open database"));
     }
     load();
     let day = today();
@@ -233,6 +233,7 @@ function App() {
     </Context.Provider>
   );
 }
+if (window.top !== window.self) throw Error("Embedded context blocked");
 createRoot(document.getElementById("root")!).render(
   <Gate>
     <App />

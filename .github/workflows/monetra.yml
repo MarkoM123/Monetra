@@ -2,6 +2,8 @@ name: Monetra
 on:
   push:
     branches: [main, android-inbox]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -32,14 +34,28 @@ jobs:
           git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # setup-node@v5
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - name: Check repository and Android security policies
+        run: |
+          python3 tools/security.py
+          bash tools/test-release.sh
+          mkdir -p evidence
+          npm sbom --sbom-format cyclonedx > evidence/sbom.json
+          date -u +%FT%TZ > evidence/timestamp
+          echo "$GITHUB_SHA" > evidence/commit
+          sha256sum package-lock.json dist/index.html dist/assets/* > evidence/build.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
+        with:
+          name: build-evidence
+          path: evidence/
       - name: Mobile browser regression
         run: |
           python3 -m venv "$RUNNER_TEMP/browser-qa"
@@ -58,13 +74,11 @@ jobs:
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_v11.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_inbox.py
-      - uses: actions/setup-java@v5
-        if: github.ref != 'refs/heads/main'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Verify preview APK without production keys
-        if: github.ref != 'refs/heads/main'
         run: |
           set -euo pipefail
           export KEYSTORE="$RUNNER_TEMP/preview.p12"
@@ -72,12 +86,12 @@ jobs:
           export STORE_PASSWORD=$(openssl rand -hex 24)
           keytool -genkeypair -alias monetra -keyalg RSA -validity 2 -dname CN=Test -storetype PKCS12 -keystore "$KEYSTORE" -storepass:env STORE_PASSWORD
           VERSION_NAME=1.2-preview VERSION_CODE=111 bash android/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: Monetra-PWA
           path: dist/
           if-no-files-found: error
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # upload-pages-artifact@v4
         with:
           path: dist/
   pages:
@@ -92,15 +106,16 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/configure-pages@v5
-      - uses: actions/deploy-pages@v4
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # configure-pages@v5
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # deploy-pages@v4
         id: deployment
   android:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.ref_protected
+    environment: production-signing
     needs: build
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout exact revision (SHA-1 or SHA-256)
         env:
@@ -119,11 +134,11 @@ jobs:
           git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # download-artifact@v4
         with:
           name: Monetra-PWA
           path: dist
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -132,48 +147,33 @@ jobs:
           if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" || ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           fi
-      - name: Package Android and verify signing identity
-        id: apk
+      - name: Prepare reviewed signed candidate for offline metadata signing
         env:
           KEY_B64: ${{ secrets.MONETRA_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.MONETRA_STORE_PASSWORD }}
+          PUBLIC_DER: ${{ vars.MONETRA_UPDATE_PUBLIC_DER }}
         run: |
           set -euo pipefail
           umask 077
-          export KEYSTORE="$RUNNER_TEMP/monetra.p12"
+          : "${KEY_B64:?}" "${STORE_PASSWORD:?}" "${PUBLIC_DER:?}"
+          export KEYSTORE="$RUNNER_TEMP/monetra.p12" RELEASE_PUBLIC_DER="$RUNNER_TEMP/release.der"
           trap 'rm -f "$KEYSTORE"' EXIT
-          export VERSION_CODE=$((110+GITHUB_RUN_NUMBER))
-          export VERSION_NAME="1.1.$GITHUB_RUN_NUMBER"
-          if [[ -z "$KEY_B64" && -z "$STORE_PASSWORD" ]]; then
-            export STORE_PASSWORD=$(openssl rand -hex 24)
-            keytool -genkeypair -alias monetra -keyalg RSA -keysize 3072 -validity 2 -dname CN=Test -storetype PKCS12 -keystore "$KEYSTORE" -storepass:env STORE_PASSWORD
-            bash android/build.sh
-            echo "::warning::Only the pre-signed initial APK can be published until signing secrets are configured."
-            (cd android/initial && sha256sum -c Monetra.apk.sha256)
-            cp android/initial/Monetra.apk* out/
-            version=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging out/Monetra.apk | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n1)
-            test -n "$version"
-          else
-            printf '%s' "$KEY_B64" | base64 -d > "$KEYSTORE"
-            bash android/build.sh
-            version="$VERSION_NAME"
-          fi
+          printf '%s' "$PUBLIC_DER" | base64 -d > "$RELEASE_PUBLIC_DER"
+          openssl pkey -pubin -inform DER -in "$RELEASE_PUBLIC_DER" -text -noout | grep -q prime256v1
+          printf '%s' "$KEY_B64" | base64 -d > "$KEYSTORE"
+          unset KEY_B64
+          export VERSION_CODE=$((200+GITHUB_RUN_NUMBER)) VERSION_NAME="1.2.$GITHUB_RUN_NUMBER"
+          bash android/build.sh
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs out/Monetra.apk > "$RUNNER_TEMP/signature"
           grep -F 'certificate SHA-256 digest: c7c662803f112b04117b7b73dc22984b037607ee49a22223b9baaceb55a530de' "$RUNNER_TEMP/signature"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+          printf '%s\n' "$GITHUB_SHA" "$VERSION_CODE" "$VERSION_NAME" "$(date -u +%FT%TZ)" > out/provenance.txt
+          sha256sum out/Monetra.apk >> out/provenance.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
-          name: Monetra-Android-${{ steps.apk.outputs.version }}
-          path: out/Monetra.apk*
+          name: signed-candidate
+          path: out/
+          retention-days: 7
           if-no-files-found: error
-      - name: Publish signed APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.apk.outputs.version }}
-        run: |
-          if ! gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "v$VERSION" out/Monetra.apk out/Monetra.apk.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Monetra $VERSION" --notes "Android 8+ with modern Android System WebView. Back up your data before upgrading."
-          fi
   ios:
     if: github.ref == 'refs/heads/main'
     needs: build
@@ -198,12 +198,12 @@ jobs:
           git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # setup-node@v5
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v4
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # download-artifact@v4
         with:
           name: Monetra-PWA
           path: dist
@@ -213,7 +213,7 @@ jobs:
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/monetra-ios" CODE_SIGNING_ALLOWED=NO build
           test -d "$RUNNER_TEMP/monetra-ios/Build/Products/Release-iphoneos/App.app"
           ditto -c -k --keepParent "$RUNNER_TEMP/monetra-ios/Build/Products/Release-iphoneos/App.app" "$RUNNER_TEMP/Monetra-iOS-unsigned.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # upload-artifact@v4
         with:
           name: Monetra-iOS-unsigned
           path: ${{ runner.temp }}/Monetra-iOS-unsigned.zip

@@ -276,7 +276,7 @@ export function Inbox() {
             <p>
               Android dozvoljava čitanje obaveštenja svih aplikacija. Monetra
               obrađuje samo odabrane izvore. Šifrovani red se briše nakon
-              prenosa. Izdvojeni podaci ostaju u lokalnoj nešifrovanoj bazi i
+              prenosa. Izdvojeni podaci ostaju u lokalnoj bazi i
               kopijama.
             </p>
             <button onClick={() => bridge.settings()}>

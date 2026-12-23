@@ -15,3 +15,12 @@ interface Window {
     ack(id: string): void;
   };
 }
+interface Window {
+  LedgerVault?: {
+    seal(label: string, value: string): string | null;
+    open(label: string, value: string): string | null;
+  };
+}
+interface Window {
+  MonetraUpdates?: { check(): void; report(): string };
+}

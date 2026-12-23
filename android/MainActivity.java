@@ -13,7 +13,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
-/** Serves only the bundled web app. The APK requests no network or storage permissions. */
+/** Serves only the bundled web app. No remote WebView access. */
 public final class MainActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/index.html";
     private WebView web;
@@ -27,14 +27,14 @@ public final class MainActivity extends Activity {
 
     private class LocalAssets extends WebViewClient {
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
-            return !HOME.equals(req.getUrl().buildUpon().fragment(null).build().toString());
+            return !req.isForMainFrame() || !HOME.equals(req.getUrl().buildUpon().fragment(null).build().toString());
         }
 
         @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
             Uri url = req.getUrl();
             String path = url.getPath();
             if (!"https".equals(url.getScheme()) || !"appassets.androidplatform.net".equals(url.getAuthority())
-                    || path == null || !path.matches("/(assets/)?[A-Za-z0-9_-]+[.](js|css|png|webmanifest|html)"))
+                    || url.getQuery()!=null || (req.isForMainFrame()&&!"/index.html".equals(path)) || (!req.isForMainFrame()&&"/index.html".equals(path)) || path == null || !path.matches("/(assets/)?[A-Za-z0-9_-]+[.](js|css|png|webmanifest|html)"))
                 return assetError();
             String type = path.endsWith(".js") ? "application/javascript" :
                     path.endsWith(".css") ? "text/css" : path.endsWith(".png") ? "image/png" :
@@ -49,7 +49,9 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        WebView.setWebContentsDebuggingEnabled(false);
         web = new WebView(this);
+        android.webkit.CookieManager.getInstance().setAcceptCookie(false);
         web.setBackgroundColor(0xff101516);
         android.widget.FrameLayout container = new android.widget.FrameLayout(this);
         container.addView(web);
@@ -65,6 +67,13 @@ public final class MainActivity extends Activity {
         setContentView(container);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setSupportMultipleWindows(false);
+        s.setSafeBrowsingEnabled(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setBlockNetworkLoads(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
@@ -82,6 +91,8 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
+        web.addJavascriptInterface(new Updates.Menu(this),"MonetraUpdates");
+        web.addJavascriptInterface(new Vault(), "LedgerVault");
         web.addJavascriptInterface(new BankBridge(this), "BankInbox");
         web.addJavascriptInterface(new Documents(), "MonetraNative");
         web.loadUrl(HOME);
@@ -95,7 +106,7 @@ public final class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void save(String body, String ext) {
-            if (body == null || !("json".equals(ext) || "csv".equals(ext))) return;
+            if (body == null || body.length()>70000000 || !("json".equals(ext) || "csv".equals(ext))) return;
             runOnUiThread(() -> {
                 if (pending != null) return;
                 pending = body;
@@ -135,6 +146,7 @@ public final class MainActivity extends Activity {
         }
     }
 
+    @Override protected void onResume(){super.onResume(); Updates.resume(this);}
     @Override protected void onPause() {
         if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('monetra-background'))", null);
         super.onPause();

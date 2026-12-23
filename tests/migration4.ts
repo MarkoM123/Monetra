@@ -31,7 +31,7 @@ test("v3 ledger opens intact, persists extension and restores with auto disabled
   const loaded = await commit("");
   assert.deepEqual(loaded.data.accounts, d.accounts);
   assert.equal(loaded.data.cats.length, d.cats.length);
-  assert.equal(db.verno, 4);
+  assert.equal(db.verno, 5);
   await commit(loaded.revision, (data) => {
     options(data).auto = true;
   });

@@ -1,3 +1,4 @@
+import { removeCheckpoint } from "./db";
 import { useState } from "react";
 import { FrankfurterProvider, recordRate } from "./rates";
 import { encryptBackup, decryptBackup, isEncrypted } from "./security";
@@ -17,6 +18,27 @@ export function Preferences() {
     <>
       <section>
         <h2>{l("Upravljanje", "Manage")}</h2>
+        {window.MonetraUpdates && (
+          <>
+            <button onClick={() => window.MonetraUpdates?.check()}>
+              Proveri ažuriranja
+            </button>
+            <button
+              onClick={() =>
+                download(
+                  JSON.stringify({
+                    update: window.MonetraUpdates?.report(),
+                    database: "opened",
+                    schema: 5,
+                  }),
+                  "json",
+                )
+              }
+            >
+              Izvezi dijagnostiku
+            </button>
+          </>
+        )}
         <div className="actions">
           <button onClick={() => go("accounts")}>
             {l("Računi", "Accounts")}
@@ -209,10 +231,34 @@ export function Preferences() {
         <h2>{l("Podaci i kopije", "Data & backup")}</h2>
         <p>
           {l(
-            "Podaci su lokalni i nisu šifrovani u aplikaciji. Brisanje podataka pregledača može ukloniti sve zapise. Čuvajte JSON kopiju na sigurnom.",
-            "Local data is not encrypted by this app. Clearing browser data can erase all entries. Keep JSON backups safe.",
+            "Android koristi Keystore za finansijske zapise. U pregledaču zapisi nisu šifrovani. JSON i CSV su čitljivi bez lozinke. Brisanje podataka pregledača može ukloniti sve zapise. Čuvajte JSON kopiju na sigurnom.",
+            "Android encrypts ledger records via Keystore. Browser records and plain exports are unencrypted. Clearing browser data can erase all entries. Keep JSON backups safe.",
           )}
         </p>
+        {window.LedgerVault && (
+          <button
+            onClick={async () => {
+              const v = await migrationBackup("before-vault");
+              if (v && password.length >= 12)
+                download(
+                  await encryptBackup(JSON.stringify(v), password),
+                  "json",
+                );
+              else alert("Proverite lozinku i dostupnost kopije");
+            }}
+          >
+            Šifrovani izvoz pre migracije baze
+          </button>
+        )}
+        <button
+          onClick={async () => {
+            if (confirm("Obrisati lokalne kontrolne kopije?"))
+              for (const id of ["v1", "before-restore", "before-vault"])
+                await removeCheckpoint(id);
+          }}
+        >
+          Obriši kontrolne kopije
+        </button>
         <div className="actions">
           <button
             onClick={() =>
@@ -281,7 +327,8 @@ export function Preferences() {
               e.target.value = "";
               if (file)
                 try {
-                  if (file.size > 50000000) throw Error();
+                  if (!/\.json$/i.test(file.name) || file.size > 50000000)
+                    throw Error();
                   const contents = await file.text();
                   const data = restore(
                     isEncrypted(contents)

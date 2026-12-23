@@ -20,7 +20,8 @@ export function Statements() {
               f = new FormData(form),
               file = f.get("file") as File;
             try {
-              if (file.size > 3000000) throw Error("3 MB");
+              if (!/\.(csv|xlsx)$/i.test(file.name) || file.size > 3000000)
+                throw Error("3 MB");
               const rows = statement(
                 /\.xlsx$/i.test(file.name)
                   ? await workbook.read(file)
