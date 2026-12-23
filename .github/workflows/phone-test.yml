@@ -42,14 +42,29 @@ jobs:
           npm run build
           python3 tools/test-play.py
           bash tools/test-release.sh
-      - name: Generate isolated test packages
+          bash tools/test-lite-signing.sh
+          python3 tools/test-lite-setup.py
+      - name: Prepare Android tooling
         run: |
           set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           export BUNDLETOOL="$RUNNER_TEMP/bundletool.jar"
           curl --fail --location --retry 3 -o "$BUNDLETOOL" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $BUNDLETOOL" | sha256sum -c -
-          PHONE_VARIANT=lite bash tools/phone-test.sh
+      - name: Sign only with the persistent Lite key
+        if: github.ref == 'refs/heads/monetra-lite'
+        env:
+          LITE_KEYSTORE_B64: ${{ secrets.MONETRA_LITE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.MONETRA_LITE_STORE_PASSWORD }}
+          LITE_CERT_SHA256: ${{ vars.MONETRA_LITE_CERT_SHA256 }}
+          BUNDLETOOL: ${{ runner.temp }}/bundletool.jar
+          PHONE_VARIANT: lite
+        run: |
+          if [[ -z "$LITE_KEYSTORE_B64" || -z "$STORE_PASSWORD" || -z "$LITE_CERT_SHA256" ]]; then
+            echo "::error::Missing Lite signing configuration. Run tools/setup-lite.py on the owner's computer. No APK was signed."
+            exit 1
+          fi
+          bash tools/phone-test.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Monetra-Lite
