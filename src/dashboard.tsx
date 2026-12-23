@@ -59,7 +59,11 @@ export function Dashboard({
     const cash = cashSummary(d);
     const due = d.rules
       .filter(
-        (r) => r.active && r.type === "out" && (!r.end || r.next <= r.end),
+        (r) =>
+          r.active &&
+          r.next >= today() &&
+          r.type === "out" &&
+          (!r.end || r.next <= r.end),
       )
       .sort((a, b) => a.next.localeCompare(b.next))[0];
     return (
@@ -440,7 +444,7 @@ function Trend({ analytics }: { analytics: boolean }) {
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key)!.push(t);
   }
-  const data = months.map((k) => {
+  const series = months.map((k) => {
     const list = buckets.get(k) || [];
     const v = totals(s, list);
     return {
@@ -451,6 +455,8 @@ function Trend({ analytics }: { analytics: boolean }) {
       income: id ? 0 : v.income,
     };
   });
+  const first = series.findIndex((v) => (id ? v.expense !== 0 : v.has > 0));
+  const data = series.slice(first < 0 ? -1 : first);
   const max = Math.max(
     1,
     ...data.flatMap((a) => [a.income, a.expense]).filter(Number.isFinite),
@@ -512,7 +518,7 @@ function Trend({ analytics }: { analytics: boolean }) {
         ))}
       </div>
       <div className="line">
-        <small>{month(months[0])}</small>
+        {data.length > 1 && <small>{month(data[0].k)}</small>}
         <small>{month(m)}</small>
       </div>
       {!id && (
@@ -526,7 +532,7 @@ function Trend({ analytics }: { analytics: boolean }) {
         b={money(sum(data.map((v) => v.expense)))}
       />
       {analytics && (
-        <details open>
+        <details>
           <summary>{l("Po mesecima", "By month")}</summary>
           {data.map((v) => (
             <div key={v.k}>

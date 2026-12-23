@@ -1,4 +1,4 @@
-import {Positions} from "./Positions"
+import { Positions } from "./Positions";
 import { Cards } from "./Cards";
 import { useState } from "react";
 import {
@@ -86,7 +86,7 @@ export function Accounts() {
         </button>
       </section>
       <Cards />
-      <Positions/>
+      <Positions />
       {adding && (
         <section>
           <form
@@ -223,52 +223,95 @@ export function Accounts() {
     </>
   );
 }
+function scrollToForm(node: HTMLElement | null) {
+  node?.scrollIntoView({ block: "start" });
+}
 export function Portfolio() {
   const { d, l, money, save, date } = useApp(),
     [lot, setLot] = useState<Asset | null>(null),
     [mode, setMode] = useState<"buy" | "value" | "sell" | null>(null),
     [cur, setCur] = useState<Settings["currency"]>(d.settings.currency);
+  const [closed, showClosed] = useState(false);
+  const assetLabel = (type: Asset["type"]) =>
+    l(
+      {
+        ETF: "ETF",
+        stock: "Akcije",
+        bond: "Obveznice",
+        gold: "Zlato",
+        silver: "Srebro",
+        crypto: "Kripto",
+        other: "Ostalo",
+      }[type],
+      type,
+    );
+  const tone = (n: number) => (n > 0 ? "in" : n < 0 ? "out" : "");
   const p = portfolio(d);
   const launch = (m: typeof mode, a: Asset | null = null) => {
     setLot(a);
+    if (m === "buy") showClosed(false);
     setMode(m);
     setCur(a?.currency || d.settings.currency);
   };
   return (
     <>
-      <section>
-        <h2>Portfolio</h2>
-        <Line
-          a={l("Preostala uložena sredstva", "Remaining cost basis")}
-          b={money(p.invested)}
-        />
-        <Line a={l("Trenutna vrednost", "Current value")} b={money(p.value)} />
-        <Line
-          a={l("Nerealizovana dobit/gubitak", "Unrealized P/L")}
-          b={money(p.value - p.invested)}
-        />
-        <Line
-          a={l("Realizovana dobit/gubitak", "Realized P/L")}
-          b={money(p.realized)}
-        />
-        <small>
-          {l(
-            "Ručne cene; ukupno je nepoznato ako nedostaje cena ili kurs. Portfolio kupovine nisu potrošnja. Povežite račun samo ako novčani tok već nije knjižen.",
-            "Manual prices; totals unknown if prices or rates are missing. Purchases are not consumption. Link cash only if the cash flow has not already been recorded.",
-          )}
-        </small>
-        <button onClick={() => launch("buy")}>
-          + {l("Kupovina", "Purchase")}
-        </button>
+      <section className="invest-summary">
+        <header>
+          <h2>Portfolio</h2>
+          <button className="primary" onClick={() => launch("buy")}>
+            + {l("Kupovina", "Buy")}
+          </button>
+        </header>
+        {p.holdings.length ? (
+          <>
+            <small>{l("Trenutna vrednost", "Current value")}</small>
+            <strong>{money(p.value)}</strong>
+            <div className="pair">
+              <div>
+                <small>{l("Uloženo", "Cost basis")}</small>
+                <b>{money(p.invested)}</b>
+              </div>
+              <div>
+                <small>{l("Dobit / gubitak", "Unrealized gain")}</small>
+                <b className={tone(p.value - p.invested)}>
+                  {money(p.value - p.invested)}
+                </b>
+              </div>
+            </div>
+            {p.holdings.some((h) => h.realized.length > 0) && (
+              <Line
+                a={l("Rezultat prodaja", "Realized gains")}
+                b={money(p.realized)}
+              />
+            )}
+            {!!p.missing && (
+              <p>
+                {l(
+                  "Za ukupan iznos dopuni cene ili kurseve koji nedostaju.",
+                  "Add missing prices or exchange rates to see the total.",
+                )}
+              </p>
+            )}
+          </>
+        ) : (
+          <p>
+            {l(
+              "Dodaj prvu kupovinu da pratiš vrednost ulaganja i zaradu.",
+              "Add your first purchase to track value and returns.",
+            )}
+          </p>
+        )}
       </section>
       {mode && (
-        <section>
+        <section ref={scrollToForm} className="investment-form">
           <h3>
             {mode === "buy"
               ? l("Nova kupovina", "New purchase")
-              : mode === "sell"
-                ? l("Prodaja", "Sale")
-                : l("Vrednovanje", "Valuation")}
+              : (mode === "sell"
+                  ? l("Prodaja", "Sale")
+                  : l("Nova cena", "Update price")) +
+                " · " +
+                lot?.name}
           </h3>
           <form
             key={mode + lot?.id}
@@ -344,7 +387,9 @@ export function Portfolio() {
                 />
                 <select name="type">
                   {assetTypes.map((x) => (
-                    <option key={x}>{x}</option>
+                    <option key={x} value={x}>
+                      {assetLabel(x)}
+                    </option>
                   ))}
                 </select>
                 <select
@@ -361,7 +406,7 @@ export function Portfolio() {
             )}
             {mode !== "value" && (
               <label>
-                {l("Količina (8 decimala)", "Quantity (8 decimals)")}
+                {l("Količina", "Quantity")}
                 <input required name="qty" inputMode="decimal" />
               </label>
             )}
@@ -371,7 +416,7 @@ export function Portfolio() {
                 name="price"
                 required
                 inputMode="decimal"
-                placeholder="0.000000"
+                placeholder="0,00"
               />
             </label>
             {mode !== "value" && (
@@ -381,10 +426,7 @@ export function Portfolio() {
                   <input name="fees" defaultValue="0" inputMode="decimal" />
                 </label>
                 <label>
-                  {l(
-                    "Povezani novčani račun (opciono)",
-                    "Cash account (optional)",
-                  )}
+                  {l("Račun za knjiženje (opciono)", "Cash account (optional)")}
                   <select name="account">
                     <option value="">
                       {l(
@@ -417,75 +459,129 @@ export function Portfolio() {
           </form>
         </section>
       )}
-      {p.holdings.map((h) => (
-        <section key={h.asset.id}>
-          <h3>
-            {h.asset.name} · {h.asset.type}
-          </h3>
-          <Line a={l("Količina", "Quantity")} b={h.remaining / qtyScale} />
-          <Line
-            a={l("Kupovina", "Purchase")}
-            b={
-              date(h.asset.date) +
-              " · " +
-              h.asset.price / priceScale +
-              " " +
-              h.asset.currency
-            }
-          />
-          <Line
-            a={l("Vrednost", "Value")}
-            b={h.value === null ? "—" : money(h.value, h.asset.currency)}
-          />
-          <Line
-            a={l("Udeo", "Allocation")}
-            b={pct(p.value > 0 ? (h.val / p.value) * 100 : null)}
-          />
-          <Line
-            a={l("Nabavna vrednost", "Basis")}
-            b={money(h.basis, h.asset.currency)}
-          />
-          <small>
-            {h.latest
-              ? date(h.latest.date)
-              : l("Nema vrednovanja", "No valuation")}
-          </small>
-          <button onClick={() => launch("value", h.asset)}>
-            {l("Unesi cenu", "Set price")}
-          </button>
-          <button
-            disabled={!h.remaining}
-            onClick={() => launch("sell", h.asset)}
-          >
-            {l("Prodaj", "Sell")}
-          </button>
-          <details>
-            <summary>
-              {l("Istorija cena i prodaja", "Price and sale history")}
-            </summary>
-            {h.asset.vals
-              .slice()
-              .sort((a, b) => b.date.localeCompare(a.date))
-              .map((v) => (
-                <Line
-                  key={v.date}
-                  a={date(v.date)}
-                  b={money(
-                    product(position(h.asset, v.date)?.remaining || 0, v.price),
-                    h.asset.currency,
+      {!mode && p.holdings.length > 0 && (
+        <>
+          {p.holdings.some((h) => !h.remaining) && (
+            <div className="seg">
+              <button
+                className={!closed ? "selected" : ""}
+                onClick={() => showClosed(false)}
+              >
+                {l("Aktivna", "Open")}
+              </button>
+              <button
+                className={closed ? "selected" : ""}
+                onClick={() => showClosed(true)}
+              >
+                {l("Prodata", "Sold")}
+              </button>
+            </div>
+          )}
+          {!closed && !p.holdings.some((h) => h.remaining) && (
+            <p>{l("Nema aktivnih ulaganja.", "No open holdings.")}</p>
+          )}
+          {p.holdings
+            .filter((h) => (closed ? !h.remaining : h.remaining))
+            .sort((a, b) => (b.val || 0) - (a.val || 0))
+            .map((h) => (
+              <section key={h.asset.id} className="investment">
+                <header>
+                  <div>
+                    <small>{assetLabel(h.asset.type)}</small>
+                    <h3>{h.asset.name}</h3>
+                  </div>
+                  <div>
+                    {closed ? (
+                      <b>{l("Prodato", "Sold")}</b>
+                    ) : h.value === null ? (
+                      <small>{l("Nedostaje cena", "Price required")}</small>
+                    ) : (
+                      <>
+                        <b>{money(h.value, h.asset.currency)}</b>
+                        <small className={tone(h.value - h.basis)}>
+                          {h.value > h.basis ? "+" : ""}
+                          {money(h.value - h.basis, h.asset.currency)}
+                        </small>
+                      </>
+                    )}
+                  </div>
+                </header>
+                {!closed && (
+                  <>
+                    <Line
+                      a={l("Količina", "Quantity")}
+                      b={h.remaining / qtyScale}
+                    />
+                    {p.value > 0 && (
+                      <div className="allocation">
+                        <span
+                          style={{ width: (100 * h.val) / p.value + "%" }}
+                        />
+                        <small>{pct((100 * h.val) / p.value)}</small>
+                      </div>
+                    )}
+                    <div className="pair">
+                      <button onClick={() => launch("value", h.asset)}>
+                        {h.latest
+                          ? l("Ažuriraj cenu", "Update price")
+                          : l("Unesi cenu", "Set price")}
+                      </button>
+                      <button onClick={() => launch("sell", h.asset)}>
+                        {l("Prodaj", "Sell")}
+                      </button>
+                    </div>
+                  </>
+                )}
+                <details>
+                  <summary>
+                    {l("Detalji i istorija", "Details and history")}
+                  </summary>
+                  <Line
+                    a={l("Kupovina", "Purchase") + " · " + date(h.asset.date)}
+                    b={h.asset.price / priceScale + " " + h.asset.currency}
+                  />
+                  <Line
+                    a={l("Nabavna vrednost", "Cost basis")}
+                    b={money(closed ? h.initial : h.basis, h.asset.currency)}
+                  />
+                  {h.latest && (
+                    <Line
+                      a={
+                        l("Poslednja cena", "Latest price") +
+                        " · " +
+                        date(h.latest.date)
+                      }
+                      b={h.latest.price / priceScale + " " + h.asset.currency}
+                    />
                   )}
-                />
-              ))}
-            {h.realized.map((s) => (
-              <Line
-                key={s.id}
-                a={date(s.date) + " · " + l("Prodaja", "Sale")}
-                b={money(s.net - s.basis, h.asset.currency)}
-              />
+                  {h.asset.vals
+                    .slice()
+                    .sort((a, b) => b.date.localeCompare(a.date))
+                    .map((v) => (
+                      <Line
+                        key={v.date}
+                        a={l("Vrednost", "Value") + " · " + date(v.date)}
+                        b={money(
+                          product(
+                            position(h.asset, v.date)?.remaining || 0,
+                            v.price,
+                          ),
+                          h.asset.currency,
+                        )}
+                      />
+                    ))}
+                  {h.realized.map((s) => (
+                    <Line
+                      key={s.id}
+                      a={date(s.date) + " · " + l("Prodaja", "Sale")}
+                      b={money(s.net - s.basis, h.asset.currency)}
+                    />
+                  ))}
+                </details>
+              </section>
             ))}
-          </details>
-        </section>
-      ))}
+        </>
+      )}
     </>
   );
 }

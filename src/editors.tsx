@@ -37,6 +37,7 @@ export function Entry({ tx, rule, kind }: Editor) {
   const start =
     tx?.date ||
     rule?.start ||
+    (kind === "rule" ? today() : "") ||
     (m === period(today(), s.first) ? today() : at(m, s.first));
   return (
     <Sheet
@@ -78,9 +79,12 @@ export function Entry({ tx, rule, kind }: Editor) {
                 }
               : undefined,
           classification:
-            type === "out" && get(f, "frequency")
+            type === "out" &&
+            (get(f, "frequency") || get(f, "necessity") !== "unclassified")
               ? ({
-                  frequency: get(f, "frequency"),
+                  frequency:
+                    get(f, "frequency") ||
+                    (repeat || tx?.auto ? "fixed" : "variable"),
                   necessity: get(f, "necessity"),
                 } as Classification)
               : undefined,
@@ -114,6 +118,13 @@ export function Entry({ tx, rule, kind }: Editor) {
             );
           if (repeat) {
             const next = get(f, "next") || date;
+            if (!old && type === "out" && (next < today() || date < today()))
+              throw Error(
+                l(
+                  "Izaberi današnji ili budući datum.",
+                  "Choose today or a future date.",
+                ),
+              );
             if (get(f, "end") && next > get(f, "end") && next !== rule?.next)
               throw Error(
                 l(
@@ -182,7 +193,13 @@ export function Entry({ tx, rule, kind }: Editor) {
       </div>
       <label>
         {l("Datum", "Date")}
-        <input required type="date" name="date" defaultValue={start} />
+        <input
+          required
+          type="date"
+          name="date"
+          defaultValue={start}
+          min={repeat && !old && type === "out" ? today() : undefined}
+        />
         {type === "in" && !old && (
           <button
             type="button"
@@ -211,6 +228,39 @@ export function Entry({ tx, rule, kind }: Editor) {
           ))}
         </select>
       </div>
+      {type !== "move" && (
+        <label>
+          {l("Kategorija", "Category")}
+          <select
+            required
+            key={type}
+            name="category"
+            defaultValue={old?.category || undefined}
+          >
+            {categories(d, type, false, old?.category)}
+          </select>
+        </label>
+      )}
+      <label>
+        {l("Opis", "Description")}
+        <input
+          name="description"
+          defaultValue={old?.description}
+          maxLength={1000}
+        />
+      </label>
+
+      <label>
+        {l("Plaćanje", "Payment")}
+        <select name="method" defaultValue={old?.method}>
+          {methods.map((v, i) => (
+            <option value={i} key={v}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </label>
+
       <label>
         {l("Račun", "Account")}
         <select
@@ -273,105 +323,72 @@ export function Entry({ tx, rule, kind }: Editor) {
           )}
         </>
       )}
-      {type === "out" && (
-        <details>
-          <summary>{l("Vrsta troška", "Expense classification")}</summary>
-          <label>
-            {l("Učestalost", "Frequency")}
-            <select
-              name="frequency"
-              defaultValue={old?.classification?.frequency || ""}
-            >
-              <option value="">{l("Automatski", "Automatic")}</option>
-              <option value="fixed">{l("Fiksni", "Fixed")}</option>
-              <option value="variable">{l("Promenljivi", "Variable")}</option>
-            </select>
-          </label>
-          <label>
-            {l("Namena", "Necessity")}
-            <select
-              name="necessity"
-              defaultValue={old?.classification?.necessity || "unclassified"}
-            >
-              <option value="unclassified">
-                {l("Nerazvrstano", "Unclassified")}
-              </option>
-              <option value="essential">{l("Neophodni", "Essential")}</option>
-              <option value="discretionary">
-                {l("Diskrecioni", "Discretionary")}
-              </option>
-            </select>
-          </label>
-        </details>
-      )}
-      {!repeat && (
-        <details>
-          <summary>
-            {l(
-              "Istorijski kurs / ručna izmena",
-              "Historical rates / manual override",
-            )}
-          </summary>
-          <label className="check">
-            <input name="fx-override" type="checkbox" />
-            {l("Primeni ručne kurseve", "Apply manual rates")}
-          </label>
-          <small>
-            {l(
-              "Jedinica valute za 1 EUR. Ako promenite datum, bez ručnog unosa koristi se kurs za novi datum.",
-              "Units per EUR. If date changes, the new date rate is used unless overridden.",
-            )}
-          </small>
-          {currencies.map((c) => (
-            <label key={c}>
-              {c}
-              <input
-                name={"fx-" + c}
-                readOnly={c === "EUR"}
-                defaultValue={
-                  (tx?.fx || snapshot(d, start)).rates[c] / 1e6 || ""
-                }
-                inputMode="decimal"
-              />
-            </label>
-          ))}
-        </details>
-      )}
-      {type !== "move" && (
-        <label>
-          {l("Kategorija", "Category")}
-          <select
-            required
-            key={type}
-            name="category"
-            defaultValue={old?.category || undefined}
-          >
-            {categories(d, type, false, old?.category)}
-          </select>
-        </label>
-      )}
-      <label>
-        {l("Opis", "Description")}
-        <input
-          name="description"
-          defaultValue={old?.description}
-          maxLength={1000}
-        />
-      </label>
-      <div className="pair">
-        <label>
-          {l("Plaćanje", "Payment")}
-          <select name="method" defaultValue={old?.method}>
-            {methods.map((v, i) => (
-              <option value={i} key={v}>
-                {v}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
       <details open={!!old?.notes || !!old?.tags}>
-        <summary>{l("Beleška i oznake", "Notes and tags")}</summary>
+        <summary>{l("Dodatne opcije", "More options")}</summary>
+        {type === "out" && (
+          <details>
+            <summary>
+              {l("Podela za analizu", "Expense classification")}
+            </summary>
+            <label>
+              {l("Tip troška", "Cost type")}
+              <select
+                name="frequency"
+                defaultValue={old?.classification?.frequency || ""}
+              >
+                <option value="">{l("Automatski", "Automatic")}</option>
+                <option value="fixed">{l("Fiksni", "Fixed")}</option>
+                <option value="variable">{l("Promenljivi", "Variable")}</option>
+              </select>
+            </label>
+            <label>
+              {l("Da li je trošak neophodan?", "Is this essential?")}
+              <select
+                name="necessity"
+                defaultValue={old?.classification?.necessity || "unclassified"}
+              >
+                <option value="unclassified">
+                  {l("Bez oznake", "Unclassified")}
+                </option>
+                <option value="essential">{l("Neophodni", "Essential")}</option>
+                <option value="discretionary">
+                  {l("Po izboru", "Discretionary")}
+                </option>
+              </select>
+            </label>
+          </details>
+        )}
+        {!repeat && (curr !== s.currency || tx?.fx?.source === "manual") && (
+          <details>
+            <summary>
+              {l("Ručno podesi kurs", "Historical rates / manual override")}
+            </summary>
+            <label className="check">
+              <input name="fx-override" type="checkbox" />
+              {l("Primeni ručne kurseve", "Apply manual rates")}
+            </label>
+            <small>
+              {l(
+                "Jedinica valute za 1 EUR. Ako promenite datum, bez ručnog unosa koristi se kurs za novi datum.",
+                "Units per EUR. If date changes, the new date rate is used unless overridden.",
+              )}
+            </small>
+            {currencies.map((c) => (
+              <label key={c}>
+                {c}
+                <input
+                  name={"fx-" + c}
+                  readOnly={c === "EUR"}
+                  defaultValue={
+                    (tx?.fx || snapshot(d, start)).rates[c] / 1e6 || ""
+                  }
+                  inputMode="decimal"
+                />
+              </label>
+            ))}
+          </details>
+        )}
+
         <input
           name="notes"
           placeholder={l("Beleška", "Note")}
@@ -384,7 +401,14 @@ export function Entry({ tx, rule, kind }: Editor) {
           <input
             type="checkbox"
             checked={repeat}
-            onChange={(e) => toggle(e.target.checked)}
+            onChange={(e) => {
+              const input = e.currentTarget.form!.elements.namedItem(
+                "date",
+              ) as HTMLInputElement;
+              if (e.target.checked && type === "out" && input.value < today())
+                input.value = today();
+              toggle(e.target.checked);
+            }}
           />
           {l("Ponavljaj", "Repeat")}
         </label>
@@ -416,22 +440,25 @@ export function Entry({ tx, rule, kind }: Editor) {
           </div>
           <label>
             {l("Kraj (opciono)", "End (optional)")}
-            <input name="end" type="date" defaultValue={rule?.end} />
+            <input
+              name="end"
+              min={!old && type === "out" ? today() : undefined}
+              type="date"
+              defaultValue={rule?.end}
+            />
           </label>
-          <label>
+          {rule && (
+            <label>
+              {l("Sledeći datum", "Next date")}
+              <input name="next" type="date" defaultValue={rule.next} />
+            </label>
+          )}
+          <small>
             {l(
-              "Sledeći datum (podrazumevano početak)",
-              "Next date (defaults to start)",
+              "Prva stavka se knjiži na izabrani datum, zatim u zadatom razmaku.",
+              "The first payment posts on the selected date, then repeats at this interval.",
             )}
-            <input name="next" type="date" defaultValue={rule?.next} />
-          </label>
-          <p>
-            {l(
-              "Sve dospele stavke se knjiže odmah. Za platu je podešen dan",
-              "All due entries post immediately. Payday is day",
-            )}{" "}
-            {s.pay}.
-          </p>
+          </small>
         </>
       )}
       {tx?.auto && (
