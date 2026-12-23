@@ -1,6 +1,7 @@
 import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
-import { useApp } from "./ui";
+import { Line, Transactions, useApp } from "./ui";
+import { balanceChecks } from "./reconcile";
 import { ingest, options, book, previewMessage } from "./inbox";
 import { type Evidence, type Tx, uid } from "./model";
 import { type Raw } from "./detect";
@@ -57,8 +58,14 @@ export function Monitor() {
     const timer = setInterval(tick, 5000);
     return () => clearInterval(timer);
   }, [save]);
+  const alerts = balanceChecks(d).filter((c) => c.alert).length;
   return (
     <button onClick={() => go("inbox")}>
+      {alerts > 0 && (
+        <strong className="out">
+          {l("Proveri stanje", "Check balances")} ({alerts}) ·{" "}
+        </strong>
+      )}
       {label && label + " · "}{" "}
       {l("Automatika i izvodi", "Automation & statements")} (
       {d.inbox?.events.filter((e) =>
@@ -255,6 +262,13 @@ function Review({ e }: { e: Evidence }) {
               const id = String(new FormData(ev.currentTarget).get("link"));
               void save((data) => {
                 const x = options(data).events.find((x) => x.id === e.id)!;
+                const linked = data.transactions.find((t) => t.id === id);
+                if (
+                  x.account &&
+                  x.account !== linked?.account &&
+                  x.account !== linked?.transfer?.to
+                )
+                  delete x.available;
                 x.posted = id;
                 x.state = "matched";
               });
@@ -277,6 +291,101 @@ function Review({ e }: { e: Evidence }) {
     </details>
   );
 }
+function BalanceReview() {
+  const { d, money, save, l, date } = useApp();
+  const checks = balanceChecks(d);
+  if (!checks.length) return null;
+  return (
+    <section>
+      <h2>{l("Provera stanja", "Balance check")}</h2>
+      {checks.map(
+        ({ account, event, bank, ledger, difference, alert, recent }) => {
+          const show = (n: number) => money(n, account.currency);
+          const time = new Date(event.time).toLocaleTimeString(
+            d.settings.locale,
+            { hour: "2-digit", minute: "2-digit" },
+          );
+          return (
+            <div key={event.id}>
+              <h3>
+                {account.name} · {date(event.date)} {time}
+              </h3>
+              <Line
+                a={l("Raspoloživo po SMS-u", "Available via SMS")}
+                b={show(bank)}
+              />
+              <Line
+                a={l("Monetra u tom trenutku", "Monetra at that time")}
+                b={show(ledger)}
+              />
+              {difference === 0 ? (
+                <strong className="in">
+                  {l("Stanja se poklapaju", "Balances match")}
+                </strong>
+              ) : (
+                <>
+                  <strong className={alert ? "out" : ""}>
+                    {difference < 0
+                      ? l("Banka prikazuje manje za ", "Bank shows less by ")
+                      : l("Banka prikazuje više za ", "Bank shows more by ")}
+                    {show(Math.abs(difference))}
+                  </strong>
+                  <small>
+                    {l(
+                      "Proveri propuštene uplate, troškove i prenose. Rezervacije ili dozvoljeni minus mogu uticati na raspoloživi iznos.",
+                      "Check for missing deposits, purchases and transfers. Holds or overdrafts can affect the available amount.",
+                    )}
+                  </small>
+                  <details>
+                    <summary>
+                      {l(
+                        "Proveri promet do poruke",
+                        "Review activity up to the message",
+                      )}
+                    </summary>
+                    <Transactions list={recent} />
+                    {d.inbox?.events
+                      .filter(
+                        (x) =>
+                          x.account === account.id &&
+                          !x.posted &&
+                          x.time <= event.time &&
+                          ["review", "unknown", "duplicate"].includes(x.state),
+                      )
+                      .slice(0, 10)
+                      .map((x) => (
+                        <Review key={x.id} e={x} />
+                      ))}
+                  </details>
+                  {alert ? (
+                    <button
+                      onClick={() =>
+                        save((data) => {
+                          const entry = data.inbox?.events.find(
+                            (x) => x.id === event.id,
+                          );
+                          if (entry?.available)
+                            entry.available.reviewedDifference = difference;
+                        })
+                      }
+                    >
+                      {l(
+                        "Pregledano · bez izmene stanja",
+                        "Reviewed · keep balance",
+                      )}
+                    </button>
+                  ) : (
+                    <small>{l("Pregledano", "Reviewed")}</small>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        },
+      )}
+    </section>
+  );
+}
 export function Inbox() {
   const { d, save } = useApp(),
     b = d.inbox,
@@ -297,6 +406,7 @@ export function Inbox() {
   };
   return (
     <>
+      <BalanceReview />
       <section>
         <h2>Automatske transakcije</h2>
         {bridge ? (
@@ -521,6 +631,12 @@ export function Inbox() {
                       ? "Preskočeno"
                       : "Potrebna potvrda"}
               </strong>
+              {preview.available && (
+                <p>
+                  Raspoloživo po SMS-u · {preview.available.amount / 100}{" "}
+                  {preview.available.currency}
+                </p>
+              )}
               <p>
                 {preview.amount ? preview.amount / 100 : "—"}{" "}
                 {preview.currency || "· proveri valutu"} ·{" "}

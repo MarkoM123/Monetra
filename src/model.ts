@@ -161,6 +161,13 @@ const settings = z.strictObject({
   provider: z.enum(["manual", "frankfurter"]).optional(),
 });
 const evidence = z.strictObject({
+  available: z
+    .strictObject({
+      currency,
+      amount: z.int().min(-99999999999999).max(99999999999999),
+      reviewedDifference: z.int().optional(),
+    })
+    .optional(),
   id: note,
   key: note,
   source: note,

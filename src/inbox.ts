@@ -1,3 +1,4 @@
+import { readAvailable } from "./reconcile";
 import { merchantCategory, canonical, detect, type Raw } from "./detect";
 import { type Data, type Evidence, type Tx, uid } from "./model";
 import { snapshot } from "./ledger";
@@ -66,6 +67,16 @@ export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
         other.state = "duplicate";
     }
   }
+  if (e.account && e.account !== t.account && e.account !== t.transfer?.to)
+    delete e.available;
+  if (
+    !automatic &&
+    e.available &&
+    !e.account &&
+    e.type === "debit" &&
+    t.type !== "in"
+  )
+    e.account = t.account;
   e.posted = t.id;
   e.state = automatic ? "automatic" : "confirmed";
 }
@@ -81,6 +92,13 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     )
   )
     return;
+  if (
+    sms &&
+    !statementAccount &&
+    !e.risk &&
+    !["failed", "pending"].includes(e.type)
+  )
+    e.available = readAvailable(r.text);
   const links = b.mappings.filter(
     (m) => m.source === r.source && m.last === (e.last || ""),
   );
