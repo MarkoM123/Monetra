@@ -13,3 +13,17 @@ with TemporaryDirectory() as tmp:
     activity = (dest/'MainActivity.java').read_text()
     assert 'MonetraUpdates' not in activity and 'BankInbox' in activity
     assert 'REQUEST_INSTALL_PACKAGES' in Path('android/AndroidManifest.xml').read_text()
+    lite = Path(tmp)/'lite'
+    subprocess.run(['python3','tools/play-source.py',lite,'lite'],check=True)
+    root = ET.parse(lite/'AndroidManifest.xml')
+    assert not root.findall('uses-permission')
+    assert not root.findall('application/service')
+    assert not root.findall('application/receiver')
+    assert not root.findall('queries')
+    assert not (lite/'BankListener.java').exists()
+    assert not (lite/'BankBridge.java').exists()
+    activity = (lite/'MainActivity.java').read_text()
+    assert 'BankInbox' not in activity and 'MonetraUpdates' not in activity
+    assert 'LedgerVault' in activity and 'MonetraNative' in activity
+    assert (lite/'Vault.java').exists()
+    assert 'BIND_NOTIFICATION_LISTENER_SERVICE' in Path('android/AndroidManifest.xml').read_text()

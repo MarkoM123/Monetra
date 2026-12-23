@@ -22,7 +22,7 @@ flags=()
 if [[ "$channel" == play ]]; then
     : "${BUNDLETOOL:?Set BUNDLETOOL to a verified bundletool jar}"
     native="$work/play"
-    python3 tools/play-source.py "$native"
+    python3 tools/play-source.py "$native" "${PHONE_VARIANT:-full}"
     flags+=(--proto-format)
 fi
 cp -R dist "$work/assets"

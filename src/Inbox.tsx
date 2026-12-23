@@ -59,7 +59,7 @@ export function Monitor() {
   return (
     <button onClick={() => go("inbox")}>
       {label && label + " · "}{" "}
-      {l("Automatika i izvodi", "Automation & statements")} (
+      {bridge ? l("Automatika i izvodi", "Automation & statements") : l("Izvodi i pregled", "Statements & review")} (
       {d.inbox?.events.filter((e) =>
         ["review", "duplicate", "unknown"].includes(e.state),
       ).length || 0}
@@ -421,8 +421,8 @@ export function Inbox() {
         ) : (
           <small>
             {l(
-              "Praćenje obaveštenja zahteva Android APK.",
-              "Notification monitoring requires the Android APK.",
+              "Ova verzija nema automatski pristup SMS porukama ili obaveštenjima. Uvezite bankarske izvode ili ručno evidentirajte transakcije.",
+              "This version cannot automatically access SMS or notifications. Import bank statements or enter transactions manually.",
             )}
           </small>
         )}
