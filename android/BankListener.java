@@ -42,20 +42,43 @@ public final class BankListener extends NotificationListenerService {
         synchronized(BankListener.class){
             SharedPreferences p=prefs(this);
             String source=sb.getPackageName();
-            if(!p.getBoolean("on",false)||!p.getStringSet("apps",java.util.Collections.emptySet()).contains(source))return;
+            if(!p.getBoolean("on",false)) return;
+            java.util.Set<String> allowed=p.getStringSet("apps",java.util.Collections.emptySet());
+            String prefix="sms:"+source+":";
+            boolean sms=allowed.stream().anyMatch(x->x.startsWith(prefix));
+            if(!sms&&!allowed.contains(source))return;
             try{
                 Notification n=sb.getNotification();
                 if(n.visibility==Notification.VISIBILITY_SECRET||(n.flags&Notification.FLAG_GROUP_SUMMARY)!=0)return;
-                StringBuilder b=new StringBuilder();
-                for(String k:new String[]{Notification.EXTRA_TITLE,Notification.EXTRA_TEXT,Notification.EXTRA_BIG_TEXT}){
-                    CharSequence v=n.extras.getCharSequence(k);
-                    if(v!=null&&v.length()>0&&b.indexOf(v.toString())<0)b.append(v).append("\n");
+                CharSequence title=n.extras.getCharSequence(Notification.EXTRA_TITLE,"");
+                CharSequence body=n.extras.getCharSequence(Notification.EXTRA_TEXT,"");
+                CharSequence expanded=n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT,"");
+                String s;
+                if(sms){
+                    if(!source.equals(android.provider.Telephony.Sms.getDefaultSmsPackage(this)))return;
+                    String sender=title.toString().trim();
+                    if(android.os.Build.VERSION.SDK_INT>=30 && n.extras.containsKey(Notification.EXTRA_MESSAGES)){
+                        java.util.List<Notification.MessagingStyle.Message> messages=Notification.MessagingStyle.Message.getMessagesFromBundleArray(n.extras.getParcelableArray(Notification.EXTRA_MESSAGES));
+                        if(messages.isEmpty())return;
+                        Notification.MessagingStyle.Message latest=messages.get(messages.size()-1);
+                        if(latest.getSenderPerson()==null||latest.getSenderPerson().getName()==null||latest.getText()==null)return;
+                        sender=latest.getSenderPerson().getName().toString().trim();
+                        body=latest.getText();
+                    }
+                    source=prefix+sender;
+                    if(!allowed.contains(source))return;
+                    s=body.toString();
+                }else{
+                    // Never process an entire SMS thread as a generic bank notification.
+                    if(source.equals(android.provider.Telephony.Sms.getDefaultSmsPackage(this)) ||
+                       Notification.CATEGORY_MESSAGE.equals(n.category) || n.extras.containsKey(Notification.EXTRA_MESSAGES))return;
+                    String content=expanded.length()>body.length()?expanded.toString():body.toString();
+                    s=content.contains(title)?content:title.toString()+"\n"+content;
                 }
-                String s=b.toString();
-                if(s.matches("(?isu).*\\b(otp|pin|passcode|security|password|verification|verifikacija|jednokratn[a-z]*|cvv2?|cvc2?|password|lozinka|kod|code|token|šifra|sifra)\\b.*")
-                    ||!s.matches("(?isu).*(rsd|eur|usd|chf|gbp|€|£|[$]|kartic|card|plać|placanj|payment|transakc|refund|uplata|isplata|stanje|balance|purchase|transfer|withdraw).*"))return;
+                if(s.matches("(?isu).*\\b(otp|pin|passcode|potvrdu|verifikacioni|aktivacioni|3ds|security|password|verification|verifikacija|jednokratn[a-z]*|cvv2?|cvc2?|password|lozinka|kod|code|token|šifra|sifra)\\b.*")
+                    ||!s.matches("(?isu).*(rsd|eur|usd|chf|gbp|€|£|[$]|kartic|card|plać|placanj|payment|transakc|refund|uplata|isplata|odliv|stanje|balance|purchase|transfer|withdraw).*"))return;
                 s=s.replaceAll("(?:[0-9][ .-]?){12,19}","[redacted]");
-                if(s.length()>4096)s="[oversize]";
+                if(s.length()>4096)return;
                 String key=hash(sb.getKey()),id=hash(key+"|"+sb.getPostTime()+"|"+s);
                 JSONObject obj=new JSONObject().put("id",id).put("key",key).put("source",source).put("time",sb.getPostTime()).put("text",s);
                 Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");

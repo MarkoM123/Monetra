@@ -1,4 +1,4 @@
-import { canonical, detect, type Raw } from "./detect";
+import { merchantCategory, canonical, detect, type Raw } from "./detect";
 import { type Data, type Evidence, type Tx, uid } from "./model";
 import { snapshot } from "./ledger";
 import { today, days } from "./finance";
@@ -30,12 +30,8 @@ export function classify(d: Data, e: Evidence) {
       .map((t) => t.category),
   );
   if (past.size === 1) return [...past][0] || undefined;
-  const name = new Map([
-    ["Lidl", "Supermarket"],
-    ["Maxi", "Supermarket"],
-    ["NIS Petrol", "Gorivo"],
-    ["Netflix", "Pretplate"],
-  ]).get(canonical(e.merchant));
+  if (past.size > 1) return;
+  const name = merchantCategory(e.merchant);
   return d.cats.find(
     (c) =>
       !c.archived &&
@@ -77,10 +73,39 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   const b = options(d);
   if (b.events.some((e) => e.id === r.id)) return;
   const e: Evidence = { ...detect(r), state: "review" };
-  const mapping = b.mappings.find(
+  const sms = r.source.startsWith("sms:");
+  if (
+    sms &&
+    /\b(?:otp|pin|kod|code|password|passcode|lozinka|token|cvv|cvc|jednokratn\w*)\b/i.test(
+      r.text,
+    )
+  )
+    return;
+  const links = b.mappings.filter(
     (m) => m.source === r.source && m.last === (e.last || ""),
   );
+  const mapping = links.length === 1 ? links[0] : undefined;
   e.account = statementAccount || mapping?.account;
+  // Domestic shorthand is inferred only for a linked RSD card and an explicit amount.
+  if (
+    sms &&
+    mapping &&
+    e.last &&
+    !e.currency &&
+    e.amount &&
+    e.type === "card" &&
+    d.accounts.some(
+      (x) => x.id === mapping.account && !x.archived && x.currency === "RSD",
+    ) &&
+    /\bkarticom\b.*\biznos(?:u)?\s*(?:od\s+)?[:=]?\s*\d/i.test(r.text) &&
+    merchantCategory(e.merchant) &&
+    !/[$€£]|\b(?:USD|GBP|EUR|CHF|HUF|BAM|TRY|CAD|AUD|JPY|CNY|PLN|RON|HRK)\b/i.test(
+      r.text,
+    )
+  ) {
+    e.currency = "RSD";
+    e.score += 20;
+  }
   e.category = classify(d, e);
   const a = d.accounts.find(
     (x) =>
@@ -94,7 +119,11 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
       x.posted &&
       ((x.source === e.source &&
         ((e.ref && e.ref === x.ref) ||
-          (x.key === e.key && Math.abs(x.time - e.time) < 86400000))) ||
+          (x.key === e.key &&
+            x.amount === e.amount &&
+            x.currency === e.currency &&
+            x.last === e.last &&
+            Math.abs(x.time - e.time) < 86400000))) ||
         (x.amount === e.amount &&
           x.currency === e.currency &&
           Math.abs(x.time - e.time) < 600000 &&
@@ -127,6 +156,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   else if (
     !statementAccount &&
     b.auto &&
+    (!sms || (!!e.last && !!mapping && a?.type !== "cash")) &&
     a &&
     e.date <= today() &&
     e.score >= b.threshold &&
@@ -151,11 +181,17 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
         fx: snapshot(d, e.date),
         tags: "",
         notes: "",
-        method: 1,
+        method: a.type === "credit" ? 2 : 1,
         auto: null,
       },
       true,
     );
   }
   return e;
+}
+
+export function previewMessage(data: Data, source: string, text: string) {
+  const copy = structuredClone(data);
+  const id = uid();
+  return ingest(copy, { id, key: id, source, time: Date.now(), text });
 }

@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { emptyData, defaultAccount, accountBalance } from "../src/ledger";
+import { options, ingest, previewMessage } from "../src/inbox";
+import { uid, schema } from "../src/model";
+const source = "sms:messages:ExampleBank";
+const text =
+  "Karticom ****1234 iznos 338 Maxi Novi Beograd trenutno raspolozivo 22.500,50 RSD";
+const raw = (body = text) => ({
+  source,
+  text: body,
+  time: Date.now(),
+  id: uid(),
+  key: "same conversation",
+});
+function setup() {
+  const d = emptyData(),
+    a = defaultAccount(d, "RSD");
+  a.opening = 100000;
+  const b = options(d);
+  b.auto = true;
+  b.mappings.push({ source, last: "1234", account: a.id });
+  return { d, a, b };
+}
+test("SMS purchase separates balance and amount, maps account and category, dry run has no effect", () => {
+  const { d, a, b } = setup();
+  const original = structuredClone(d);
+  assert.equal(previewMessage(d, source, text)?.state, "automatic");
+  assert.deepEqual(d, original);
+  const r = raw(),
+    e = ingest(d, r)!;
+  assert.equal(e.state, "automatic");
+  assert.equal(e.amount, 33800);
+  assert.equal(d.cats.find((c) => c.id === e.category)?.name, "Supermarket");
+  assert.equal(e.merchant, "Maxi");
+  assert.equal(accountBalance(d, a), 66200);
+  ingest(d, r);
+  assert.equal(b.events.length, 1);
+  assert.equal(ingest(d, raw())?.state, "duplicate");
+  assert.equal(
+    ingest(
+      d,
+      raw(
+        "Karticom ****1234 iznos 1.200,00 RSD NIS PETROL. Raspoloživo stanje 10.000 RSD",
+      ),
+    )?.state,
+    "automatic",
+  );
+  assert.equal(schema.parse(d).transactions.length, 2);
+});
+test("Unspecified outgoing payment cannot auto-post or take balance as amount", () => {
+  const { d } = setup();
+  for (const t of [
+    "Evidentiran je odliv sa racunaa u iznosu od 1500 raspolozivo stanje 30000 RSD",
+    "Evidentiran je odliv sa računa u iznosu od 1.500,00 RSD. Trenutno raspoloživo 800 RSD",
+  ]) {
+    const e = ingest(d, raw(t))!;
+    assert.equal(e.amount, 150000);
+    assert.equal(e.type, "debit");
+    assert.ok(["review", "unknown"].includes(e.state));
+  }
+  assert.equal(d.transactions.length, 0);
+});
+test("Reject secrets and defer unlinked, ambiguous and non-purchase alerts", () => {
+  const { d, b } = setup();
+  assert.equal(ingest(d, raw("OTP kod 123456 " + text)), undefined);
+  assert.equal(b.events.length, 0);
+  for (const t of [
+    "Odbijena " + text,
+    "Storno " + text,
+    "Na čekanju " + text,
+    "Bankomat " + text,
+    "Prenos " + text,
+    "Nije odobreno " + text,
+    text.replace("1234", "5678"),
+    text.replace("338", "338 EUR"),
+    text.replace("338", "338 RSD 110 RSD"),
+    text.replace("Maxi", "Nepoznati"),
+    text.replace("****1234", "****1234 ****4321"),
+    text.replace("338", "338,0.2"),
+    "Stanje 15.000,00 RSD",
+  ]) {
+    assert.notEqual(ingest(d, raw(t))?.state, "automatic", t);
+  }
+  ingest(d, { ...raw(), source: "sms:messages:Other" });
+  assert.equal(d.transactions.length, 0);
+});
+test("A second linked card posts to its own account and remembers a custom merchant", () => {
+  const { d, a, b } = setup();
+  const credit = {
+    ...a,
+    default: false,
+    id: uid(),
+    type: "credit" as const,
+    opening: 0,
+  };
+  d.accounts.push(credit);
+  b.mappings.push({ source, last: "9876", account: credit.id });
+  const category = d.cats.find((c) => c.name === "Kafa")!.id;
+  b.rules.push({ alias: "Kafe Munja", merchant: "Kafe Munja", category });
+  const e = ingest(
+    d,
+    raw("Karticom ****9876 iznos 338 RSD Kafe Munja. Raspoloživo 300 RSD"),
+  )!;
+  assert.equal(e.state, "automatic");
+  assert.equal(e.category, category);
+  assert.equal(d.transactions[0].method, 2);
+  assert.equal(accountBalance(d, credit), -33800);
+  assert.equal(accountBalance(d, a), 100000);
+});
+test("No automatic entry before consent, with conflicting mappings or during a cash withdrawal", () => {
+  const { d, b, a } = setup();
+  b.auto = false;
+  assert.equal(ingest(d, raw())?.state, "review");
+  b.auto = true;
+  assert.notEqual(
+    ingest(
+      d,
+      raw("Podizanje gotovine na bankomatu karticom ****1234 iznos 5000 RSD."),
+    )?.state,
+    "automatic",
+  );
+  b.mappings.push({ source, last: "1234", account: a.id });
+  assert.notEqual(ingest(d, raw())?.state, "automatic");
+  assert.equal(d.transactions.length, 0);
+});

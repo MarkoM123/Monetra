@@ -14,7 +14,7 @@ public final class BankBridge {
     }
     @JavascriptInterface public String status() throws JSONException{
         SharedPreferences p=BankListener.prefs(a);
-        return new JSONObject().put("on",p.getBoolean("on",false)).put("apps",new JSONArray(p.getStringSet("apps",Collections.emptySet())))
+        return new JSONObject().put("sms",android.provider.Telephony.Sms.getDefaultSmsPackage(a)).put("on",p.getBoolean("on",false)).put("apps",new JSONArray(p.getStringSet("apps",Collections.emptySet())))
             .put("days",p.getInt("days",7)).put("connected",BankListener.connected)
             .put("granted",android.os.Build.VERSION.SDK_INT<27?BankListener.connected:a.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(new ComponentName(a,BankListener.class)))
             .put("error",p.getBoolean("error",false)).put("expired",p.getBoolean("expired",false)).toString();
@@ -35,7 +35,11 @@ public final class BankBridge {
         Set<String> set=new HashSet<>();
         for(int i=0;i<list.length();i++){
             String pkg=list.getString(i);
-            if(on&&!installed.has(pkg))return false;
+            if(pkg.startsWith("sms:")){
+                String[] fields=pkg.split(":",3);
+                if(fields.length!=3 || fields[2].trim().isEmpty() || fields[2].length()>80 ||
+                   on&&!fields[1].equals(android.provider.Telephony.Sms.getDefaultSmsPackage(a)))return false;
+            }else if(on&&(!installed.has(pkg)||pkg.equals(android.provider.Telephony.Sms.getDefaultSmsPackage(a))))return false;
             set.add(pkg);
         }
         synchronized(BankListener.class){

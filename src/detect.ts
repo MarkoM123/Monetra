@@ -22,7 +22,7 @@ export function amount(raw: string) {
 const types = [
   [
     "failed",
-    /failed|declined|denied|unsuccessful|odbij|neuspe|neuspje|nije uspe|nije realiz|not (?:approved|completed)|insufficient|nedovolj/,
+    /failed|declined|denied|rejected|not processed|not successful|nije izvrš|nije izvrs|nije odobren|odbačen|odbacen|otkazana|unsuccessful|odbij|neuspe|neuspje|nije uspe|nije realiz|not (?:approved|completed)|insufficient|nedovolj/,
   ],
   [
     "pending",
@@ -45,15 +45,29 @@ const types = [
     /payment .*completed|pla[ćc]anje .*uspe[šs]|transakcija .*uspe[šs]/,
   ],
 ] as const;
+const merchants: [RegExp, string, string][] = [
+  [/^lidl\b/i, "Lidl", "Supermarket"],
+  [/^maxi\b/i, "Maxi", "Supermarket"],
+  [/^idea\b/i, "Idea", "Supermarket"],
+  [/^univerexport\b/i, "Univerexport", "Supermarket"],
+  [/^roda\b/i, "Roda", "Supermarket"],
+  [/^dis\b/i, "DIS", "Supermarket"],
+  [/^nis petrol\b/i, "NIS Petrol", "Gorivo"],
+  [/^omv\b/i, "OMV", "Gorivo"],
+  [/^mol petrol\b/i, "MOL Petrol", "Gorivo"],
+  [/^gazprom\b/i, "Gazprom", "Gorivo"],
+  [/^netflix\b/i, "Netflix", "Pretplate"],
+  [/^spotify\b/i, "Spotify", "Pretplate"],
+  [/^wolt\b/i, "Wolt", "Dostava hrane"],
+  [/^glovo\b/i, "Glovo", "Dostava hrane"],
+  [/^apoteka\b/i, "Apoteka", "Apoteka"],
+];
+export function merchantCategory(s: string) {
+  return merchants.find(([r]) => r.test(s))?.[2];
+}
 export function canonical(s: string) {
   const v = s.trim().replace(/\s+/g, " ");
-  return (
-    [/^lidl\b/i, /^maxi\b/i, /^nis petrol\b/i, /^netflix\b/i]
-      .map((r, i) =>
-        r.test(v) ? ["Lidl", "Maxi", "NIS Petrol", "Netflix"][i] : "",
-      )
-      .find(Boolean) || v
-  );
+  return merchants.find(([r]) => r.test(v))?.[1] || v;
 }
 export function detect({ text, time, ...event }: Raw) {
   const s = text
@@ -61,10 +75,31 @@ export function detect({ text, time, ...event }: Raw) {
       .replace(/[ \t]+/g, " ")
       .trim(),
     lower = s.toLowerCase();
-  const type = types.find(([, r]) => r.test(lower))?.[0] || "unknown";
+  // A balance suffix is never a purchase amount. Status checks still inspect the whole message.
+  const purchase = s
+    .split(
+      /\b(?:(?:trenutno|novo|preostalo)\s+)?(?:raspolo[žz]iv\w*|stanje|(?:available\s+)?balance)\b/i,
+      1,
+    )[0]
+    .trim();
+  const status = types.find(([, r]) => r.test(lower))?.[0];
+  const primary = types.find(([, r]) => r.test(purchase.toLowerCase()))?.[0];
+  const cardText = /\bkarticom\b/i.test(purchase);
+  const debit = /\bevidentiran\s+je\s+odliv\s+sa\s+ra[čc]una+\b/i.test(
+    purchase,
+  );
+  const labeled = purchase.match(
+    /\biznos(?:u)?\s*(?:od\s+)?[:=]?\s*(?:(RSD|EUR|USD|GBP|CHF)\s*)?(\d+(?:[.,]\d+)*)(?!\d|[.,]\d)\s*(?:(RSD|EUR|USD|GBP|CHF|din(?:ara)?)\b\.?)?\s*[,;:]?\s*(.*)$/i,
+  );
+  const purchaseType =
+    primary || (cardText && labeled ? "card" : debit ? "debit" : undefined);
+  const type =
+    status && status !== "balance"
+      ? status
+      : purchaseType || status || "unknown";
   const codes = currencies.join("|");
   const money = [
-    ...s.matchAll(
+    ...purchase.matchAll(
       new RegExp(
         "(" +
           codes +
@@ -80,14 +115,34 @@ export function detect({ text, time, ...event }: Raw) {
   const currency = currencies.find(
     (c) => c === (code === "€" ? "EUR" : code === "£" ? "GBP" : code),
   );
-  const value = m ? amount(m[2] || m[3]) : undefined;
+  const labeledAmount =
+    (cardText || debit) && labeled ? amount(labeled[2]) : undefined;
+  const value =
+    money.length > 1 ? undefined : m ? amount(m[2] || m[3]) : labeledAmount;
+  const tail =
+    cardText && labeled
+      ? labeled[4]
+          .replace(
+            /^(?:(?:na|kod)\s+)?(?:prodajnom mestu|prodajno mesto|trgovac|pos terminalu?|mesto)\s*[:=]?\s*/i,
+            "",
+          )
+          .split(/[;\n]|,\s*(?:datum|vreme|ref)|\s+\d{1,2}[./]\d{1,2}[./]/i)[0]
+          .replace(/[.,\s]+$/, "")
+          .trim()
+      : "";
   const original = (
-    s.match(
+    purchase.match(
       /(?:\bat |merchant\s*[:=] ?|pos terminalu? |trgovac: ?)([^\n,.;]{1,80}?)(?= je |[.,;\n]|$)/i,
-    )?.[1] || ""
+    )?.[1] ||
+    (tail.length <= 80 && !/\d{6}|\[redacted\]/i.test(tail) ? tail : "")
   ).trim();
   const merchant = canonical(original);
-  const last = s.match(/(?:[*•x]{2,}|ending in )(\d{4})\b/i)?.[1];
+  const endings = [
+    ...s.matchAll(
+      /(?:[*•x]{2,}\s*|ending in |karticom\s+(?:br(?:oj)?\.?\s*)?)(\d{4})\b/gi,
+    ),
+  ];
+  const last = endings.length === 1 ? endings[0][1] : undefined;
   const ref = s.match(
     /\b(?:ref(?:erence)?|referenca)[:# ]+([\w-]{3,40})/i,
   )?.[1];
@@ -100,6 +155,12 @@ export function detect({ text, time, ...event }: Raw) {
     ? [supplied[3], supplied[2], supplied[1]].join("-")
     : s.match(/\b\d{4}-\d\d-\d\d\b/)?.[0] || day;
   const risk =
+    endings.length > 1 ||
+    (labeledAmount !== undefined && value !== labeledAmount) ||
+    /\b(?:provizija|naknada|fee|otp|kod|pin|lozinka|password|code|rezervacija|pokusaj|upit|možete|mozete|isplata|potvrdi)\b|https?:|\d{12,}/i.test(
+      s,
+    ) ||
+    (cardText && !!labeled && /\d+[.,]\d{1,2}\b|\b\d{4,}\b/.test(tail)) ||
     /(?:^|[^a-z])(?:no|rejected|unsuccessful|void|blokiran|odbijen|nije|neuspešno|neuspesno|pokušaj|pokusaj|unsuccessful|error|expired|fraud|otkazano|povrat|unsuccessful)(?:$|[^a-z])/i.test(
       s,
     ) ||
