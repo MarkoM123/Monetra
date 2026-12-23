@@ -1,5 +1,5 @@
 import { printReport } from "./platform";
-import { cashSummary, portfolio, accountBalance, snapshot } from "./ledger";
+import { cashSummary } from "./ledger";
 import { Intelligence } from "./wealth";
 import { useState } from "react";
 import {
@@ -52,17 +52,6 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
     used = b ? (spent(d, ts, null, b.currency) / b.amount) * 100 : null;
   if (!analytics) {
     const cash = cashSummary(d);
-    const debt = sum(
-      d.accounts
-        .filter((a) => a.type === "credit")
-        .map((a) =>
-          convert(s, {
-            currency: a.currency,
-            amount: Math.max(0, -accountBalance(d, a)),
-            fx: snapshot(d, today()),
-          }),
-        ),
-    );
     const due = d.rules
       .filter(
         (r) => r.active && r.type === "out" && (!r.end || r.next <= r.end),
@@ -186,10 +175,10 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
           />
           <Line
             a={l("Dug po kreditnim računima", "Credit account debt")}
-            b={money(debt)}
+            b={money(cash.creditDebt)}
           />
           <button onClick={() => go("portfolio")}>
-            {l("Portfolio", "Portfolio")} · {money(portfolio(d).value)}
+            {l("Portfolio", "Portfolio")} · {money(cash.investments)}
           </button>
           <button onClick={() => go("goals")}>
             {l("Ostvareni ciljevi", "Goals reached")} ·{" "}

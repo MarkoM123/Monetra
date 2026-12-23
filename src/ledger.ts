@@ -112,21 +112,40 @@ export function accountBalance(d: Data, a: Account, asOf = today()) {
   return n;
 }
 export function balanceHistory(d: Data, a: Account, asOf = today()) {
-  const dates = new Set([
-    a.opened,
-    ...d.transactions
-      .filter((t) => t.account === a.id || t.transfer?.to === a.id)
-      .map((t) => t.date),
-    ...d.assets.flatMap((x) => [
-      x.account === a.id ? x.date : "",
-      ...x.sales.filter((t) => t.account === a.id).map((t) => t.date),
-    ]),
-    asOf,
+  if (asOf < a.opened) return [];
+  const daily = new Map<string, bigint>([
+    [asOf, 0n],
+    [a.opened, BigInt(a.opening)],
   ]);
-  return [...dates]
-    .filter((x) => x && x >= a.opened && x <= asOf)
-    .sort()
-    .map((date) => ({ date, balance: accountBalance(d, a, date) }));
+  function add(date: string, delta: number) {
+    if (date > asOf) return;
+    const key = date < a.opened ? a.opened : date;
+    daily.set(key, (daily.get(key) ?? 0n) + BigInt(delta));
+  }
+  for (const t of d.transactions) {
+    if (t.account === a.id)
+      add(
+        t.date,
+        t.type === "in"
+          ? t.amount
+          : t.type === "out" || t.transfer
+            ? -t.amount
+            : 0,
+      );
+    if (t.transfer?.to === a.id) add(t.date, t.transfer.received);
+  }
+  for (const asset of d.assets) {
+    if (asset.account === a.id && asset.date <= asOf)
+      add(asset.date, -cost(asset));
+    for (const sale of asset.sales)
+      if (sale.account === a.id && sale.date <= asOf)
+        add(sale.date, proceeds(sale));
+  }
+  let total = 0n;
+  return [...daily.keys()].sort().map((date) => {
+    total += daily.get(date)!;
+    return { date, balance: sum([Number(total)]) };
+  });
 }
 export const qtyScale = 100000000;
 export const priceScale = 1000000;
@@ -225,16 +244,23 @@ export function portfolio(d: Data, asOf = today()) {
   };
 }
 export function cashSummary(d: Data) {
-  const active = d.accounts.filter((a) =>
-    ["checking", "savings", "cash"].includes(a.type),
-  );
-  const accountValue = (a: Account) =>
-    convert(d.settings, {
+  const fx = snapshot(d, today());
+  const values = d.accounts.map((a) => ({
+    type: a.type,
+    value: convert(d.settings, {
       currency: a.currency,
       amount: accountBalance(d, a),
-      fx: snapshot(d, today()),
-    });
-  const cash = sum(active.map(accountValue));
+      fx,
+    }),
+  }));
+  const cash = sum(
+    values
+      .filter((a) => ["checking", "savings", "cash"].includes(a.type))
+      .map((a) => a.value),
+  );
+  const creditDebt = sum(
+    values.filter((a) => a.type === "credit").map((a) => Math.max(0, -a.value)),
+  );
   const allocated = sum(
     d.goals.map((g) =>
       convert(d.settings, {
@@ -244,7 +270,7 @@ export function cashSummary(d: Data) {
       }),
     ),
   );
-  const accounts = sum(d.accounts.map(accountValue));
+  const accounts = sum(values.map((a) => a.value));
   const investments = sum(
     d.assets.map((a) => {
       const p = position(a, today());
@@ -260,6 +286,8 @@ export function cashSummary(d: Data) {
   );
   return {
     cash,
+    investments,
+    creditDebt,
     allocated,
     available: cash - allocated,
     netWorth: accounts + investments,

@@ -224,6 +224,8 @@ test("portfolio purchase/sale affects cash atomically, not spending; unrealized 
   assert.equal(p.value, 12000);
   assert.equal(p.realized, 1850);
   assert.equal(accountBalance(d, a), 91800);
+  for (const point of balanceHistory(d, a))
+    assert.equal(point.balance, accountBalance(d, a, point.date));
   assert.equal(totals(d.settings, []).expense, 0);
   assert.equal(cashSummary(d).netWorth, 103800);
   assert.equal(position(asset, "2024-01-02")?.remaining, 200000000);
@@ -275,4 +277,22 @@ test("authenticated encrypted backup rejects wrong password, tampering; randomiz
   const obj = JSON.parse(a);
   obj.payload = (obj.payload[0] === "A" ? "B" : "A") + obj.payload.slice(1);
   await assert.rejects(decryptBackup(JSON.stringify(obj), pw));
+});
+test("daily balances reconcile with point-in-time ledger for unsorted and same-day entries", () => {
+  const { d, a, tx } = fixture();
+  a.opened = "2024-01-01";
+  a.opening = 200;
+  d.transactions = [
+    tx,
+    { ...tx, id: uid(), date: "2024-01-03" },
+    { ...tx, id: uid(), type: "in", amount: 900 },
+  ];
+  for (const end of ["2023-12-31", "2024-01-01", "2024-01-04"]) {
+    const history = balanceHistory(d, a, end);
+    assert.equal(history.length, end < a.opened ? 0 : end === a.opened ? 1 : 3);
+    for (const point of history)
+      assert.equal(point.balance, accountBalance(d, a, point.date));
+  }
+  a.type = "credit";
+  assert.equal(cashSummary(d).creditDebt, 900);
 });
