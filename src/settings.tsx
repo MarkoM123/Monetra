@@ -221,8 +221,8 @@ export function Preferences() {
           </button>
           <small>
             {l(
-              "Android APK nema mrežnu dozvolu; koristite ručni unos. Preuzeti kurs ne menja stare transakcije.",
-              "Android APK has no network permission; use manual entry. Fetched rates never alter existing transactions.",
+              "Na Androidu unesite kurseve ručno. Preuzeti kurs ne menja stare transakcije.",
+              "Enter exchange rates manually on Android. Fetched rates never alter existing transactions.",
             )}
           </small>
           {d.rateHistory.slice(-12).map((x) => (

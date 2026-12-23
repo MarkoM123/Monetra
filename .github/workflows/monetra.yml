@@ -46,6 +46,8 @@ jobs:
       - name: Check repository and Android security policies
         run: |
           python3 tools/security.py
+          python3 tools/test-play.py
+          bash -n android/build.sh
           bash tools/test-release.sh
           mkdir -p evidence
           npm sbom --sbom-format cyclonedx > evidence/sbom.json
@@ -74,6 +76,7 @@ jobs:
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_v11.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_inbox.py
+          TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_routes.py
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # setup-java@v5
         with:
           distribution: temurin

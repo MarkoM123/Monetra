@@ -9,7 +9,7 @@ name = '{'+ns+'}name'
 tree = ET.parse('android/AndroidManifest.xml')
 root = tree.getroot()
 app = root.find('application')
-for parent, tag, value in [(root,'uses-permission','android.permission.REQUEST_INSTALL_PACKAGES'),(app,'receiver','.Updates')]:
+for parent, tag, value in [(root,'uses-permission','android.permission.INTERNET'),(root,'uses-permission','android.permission.REQUEST_INSTALL_PACKAGES'),(app,'receiver','.Updates')]:
     matches = [n for n in parent.findall(tag) if n.get(name)==value]
     if len(matches)!=1: raise ValueError(value)
     parent.remove(matches[0])

@@ -6,7 +6,7 @@ with TemporaryDirectory() as tmp:
     subprocess.run(['python3','tools/play-source.py',dest],check=True)
     root = ET.parse(dest/'AndroidManifest.xml')
     name = '{http://schemas.android.com/apk/res/android}name'
-    assert [n.get(name) for n in root.findall('uses-permission')] == ['android.permission.INTERNET']
+    assert [n.get(name) for n in root.findall('uses-permission')] == []
     assert root.find('application/service').get(name)=='.BankListener'
     assert root.find('application/receiver') is None
     assert not (dest/'Updates.java').exists()
