@@ -10,13 +10,13 @@ with sync_playwright() as p:
     t.on("dialog",lambda d:d.accept())
     t.add_init_script("""window.BankInbox={
     status:()=>JSON.stringify({apps:['demo'],on:true,connected:true,granted:true,days:7}),
-    apps:()=> '{"demo":"Demo"}',ack:id=>window.ack=id,
+    apps:()=> '{"demo":"Demo"}',ack:id=>{window.ack=id;document.documentElement.dataset.ack=id},
     batch:()=>JSON.stringify(window.ack?[]:[{id:'demo1',source:'demo',key:'key',time:Date.now(),text:'Purchase approved: EUR 20.00. Merchant: MAXI 045.'}])}""")
     t.goto(os.environ["TEST_URL"]+"#inbox")
-    t.wait_for_function("window.ack==='demo1'")
+    expect(t.locator("html")).to_have_attribute("data-ack","demo1")
     expect(t.locator('summary').filter(has_text='Maxi')).to_have_count(1)
     t.reload()
-    t.wait_for_function("window.ack==='demo1'")
+    expect(t.locator("html")).to_have_attribute("data-ack","demo1")
     expect(t.locator('summary').filter(has_text='Maxi')).to_have_count(1)
     t.get_by_text("Izvod · CSV / XLSX").click()
     form=t.locator('form:has(input[type=file])')

@@ -1,4 +1,6 @@
 # Monetra
+> Android security preview on this branch supersedes historical build, storage and release instructions below. See [SECURITY.md](SECURITY.md).
+
 
 Aplikacija za jednu osobu radi lokalno u pregledaču. Početna podešavanja su srpski (latinica), EUR, tamna tema i prvi dan kalendarskog meseca. Početna baza ima kategorije bez transakcija.
 

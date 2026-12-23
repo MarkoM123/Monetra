@@ -1,4 +1,6 @@
 # Monetra 1.2 Android preview
+> See [SECURITY.md](SECURITY.md) for the subsequent Android vault, update permissions and deployment gates.
+
 
 Development branch only. No store release, upgrade package or physical-device certification.
 
