@@ -515,6 +515,7 @@ export function initial(): Data {
       theme: "dark",
       first: 1,
       pay: 1,
+      noPay: true,
       rates: { EUR: 1000000, RSD: 0, USD: 0, GBP: 0, CHF: 0 },
     },
   };

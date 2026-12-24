@@ -109,3 +109,32 @@ test("3500 RSD purchase detected twice, one posting, 2500 RSD shortfall, resolut
   assert.equal(overview(d)[0].alert, false);
   assert.equal(accountBalance(d, a), 17400000);
 });
+test("Separate balance-only alert follows push duplicate and clears on a backdated missing entry", () => {
+  const { d, a } = fixture(),
+    b = options(d);
+  b.auto = true;
+  const time = Date.now(),
+    text =
+      "Karticom ****1234 iznos 3500 RSD Maxi trenutno raspolozivo 176500 RSD";
+  for (const source of ["sms:direct:DemoBank", "rs.yettelbank.app"]) {
+    b.mappings.push({ source, account: a.id, last: "1234" });
+    ingest(d, { source, text, id: uid(), key: uid(), time });
+  }
+  assert.equal(overview(d)[0].difference, 0);
+  ingest(d, {
+    source: "sms:direct:DemoBank",
+    text: "Kartica ****1234 raspolozivo stanje 174000 RSD",
+    id: uid(),
+    key: uid(),
+    time: time + 2,
+  });
+  assert.equal(overview(d)[0].difference, -250000);
+  assert.equal(d.transactions.length, 1);
+  d.transactions.push({
+    ...d.transactions[0],
+    created: time + 2,
+    id: uid(),
+    amount: 250000,
+  });
+  assert.equal(overview(d)[0].alert, false);
+});

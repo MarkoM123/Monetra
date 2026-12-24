@@ -114,16 +114,19 @@ export function Cards() {
                 </option>
               ))}
           </select>
-          <input name="limit" placeholder="Kreditni limit" />
+          <input
+            name="limit"
+            placeholder={l("Kreditni limit", "Credit limit")}
+          />
           <input
             type="number"
             min="1"
             max="31"
             name="cycle"
-            placeholder="Dan preseka"
+            placeholder={l("Dan preseka", "Statement day")}
           />
           <label>
-            Dospeće
+            {l("Dospeće", "Due date")}
             <input type="date" name="due" />
           </label>
           <button>{l("Dodaj karticu", "Add card")}</button>

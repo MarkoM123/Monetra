@@ -37,3 +37,6 @@ Opciono praćenje odobravate svojom saglasnošću, koju možete povući bez gubi
 
 ## 7. Publika i izmene
 Interni test namenjen je pozvanim punoletnim testerima; aplikacija nije projektovana za decu. Politika se preispituje kada se promene dozvole, čuvanje ili integracije. Nova verzija ima datum i dostupna je u aplikaciji i na javnom URL-u politike. Za pitanja o privatnosti koristite kontakt developera.
+
+## Lokalna upozorenja o stanju
+U Android Full izdanju slanje upozorenja je opciono i odvojeno od pristupa obaveštenjima banke. Na Androidu 13 i novijim sistem traži dozvolu za slanje. Ako uključite ovu opciju, aplikacija na telefonu čuva šifrovani sažetak povezanih RSD računa (izvor, poslednje četiri cifre, lokalni identifikator, evidentirano stanje, vreme i prag). Za pozadinsku procenu koristi se najviše jedan odgovarajući događaj tokom 24 sata od osvežavanja sažetka. Stariji sažetak se ne koristi i zamenjuje se pri sledećem osvežavanju. Isključivanje lokalnih upozorenja uklanja sažetak. Aplikacija pamti vreme poslednjeg događaja i obaveštavanja radi ograničavanja ponavljanja. Upozorenje ne navodi banku, račun ni iznos i ne menja stanje. Upozorenja možete isključiti u Profilu, u delu za banke i dozvole. Lite izdanje nema prijem SMS poruka, praćenje bankarskih obaveštenja niti slanje ovih upozorenja.

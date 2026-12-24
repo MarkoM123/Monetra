@@ -25,6 +25,20 @@ import { Accounts } from "./wealth";
 import { Inbox, status } from "./Inbox";
 import { Statements } from "./Statements";
 import { Dashboard } from "./dashboard";
+const typeName = (t: string, l: (sr: string, en: string) => string) =>
+  l(
+    [
+      "Tekući",
+      "Štednja",
+      "Gotovina",
+      "Kredit",
+      "Investicije",
+      "Ostalo",
+      "Devizni",
+      "E-novčanik",
+    ][accountTypes.findIndex((k) => k === t)] || t,
+    t,
+  );
 const full = !!window.BankInbox;
 const pending = (d: Data) =>
   d.inbox?.events.filter((e) => ["review", "unknown"].includes(e.state))
@@ -455,7 +469,7 @@ function Home() {
         </div>
         <Line a={l("Neto tok", "Net flow")} b={money(flow.net)} />
         <Line
-          a={l("Promena od početka perioda", "Change since period start")}
+          a={l("Promena od ", "Change since ") + prev}
           b={
             prev <= today()
               ? money(cash - availableAt(d, y.toISOString().slice(0, 10)))
@@ -467,7 +481,6 @@ function Home() {
           b={money(cashSummary(d).netWorth)}
         />
       </section>
-      <Alerts />
       <section>
         <h2>{l("Moji računi", "My accounts")}</h2>
         {list.map(({ a, balance, alert, stamp, difference }, i) => (
@@ -485,7 +498,7 @@ function Home() {
               <small>
                 {[
                   a.institution,
-                  a.type,
+                  typeName(a.type, l),
                   ...(d.cards || [])
                     .filter((c) => c.account === a.id)
                     .map((c) => c.name + " ••" + (c.last || "")),
@@ -523,7 +536,27 @@ function Home() {
           </div>
         ))}
         <Actions />
+        <details>
+          <summary>
+            {l("Po vrstama i valutama", "By group and currency")}
+          </summary>
+          {accountTypes.flatMap((t) =>
+            currencies.map((c) => {
+              const group = list.filter(
+                (x) => x.a.type === t && x.a.currency === c,
+              );
+              return group.length ? (
+                <Line
+                  key={t + c}
+                  a={typeName(t, l)}
+                  b={money(sum(group.map((x) => x.balance)), c)}
+                />
+              ) : null;
+            }),
+          )}
+        </details>
       </section>
+      <Alerts />
       <section>
         <h2>{l("Poslednje transakcije", "Latest activity")}</h2>
         <Transactions
@@ -821,47 +854,72 @@ function Analysis() {
   return (
     <>
       <section>
-        <h2>{l("Analiza prometa", "Activity insights")}</h2>
-        <div className="pair">
-          {filter(
-            "account",
-            l("Račun", "Account"),
-            d.accounts.map((a) => [a.id, a.name]),
-          )}
-          {filter(
-            "group",
-            l("Grupa", "Group"),
-            accountTypes.map((t) => [t, t]),
-          )}
-          {filter(
-            "card",
-            l("Kartica", "Card"),
-            (d.cards || []).map((c) => [c.id, c.name]),
-          )}
-          {filter(
-            "category",
-            l("Kategorija", "Category"),
-            d.cats.map((c) => [c.id, c.name]),
-          )}
-          {filter("type", l("Vrsta", "Type"), Object.entries(types))}
-          {filter(
-            "currency",
-            l("Valuta", "Currency"),
-            currencies.map((c) => [c, c]),
-          )}
-          {filter(
-            "source",
-            l("Izvor", "Source"),
-            ["manual", "SMS", "push", "statement", "recurring"].map((k) => [
-              k,
-              k,
-            ]),
-          )}
-        </div>
+        <details>
+          <summary>
+            {l("Filteri analize", "Activity filters")} ·{" "}
+            {Object.values(f).filter(Boolean).length}
+          </summary>
+          <div className="pair">
+            {filter(
+              "account",
+              l("Račun", "Account"),
+              d.accounts.map((a) => [a.id, a.name]),
+            )}
+            {filter(
+              "group",
+              l("Grupa", "Group"),
+              accountTypes.map((t) => [t, typeName(t, l)]),
+            )}
+            {filter(
+              "card",
+              l("Kartica", "Card"),
+              (d.cards || []).map((c) => [c.id, c.name]),
+            )}
+            {filter(
+              "category",
+              l("Kategorija", "Category"),
+              d.cats.map((c) => [c.id, c.name]),
+            )}
+            {filter("type", l("Vrsta", "Type"), Object.entries(types))}
+            {filter(
+              "currency",
+              l("Valuta", "Currency"),
+              currencies.map((c) => [c, c]),
+            )}
+            {filter(
+              "source",
+              l("Izvor", "Source"),
+              ["manual", "SMS", "push", "statement", "recurring"].map((k) => [
+                k,
+                k,
+              ]),
+            )}
+          </div>
+          <button onClick={() => set({})}>
+            {l("Obriši filtere", "Reset filters")}
+          </button>
+        </details>
+        <h3>{l("Poređenje rashoda", "Compare spending")}</h3>
         {[shift(m, -1), m].map((p) => (
           <Line key={p} a={p} b={money(totals(s, rows(data, p)).expense)} />
         ))}
       </section>
+      {d.positions?.length ? (
+        <section>
+          <details>
+            <summary>
+              {l("Neto imovina · svi računi", "Net worth · all accounts")}
+            </summary>
+            {d.positions.map((p) => (
+              <Line
+                key={p.date}
+                a={p.date}
+                b={money(p.assets - p.debt, p.currency)}
+              />
+            ))}
+          </details>
+        </section>
+      ) : null}
       <Context.Provider value={{ ...ctx, d: data }}>
         <Dashboard analytics />
       </Context.Provider>
@@ -897,7 +955,7 @@ export function Core({ page, account }: { page: string; account: string }) {
     case "statements":
       return (
         <section>
-          <Statements />
+          <Statements dedicated />
         </section>
       );
     case "newAccount":

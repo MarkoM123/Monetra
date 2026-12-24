@@ -15,11 +15,13 @@ final class LocalAlerts {
         PlayCapture.prefs(c).edit().remove("projection").apply();
         c.getSystemService(NotificationManager.class).cancelAll();
     }
-    static void notifyAccount(Context c,String id){
+    static void notifyAccount(Context c,String id,String event)throws Exception{
         SharedPreferences p=PlayCapture.prefs(c);
         if(!p.getBoolean("alerts",false)||!granted(c)||!id.matches("[a-zA-Z0-9-]{8,64}"))return;
         long now=System.currentTimeMillis();
         String key="sent."+id.hashCode();
+        String token=PlayCapture.hash(event);
+        if(token.equals(p.getString(key+".event","")))return;
         if(now-p.getLong(key,0)<p.getInt("interval",60)*60000L)return;
         boolean sr=p.getBoolean("sr",true);
         NotificationManager n=c.getSystemService(NotificationManager.class);
@@ -33,9 +35,9 @@ final class LocalAlerts {
             .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(open)
             .setContentTitle(sr?"Monetra · Proverite stanje":"Monetra · Check your balance")
             .setContentText(sr?"Moguće neslaganje. Pregledajte transakcije.":"Possible discrepancy. Review transactions.").build());
-        p.edit().putLong(key,now).apply();
+        p.edit().putLong(key,now).putString(key+".event",token).apply();
     }
-    static void inspect(Context c,String source,String text,long time){
+    static void inspect(Context c,String source,String text,long time,String event){
         try{
             SharedPreferences p=PlayCapture.prefs(c);
             p.edit().putLong("lastEvent",time).apply();
@@ -58,7 +60,7 @@ final class LocalAlerts {
             if(found==null)return;
             // One message consumes the snapshot. Never chain guesses across delayed or duplicate alerts.
             p.edit().remove("projection").commit();
-            if(s.mismatch(found.getLong("balance"),found.getLong("tolerance")))notifyAccount(c,found.getString("account"));
+            if(s.mismatch(found.getLong("balance"),found.getLong("tolerance")))notifyAccount(c,found.getString("account"),event);
         }catch(Exception ignored){/* Foreground review remains authoritative. */}
     }
 }

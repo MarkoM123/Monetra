@@ -67,7 +67,11 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
           currency: currency(f),
           category: get(f, "category") || null,
           description: get(f, "description"),
-          method: +get(f, "method"),
+          method: get(f, "card")
+            ? d.cards?.find((c) => c.id === get(f, "card"))?.kind === "credit"
+              ? 2
+              : 1
+            : +get(f, "method"),
           notes: get(f, "notes"),
           tags: get(f, "tags"),
           account:

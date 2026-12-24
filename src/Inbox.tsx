@@ -85,8 +85,12 @@ export function Monitor() {
           });
           bridge.project?.(JSON.stringify(projection));
           for (const c of balanceChecks(d))
-            if (c.alert && Date.now() - c.event.time < 86400000)
-              bridge.mismatch?.(c.account.id);
+            if (
+              c.alert &&
+              Date.now() - c.event.time < 86400000 &&
+              c.event.time > (c.account.checks?.at(-1)?.at || 0)
+            )
+              bridge.mismatch?.(c.account.id, c.event.id);
           projected = true;
         }
         if (
@@ -206,7 +210,38 @@ function Review({ e }: { e: Evidence }) {
                   amount = parseMoney(v("amount")),
                   category = v("category"),
                   merchant = v("merchant").trim();
+                if (
+                  v("rememberAccount") &&
+                  item.last &&
+                  item.source !== "statement"
+                ) {
+                  const matches = b.mappings.filter(
+                    (r) => r.source === item.source && r.last === item.last,
+                  );
+                  if (matches.some((r) => r.account !== a.id))
+                    throw Error(
+                      "Veza postoji · promenite je u podešavanjima / Mapping already exists",
+                    );
+                  if (!matches.length)
+                    b.mappings.push({
+                      source: item.source,
+                      last: item.last,
+                      account: a.id,
+                    });
+                }
+                if (
+                  item.available &&
+                  item.account !== a.id &&
+                  item.available.currency === a.currency &&
+                  item.last
+                )
+                  item.account = a.id;
+                const cards = data.cards?.filter(
+                  (c) =>
+                    item.last && c.account === a.id && c.last === item.last,
+                );
                 book(data, item, {
+                  cardId: cards?.length === 1 ? cards[0].id : undefined,
                   id: uid(),
                   type: kind,
                   category: category || null,
@@ -302,6 +337,12 @@ function Review({ e }: { e: Evidence }) {
                 Zapamti trgovca i kategoriju
               </label>
             )}
+            {e.last && e.source !== "statement" && (
+              <label>
+                <input type="checkbox" name="rememberAccount" />
+                Zapamti izvor i ••{e.last} za ovaj račun
+              </label>
+            )}
             <button>Potvrdi knjiženje</button>
           </form>
           <form
@@ -359,7 +400,7 @@ function BalanceReview() {
                 {account.name} · {date(event.date)} {time}
               </h3>
               <Line
-                a={l("Raspoloživo po SMS-u", "Available via SMS")}
+                a={l("Stanje prema banci", "Bank balance")}
                 b={show(bank)}
               />
               <Line
@@ -663,8 +704,8 @@ export function Inbox() {
                 </button>
                 <small>
                   {l(
-                    "Podržane: Yettel Bank i BPŠ mBank; prikaži samo instalirane. SMS aplikacije se ovde ne mogu izabrati.",
-                    "Supported: Yettel Bank and BPŠ mBank; only installed apps appear. SMS apps cannot be selected here.",
+                    "Dozvoljeni izvori su instalirane Yettel Bank i BPŠ mBank aplikacije. Prepoznavanje proverite primerom. Ako Android ograniči pristup, koristite ručni unos ili izvod.",
+                    "Only installed Yettel Bank and BPŠ mBank apps are listed. Test your format first. If Android restricts access, enter manually or import a statement.",
                   )}
                 </small>
               </>

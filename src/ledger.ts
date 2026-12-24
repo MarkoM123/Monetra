@@ -234,15 +234,20 @@ export const included = (a: Account) =>
   (a.included ?? !["investment", "other"].includes(a.type));
 export function availableAt(d: Data, asOf = today()) {
   return sum(
-    d.accounts
-      .filter(included)
-      .map((a) =>
-        convert(d.settings, {
-          amount: accountBalance(d, a, asOf),
-          currency: a.currency,
-          fx: snapshot(d, asOf),
-        }),
-      ),
+    d.accounts.filter(included).map((a) =>
+      convert(d.settings, {
+        amount: accountBalance(d, a, asOf),
+        currency: a.currency,
+        fx:
+          asOf !== today() && !d.rateHistory.some((r) => r.date === asOf)
+            ? {
+                date: asOf,
+                source: "missing",
+                rates: { EUR: 1000000, RSD: 0, USD: 0, GBP: 0, CHF: 0 },
+              }
+            : snapshot(d, asOf),
+      }),
+    ),
   );
 }
 export function cashSummary(d: Data) {

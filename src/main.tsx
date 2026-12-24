@@ -126,33 +126,35 @@ function App() {
   return (
     <Context.Provider value={{ ...fmt, d, s, m, save, open, go }}>
       <main>
-        <header className="brand">
-          {nav.indexOf(page) > 4 ? (
-            <button onClick={() => go("home")}>
-              <ArrowLeft />
-              {labels[0]}
+        {page !== "setup" && (
+          <header className="brand">
+            {nav.indexOf(page) > 4 ? (
+              <button onClick={() => go("home")}>
+                <ArrowLeft />
+                {labels[0]}
+              </button>
+            ) : (
+              <div>
+                <img src="./192.png" />
+                Monetra
+              </div>
+            )}
+            <button
+              aria-label={l("Upozorenja", "Alerts")}
+              onClick={() => go("alerts")}
+            >
+              <Bell />
+              {count(d, m) || ""}
             </button>
-          ) : (
-            <div>
-              <img src="./192.png" />
-              Monetra
-            </div>
-          )}
-          <button
-            aria-label={l("Upozorenja", "Alerts")}
-            onClick={() => go("alerts")}
-          >
-            <Bell />
-            {count(d, m) || ""}
-          </button>
-          <button
-            aria-label={l("Profil", "Profile")}
-            onClick={() => go("profile")}
-          >
-            <UserRound />
-          </button>
-        </header>
-        <Monitor />
+            <button
+              aria-label={l("Profil", "Profile")}
+              onClick={() => go("profile")}
+            >
+              <UserRound />
+            </button>
+          </header>
+        )}
+        {page !== "setup" && <Monitor />}
         {nav.indexOf(page) < 4 && (
           <>
             <div className="month">

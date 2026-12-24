@@ -13,7 +13,7 @@ interface Window {
     alerts?(enabled: boolean, minutes: number, lang: string): void;
     project?(rows: string): void;
     review?(): string;
-    mismatch?(account: string): void;
+    mismatch?(account: string, event: string): void;
     apps(): string;
     status(): string;
     settings(language: string): void;

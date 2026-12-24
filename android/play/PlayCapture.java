@@ -99,7 +99,7 @@ final class PlayCapture {
         cipher.updateAAD(id.getBytes("UTF-8"));byte[] payload=cipher.doFinal(obj.toString().getBytes("UTF-8"));
         try(SQLiteDatabase db=queue(c)){
             db.execSQL("INSERT OR IGNORE INTO events VALUES(?,?,?,?,?,?)",new Object[]{id,now,channel,hash(source),cipher.getIV(),payload});
-            if(android.database.DatabaseUtils.longForQuery(db,"SELECT changes()",null)==1)LocalAlerts.inspect(c,source,text,now);
+            if(android.database.DatabaseUtils.longForQuery(db,"SELECT changes()",null)==1)LocalAlerts.inspect(c,source,text,now,id);
             // Bound pending raw storage even if the app stays closed. Signal truncation without logging content.
             long count=android.database.DatabaseUtils.queryNumEntries(db,"events");
             if(count>500){

@@ -651,3 +651,68 @@ nav button {
 main {
   padding-bottom: 155px;
 }
+.acct button:first-child,
+.notice,
+.hero button[data-flow] {
+  display: block;
+}
+.acct button:first-child {
+  padding: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.acct .line {
+  margin: 0 0 5px;
+  flex-wrap: wrap;
+}
+.acct .line span {
+  font-weight: 600;
+  color: var(--text);
+}
+.acct small {
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.acct button + button {
+  min-width: 44px;
+}
+.acct .line strong,
+.hero .line strong {
+  flex-shrink: 0;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.hero .line {
+  flex-wrap: wrap;
+  row-gap: 3px;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.hero button[data-flow] strong {
+  margin-top: 4px;
+}
+.hero button[data-flow="out"] strong {
+  color: var(--red);
+}
+.hero button[data-flow="in"] strong {
+  color: var(--green);
+}
+.hero .line strong {
+  margin-left: auto;
+  text-align: right;
+}
+.actions {
+  margin-bottom: 12px;
+}
+@media (max-width: 390px) {
+  .hero {
+    padding: 16px;
+  }
+  .hero .line {
+    font-size: 13px;
+  }
+  .hero strong {
+    font-size: 15px;
+  }
+}

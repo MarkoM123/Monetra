@@ -37,3 +37,6 @@ You control the optional notification tracking by consent, which can be withdraw
 
 ## 7. Audience and changes
 This internal test is intended for invited adults; it is not designed for children. Review the notice when permissions, storage or integrations change. A new version will be dated and made available in the app and at the public policy URL. Contact the developer for privacy questions. 
+
+## Local balance alerts
+Android Full offers optional prompts separately from bank notification access. Android 13 and higher require permission to post alerts. When enabled, a locally encrypted summary of linked RSD accounts contains the source, last four digits, local identifier, ledger balance, time and tolerance. A background estimate uses at most one matching event within 24 hours of refresh. An older summary is ignored and replaced on refresh. Switching alerts off removes the summary. Last event and notification times help limit repetition. A prompt omits the bank, account and amount and cannot change the ledger. Disable alerts in Profile under banks and permissions. Lite does not receive SMS, listen to bank notifications or issue these alerts.

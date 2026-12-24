@@ -78,7 +78,7 @@ public final class BankBridge {
             }catch(Exception ignored){LocalAlerts.clear(a);}
         }
     }
-    @JavascriptInterface public void mismatch(String account){try{LocalAlerts.notifyAccount(a,account);}catch(Exception ignored){}}
+    @JavascriptInterface public void mismatch(String account,String event){try{LocalAlerts.notifyAccount(a,account,event);}catch(Exception ignored){}}
     @JavascriptInterface public String review(){
         Intent i=a.getIntent();
         if(i==null||!"rs.monetra.REVIEW".equals(i.getAction()))return "";

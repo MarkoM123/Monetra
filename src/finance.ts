@@ -155,6 +155,7 @@ export function generate(d: Data, now = today()) {
           tags,
           type,
           account: r.account,
+          cardId: r.cardId,
           transfer: r.transfer,
           classification: r.classification,
           fx: {

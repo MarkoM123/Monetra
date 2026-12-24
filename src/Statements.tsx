@@ -1,11 +1,11 @@
 import { useApp } from "./ui";
 import { csvRows, statement, stage } from "./statement";
 import { workbook } from "./xlsx";
-export function Statements() {
-  const { save, d } = useApp();
+export function Statements({ dedicated = false }: { dedicated?: boolean }) {
+  const { save, d, go, l } = useApp();
   return (
     <section>
-      <details>
+      <details open={dedicated}>
         <summary>Izvod · CSV / XLSX</summary>
         <small>
           Do 1000 stavki, 3 MB. Prvi list, datum kao tekst YYYY-MM-DD, opis,
@@ -52,15 +52,17 @@ export function Statements() {
                 await save((data) =>
                   stage(data, rows, String(f.get("account")), digest),
                 )
-              )
+              ) {
                 form.reset();
+                if (dedicated) go("inbox");
+              }
             } catch (err) {
               alert("Proverite format izvoda. " + String(err));
             }
           }}
         >
           <select name="account" required>
-            <option value="">Račun izvoda</option>
+            <option value="">{l("Račun izvoda", "Statement account")}</option>
             {d.accounts
               .filter((a) => !a.archived)
               .map((a) => (
@@ -70,7 +72,7 @@ export function Statements() {
               ))}
           </select>
           <input required name="file" type="file" accept=".csv,.xlsx" />
-          <button>Učitaj za proveru</button>
+          <button>{l("Učitaj za proveru", "Load for review")}</button>
         </form>
       </details>
     </section>

@@ -121,7 +121,7 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
               />
             ))}
           </svg>
-          <span>{l("Preostalo ovog meseca", "Monthly balance")}</span>
+          <span>{l("Mesečni neto tok", "Monthly net flow")}</span>
           <h1 className={net < 0 ? "out" : ""}>{money(net)}</h1>
           <div className="pair">
             {[income, expense].map((n, i) => (
