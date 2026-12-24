@@ -7,8 +7,8 @@ import {
   House,
   ArrowLeftRight,
   ChartColumn,
-  Wallet,
-  Settings,
+  Bell,
+  UserRound,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -18,7 +18,7 @@ import {
 import { commit } from "./db";
 import { Context, format, type Save, type Editor, type Filter } from "./ui";
 import { Entry, OtherEditor } from "./editors";
-import { Dashboard } from "./dashboard";
+import {Core, count} from "./Core";
 import { Budgets, Categories, History, Rules, Goals } from "./pages";
 import { Accounts, Portfolio } from "./wealth";
 import { Preferences } from "./settings";
@@ -35,13 +35,13 @@ const nav = [
   "categories",
   "accounts",
   "portfolio",
-  "inbox",
+  "inbox","profile","setup","alerts","details","cards","newAccount","statements",
 ];
 const read = () =>
   nav.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
 function App() {
   const [state, set] = useState<Awaited<ReturnType<typeof commit>>>(),
-    [page, route] = useState(read),
+    [page, route] = useState(()=>window.MonetraNative&&!location.hash&&!localStorage.getItem("guided2")?"setup":read()),
     [filter, filterBy] = useState<Filter>({}),
     [editor, open] = useState<Editor | null>(null),
     [selected, select] = useState(""),
@@ -79,7 +79,7 @@ function App() {
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.lang = l("sr-Latn", "en");
   const go = (p: string, f: Filter = {}) => {
-    filterBy(f);
+    if(f.account)sessionStorage.setItem("detail",f.account);filterBy(f);
     location.hash = p;
   };
   const save: Save = async (edit) => {
@@ -100,10 +100,10 @@ function App() {
       return false;
     }
   };
-  const icons = [House, ArrowLeftRight, ChartColumn, Wallet, Settings];
+  const tabs=["home","history","analytics","profile"]; const icons=[House,ArrowLeftRight,ChartColumn,UserRound];
   const labels = l(
-    ["Početna", "Promet", "Analiza", "Budžeti", "Opcije"].join("|"),
-    "Home|Activity|Insights|Budgets|Settings",
+    ["Početna", "Transakcije", "Analiza", "Profil"].join("|"),
+    "Home|Activity|Insights|Profile",
   ).split("|");
   const pay = at(today().slice(0, 7), s.pay);
   const until = days(
@@ -125,8 +125,9 @@ function App() {
               Monetra
             </div>
           )}
-          <button aria-label="Settings" onClick={() => go("settings")}>
-            <Settings />
+          <button aria-label={l("Upozorenja","Alerts")} onClick={()=>go("alerts")}><Bell/>{count(d,m)||""}</button>
+          <button aria-label={l("Profil","Profile")} onClick={() => go("profile")}>
+            <UserRound />
           </button>
         </header>
         <Monitor />
@@ -165,7 +166,7 @@ function App() {
                 {l("bez poslednjeg dana", "exclusive")})
               </small>
             )}
-            {page === "home" && m === current && (
+            {page === "home" && !s.noPay && m === current && (
               <small>
                 {l("Dana do plate", "Days to payday")} · {until}
               </small>
@@ -183,8 +184,8 @@ function App() {
         )}
         {page === "inbox" ? (
           <Inbox />
-        ) : page === "home" || page === "analytics" ? (
-          <Dashboard analytics={page === "analytics"} />
+        ) : ["home","analytics","setup","alerts","profile","details","cards","newAccount","statements"].includes(page) ? (
+          <Core key={page} page={page} account={filter.account||sessionStorage.getItem("detail")||""}/>
         ) : page === "history" ? (
           <History key={JSON.stringify(filter)} filter={filter} />
         ) : page === "budgets" ? (
@@ -212,18 +213,18 @@ function App() {
           <Plus size={30} />
         </button>
       )}
-      <nav>
+      {page!=="setup"&&<nav>
         {icons.map((Icon, i) => (
           <button
             key={i}
-            className={page === nav[i] ? "active" : ""}
-            onClick={() => go(nav[i])}
+            className={page === tabs[i] ? "active" : ""}
+            onClick={() => go(tabs[i])}
           >
             <Icon size={22} />
             {labels[i]}
           </button>
         ))}
-      </nav>
+      </nav>}
       {editor &&
         (editor.kind === "tx" || editor.kind === "rule" ? (
           <Entry {...editor} />

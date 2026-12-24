@@ -9,6 +9,7 @@ import { parseMoney } from "./finance";
 import { snapshot } from "./ledger";
 const bridge = window.BankInbox;
 type Status = {
+notifications?:boolean;alerts?:boolean;
   apps: string[];
   sms?: string;
   play?: boolean;
@@ -26,7 +27,7 @@ type Status = {
   error: boolean;
   expired: boolean;
 };
-const status = (): Status => JSON.parse(bridge?.status() || '{"apps":[]}');
+export const status = (): Status => JSON.parse(bridge?.status() || '{"apps":[]}');
 export function Monitor() {
   const { d, save, go, l } = useApp(),
     [label, set] = useState("");
@@ -70,6 +71,7 @@ export function Monitor() {
     const timer = setInterval(tick, 5000);
     return () => clearInterval(timer);
   }, [save]);
+  if(!bridge)return null;
   const alerts = balanceChecks(d).filter((c) => c.alert).length;
   return (
     <button onClick={() => go("inbox")}>
@@ -824,7 +826,7 @@ export function Inbox() {
         ))}
       </section>
       <section>
-        <Statements />
+        {!s.play && <Statements />}
         <h2>Pregled događaja</h2>
         <select value={filter} onChange={(ev) => select(ev.target.value)}>
           <option value="">Sve</option>

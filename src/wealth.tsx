@@ -114,7 +114,7 @@ export function Accounts({setup=false,create=false}:{setup?:boolean;create?:bool
                   await save((data) => {
                     data.accounts = data.accounts.filter((x) => x.id !== a.id);
                     const unused=data.accounts.find(x=>x.default&&x.currency===a.currency&&x.name==="Glavni / "+a.currency&&!x.opening&&x.opened==="1000-01-01"&&!x.checks?.length&&!data.transactions.length&&!data.rules.length&&!data.assets.length&&!data.cards?.length&&!data.inbox&&!data.positions?.length);
-                    if(!edit&&unused&&a.type==="checking"){a.id=unused.id;a.default=true;data.accounts=data.accounts.filter(x=>x!==unused)}
+                    if(setup&&!edit&&unused&&a.type==="checking"){a.id=unused.id;a.default=true;data.accounts=data.accounts.filter(x=>x!==unused)}
                     data.accounts.push(a);
                   })
                 )

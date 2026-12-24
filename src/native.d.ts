@@ -1,6 +1,7 @@
 interface Window {
   Capacitor?: { isNativePlatform?: () => boolean };
   MonetraNative?: {
+buildInfo?():string;
     print(): void;
     isPlay?(): boolean;
     privacy?(language: string): void;
