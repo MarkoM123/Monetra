@@ -1,7 +1,7 @@
 # Reviewer brief — optional notification access (English)
 
 **Draft for Play Console, after final AAB acceptance. Not a submitted declaration.**  
-App: Monetra, application ID rs.monetra.personal if unchanged. Track: Internal testing. Version/code: [FINAL VERSION]. Contact: [MONITORED DEVELOPER EMAIL]. Privacy policy: [PUBLIC HTTPS URL].
+App: Monetra, application ID rs.monetra.personal if unchanged. Track: Internal testing. Version/code: [FINAL VERSION]. Developer: Marko Milinkovic. Contact: markomilinkovic10@gmail.com. Privacy policy: [PUBLIC HTTPS URL].
 
 ## Core functionality and necessity
 Monetra organizes personal finances and helps users record purchases, income and transfers against their own local accounts. Notification access is used only for the optional user-enabled bank transaction alert import feature. It allows eligible bank push alerts and visible SMS notifications to be interpreted without the user retyping each transaction. The manual ledger remains fully usable without granting this access.

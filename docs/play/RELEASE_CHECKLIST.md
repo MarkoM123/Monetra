@@ -6,7 +6,8 @@
 - [ ] Personal developer account, jednokratna registracija (25 USD), identitet, kontakti i verifikacija pristupa stvarnom Android uređaju.
 - [ ] Create app: Monetra, App, Finance, predlog free, English (US), srpski prevod. Potvrditi izbor vlasnika.
 - [ ] Internal testing, kreirati listu testera (može samo vlasnik), bez javnog Production rollout-a. Poziv i Google nalog moraju odgovarati.
-- [ ] Potvrditi identitet i javni email iz politike, konkretne rokove za podršku i lokalne pravne obaveze.
+- [x] Vlasnik je dostavio naziv developera i javni kontakt u politici: Marko Milinkovic, markomilinkovic10@gmail.com.
+- [ ] Potvrditi dostupnost sandučeta, datum primene, rokove za podršku i lokalne pravne obaveze.
 - [ ] Objaviti odobrenu politiku (EN/SR) kao aktivnu javnu HTTPS stranicu, dostupnu bez naloga i geografskih ograničenja, ne kao PDF. Npr. odvojena statička stranica na odobrenom hostu ili GitHub Pages nakon provere. Trenutni Pages workflow objavljuje build dist, pa Markdown u docs/ sam po sebi nije URL politike. Dodati link/prikaz u aplikaciju. Proveriti status 200, čitanje bez prijave, datum i identitet.
 - [ ] Popuniti App content zadatke i listing prema PLAY_DECLARATIONS.md i STORE_LISTING.md. Učitati samo stvarne screenshotove sa izmišljenim iznosima. Ostaviti Production i Closed testing isključene dok ih vlasnik ne zatraži.
 
@@ -16,7 +17,7 @@
 | P0 | android/build.sh pravi samo APK; native manifest/SDK target 35 | Izraditi Play AAB kanal, cilj API 36 ili aktuelni zahtev, proveriti bundletool, migraciju i compatibility; CI generiše potpisan AAB |
 | P0 | REQUEST_INSTALL_PACKAGES, Updates receiver/Menu i direktni GitHub update | Potpuno izostaviti installer, receiver, update bridge, UI i mrežne update pozive iz Play builda; Play ažuriranja su jedini mehanizam |
 | P0 | Proveren postojeći informativni tekst, ne i verzionisana pre-grant saglasnost | Implementirati NOTIFICATION_DISCLOSURE.md; native gate i pozitivan/negativan test |
-| P0 | Nema potvrđenog javnog policy linka/prikaza unutar aplikacije | Potvrditi identitet, kontakt i rokove; hostovati i povezati; ne otvarati proizvoljnu WebView navigaciju |
+| P0 | Nema potvrđenog javnog policy linka/prikaza unutar aplikacije | Potvrditi datum i rokove; hostovati i povezati; ne otvarati proizvoljnu WebView navigaciju |
 | P0 | PWA/Android rate provider UI zbunjujući: WebView blokira mrežu; tekst o odsustvu INTERNET dozvole zastareo | U Play izdanju onemogućiti mrežnu funkciju i tačno objasniti ručne kurseve ili implementirati i dokumentovati ograničen HTTPS provider. Ne tvrditi da je automatski uvoz funkcionalan bez testa. |
 | P0 | Nema dokaza o stvarnom Honor testu niti finalnom manifestu i mrežnoj proveri | Izvršiti matricu ispod i arhivirati dokaze pre slanja |
 | P0 | Potpisivanje/identitet Play aplikacije nije potvrđeno | Odabrati Play App Signing i upload ključ; ne mešati Lite i Full, ne oslanjati se na postojeći direct signer bez dogovora |
@@ -53,6 +54,8 @@ Za svaki red upisati PASS/FAIL, datum, API/MagicOS, app version/versionCode/hash
 | T16 | Dva računa + keš, prenos ATM/card, račun po transakciji, budžet i graficiranje decembra; korisnička prihvatljivost | PENDING |
 
 ## E. Objavljivanje i novi release
+
+Play Console: vlasnik završava verifikacije i prvi setup. Za sada upload/objavu pokrenuti u Console u vlasnikovoj sesiji; ne deliti Google lozinku, MFA ili ključeve. Eventualni kasniji owner-operated CI koristi Google Play Developer API samo u okviru sopstvenog projekta/organizacije, sa uskim dozvolama za test track, zaštićenim tajnama i ručnim odobrenjem. Google-ova API pravila ne dozvoljavaju davanje trećim stranama API pristupa za objavljivanje u ime vlasnika; ne davati API service-account ključ trećoj strani. Vlasnik može kreirati/odobriti release kroz Play Console. Povezivanje API-ja nije zamena za deklaracije i verifikaciju.
 1. U Play Console otvoriti Test and release > Testing > Internal testing > Create new release.
 2. Podesiti Play App Signing, uploadovati potpisani AAB i proveriti sve poruke. Odgovoriti eventualnim policy zahtevima tačno; ne isključivati zaštite telefona.
 3. Posle uspešnog review-a konfiguracije pokrenuti rollout **samo na Internal testing**. Kopirati tester opt-in link i otvoriti ga na Honor telefonu sa istim Google nalogom. Install / Update iz Play Store.

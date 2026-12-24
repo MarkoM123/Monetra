@@ -18,6 +18,9 @@ Official policy references checked for this preparation; recheck in the actual C
 - Store listing best practices: https://support.google.com/googleplay/android-developer/answer/13393723
 - Serbian Commissioner, controller obligations: https://poverenik.rs/obaveze-rukovalaca-podacima/?script=lat and https://poverenik.rs/zastita-podataka-5/?script=lat
 
+- Google Play Developer API conditions and security: https://developers.google.com/android-publisher/api_usage and https://developers.google.com/android-publisher/getting_started
+- Test-track user permissions: https://support.google.com/googleplay/android-developer/answer/9844686
+
 ## Repository evidence (source baseline 895fb7633538a554d8f9627b69c729c7f5552300d4eda426dde6b9c3c4e789b8)
 - [Manifest](../../android/AndroidManifest.xml), [build script](../../android/build.sh), [Updates](../../android/Updates.java), [workflow](../../.github/workflows/monetra.yml): direct APK and SDK facts.
 - [BankListener](../../android/BankListener.java), [BankBridge](../../android/BankBridge.java): default false monitoring, source checks, content filters, AES-GCM queue, configured TTL and lazy cleanup, installed launcher query and consent gap.

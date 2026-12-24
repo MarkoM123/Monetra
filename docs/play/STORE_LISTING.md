@@ -1,6 +1,6 @@
 # Google Play store listing – draft
 
-Scope: Full Android Play build after acceptance. Default language proposed: English (US); add Serbian localization if supported by Console. Category: Finance. Type: App. Initial optional public pricing decision: free download (confirm before production; free-to-paid download change is restricted). No ads proposed. Contact email and privacy URL must be confirmed. Only list functions actually present in the test artifact.
+Scope: Full Android Play build after acceptance. Default language proposed: English (US); add Serbian localization if supported by Console. Category: Finance. Type: App. Initial optional public pricing decision: free download (confirm before production; free-to-paid download change is restricted). No ads proposed. Developer: **Marko Milinkovic**. Support/privacy email: **markomilinkovic10@gmail.com**. The final privacy URL must be confirmed. Only list functions actually present in the test artifact.
 
 ## English (en-US)
 **App name:** Monetra

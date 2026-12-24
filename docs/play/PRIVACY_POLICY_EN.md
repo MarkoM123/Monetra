@@ -1,7 +1,7 @@
 # Monetra – Privacy Policy (Android Google Play edition)
 
 **DRAFT — effective date [EFFECTIVE DATE]; do not publish until the final Play build and public contact have been verified.**  
-**Developer / privacy contact:** [PUBLIC DEVELOPER OR CONTROLLER NAME], [MONITORED PRIVACY EMAIL].  
+**Developer / privacy contact:** Marko Milinkovic, markomilinkovic10@gmail.com.  
 **Scope:** Monetra Android app distributed through Google Play, including the internal test. This does not describe other Monetra editions or the website.
 
 ## 1. What Monetra does

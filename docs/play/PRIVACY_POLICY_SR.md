@@ -1,7 +1,7 @@
 # Monetra – Politika privatnosti (Android Google Play izdanje)
 
 **NACRT — datum primene [DATUM PRIMENE]; ne objavljivati pre provere finalnog Play paketa i javnog kontakta.**  
-**Developer / kontakt za privatnost:** [JAVNI NAZIV DEVELOPERA ILI RUKOVAOCA], [EMAIL ZA PRIVATNOST].  
+**Developer / kontakt za privatnost:** Marko Milinkovic, markomilinkovic10@gmail.com.  
 Odnosi se na Android izdanje aplikacije Monetra distribuirano preko Google Play-a, uključujući interni test. Ne opisuje druga izdanja ili veb-sajt.
 
 ## 1. Namena

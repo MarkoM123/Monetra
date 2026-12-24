@@ -1,6 +1,6 @@
 # Monetra Full – Internal testing terms / Uslovi internog testiranja
 
-Draft, 24 December 2026. Developer: [PUBLIC DEVELOPER NAME]. Contact: [SUPPORT EMAIL]. Effective date: [DATE].
+Draft, 24 December 2026. Developer: Marko Milinkovic. Contact: markomilinkovic10@gmail.com. Effective date: [DATE].
 
 ## English
 1. Monetra is independent personal finance record-keeping software, not a bank, payment processor, lender, investment intermediary or financial adviser. Entries and simulated transfers do not move money. It is not affiliated with the banks whose notifications you choose.
