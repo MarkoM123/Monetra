@@ -6,7 +6,7 @@ Scope: Full Android Play build after acceptance. Default language proposed: Engl
 **App name:** Monetra
 
 **Short description (≤80 characters):**  
-Track accounts, spending and budgets with optional bank notification tracking.
+Track accounts, budgets and spending with automatic bank SMS tracking.
 
 **Full description (≤4,000 characters):**
 
@@ -19,7 +19,7 @@ Monetra is a personal finance journal for understanding where your money goes. O
 • Import supported statement files and compare recorded activity.  
 • Export your ledger or create a password-encrypted JSON backup.
 
-Optional Android notification tracking helps detect bank transaction alerts. Select trusted bank applications or specific bank sender labels in your default SMS app, link cards to the corresponding ledger account and review detected transactions. When separately enabled, eligible high-confidence purchases can be posted automatically. Hidden, unsupported or uncertain notifications may need manual entry. This feature requires special notification access and can be turned off at any time. Monetra does not ask for your banking login or read the SMS inbox directly.
+Automatic transaction tracking from incoming bank SMS is a core feature: it avoids retyping each bank alert and compares balances with the local ledger. With your separate consent and Android RECEIVE_SMS permission, select exact bank senders, link cards to ledger accounts and review newly received transactions. No historical SMS inbox access or SMS sending. Optional, independent bank push tracking reads transaction alerts only from selected reviewed bank applications (initially Yettel Bank and BPŠ mBank), not SMS notifications. When separately enabled, eligible high-confidence purchases can be recorded automatically. Hidden, unsupported or uncertain alerts may need manual entry. Each channel can be stopped or its permission revoked. Monetra does not ask for your banking login.
 
 Monetra is an independent record-keeping tool. It does not hold money or execute real transactions. Always verify your records against your bank's official statements.
 
@@ -27,7 +27,7 @@ Monetra is an independent record-keeping tool. It does not hold money or execute
 **Naziv:** Monetra
 
 **Kratak opis (≤80 znakova):**  
-Prati račune, potrošnju, budžete i opcione bankarske notifikacije.
+Prati račune, potrošnju i budžete uz praćenje bankarskih SMS poruka.
 
 **Dug opis:**
 
@@ -40,13 +40,13 @@ Monetra je aplikacija za ličnu finansijsku evidenciju koja ti pomaže da razume
 • Uvezi podržane datoteke izvoda i uporedi promet.  
 • Izvezi evidenciju ili napravi JSON kopiju zaštićenu lozinkom.
 
-Opciono praćenje Android obaveštenja pomaže u prepoznavanju bankarskih transakcija. Odaberi aplikacije svojih banaka ili izabrane pošiljaoce u podrazumevanoj SMS aplikaciji, poveži kartice sa odgovarajućim računom i pregledaj prepoznate transakcije. Ako posebno uključiš automatsko knjiženje, dovoljno pouzdane kupovine mogu biti automatski evidentirane. Skrivena, nepodržana ili nejasna obaveštenja mogu zahtevati ručni unos. Za funkciju je neophodan poseban pristup obaveštenjima koji možeš isključiti u bilo kom trenutku. Monetra ne traži bankarsku lozinku i ne čita SMS sanduče direktno.
+Automatsko prepoznavanje novih bankarskih SMS transakcija je ključna funkcija: izbegavaš prepisivanje svakog bankarskog alarma i porediš stanje sa lokalnom evidencijom. Uz posebnu saglasnost i Android RECEIVE_SMS dozvolu odaberi tačne pošiljaoce banke, poveži kartice sa računima i pregledaj nove transakcije. Nema pristupa istoriji SMS poruka niti slanja SMS-a. Opciono, nezavisno praćenje push obaveštenja radi samo sa izabranim proverenim bankarskim aplikacijama (za početak Yettel Bank i BPŠ mBank), ne SMS notifikacijama. Ako posebno uključiš automatsko knjiženje, dovoljno pouzdane kupovine mogu biti evidentirane automatski. Nepodržani ili nejasni alarmi mogu zahtevati ručni unos. Svaki kanal možeš zaustaviti ili opozvati dozvolu. Monetra ne traži bankarsku lozinku.
 
 Monetra je nezavisna aplikacija za finansijsku evidenciju. Ne čuva stvarni novac i ne izvršava realne transakcije. Uporedi podatke sa zvaničnim bankarskim izvodom.
 
 ## Initial internal release notes (use actual version)
-en-US: Initial Google Play internal test: account-based ledger, spending analysis, budgeting and optional bank notification tracking. Please report problems using synthetic examples.
-sr: Prvi interni test: evidencija po računima, analiza potrošnje, budžeti i opciono praćenje bankarskih obaveštenja. Greške prijavite izmišljenim primerima.
+en-US: Initial Google Play internal test: account-based ledger, spending analysis, budgeting and optional new bank SMS and bank push tracking. Please report problems using synthetic examples.
+sr: Prvi interni test: evidencija po računima, analiza potrošnje, budžeti i opciono praćenje novih bankarskih SMS poruka i bankarskog push-a. Greške prijavite izmišljenim primerima.
 
 ## Listing assets to produce from the accepted build
 - 512 × 512 app icon: existing repository public/512.png is a candidate; verify requirements and appearance.

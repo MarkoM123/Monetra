@@ -1,0 +1,39 @@
+package rs.monetra.personal;
+import java.util.*;
+
+public final class PlayCapturePolicyTest {
+    static int checks;
+    static void expect(boolean v,String name){if(!v)throw new AssertionError(name);checks++;}
+    public static void main(String[] args){
+        for(int version:new int[]{0,1,2,3})
+          for(boolean grant:new boolean[]{false,true})
+            for(boolean on:new boolean[]{false,true})
+              for(boolean selected:new boolean[]{false,true})
+                expect(PlayCapturePolicy.canMonitor(version,grant,on,selected)==(version==PlayCapturePolicy.VERSION&&grant&&on&&selected),"consent gate");
+        String sms=PlayCapturePolicy.smsSource(" YettelBank ");
+        expect("sms:direct:YettelBank".equals(sms),"normalization");
+        expect(PlayCapturePolicy.validSmsSource(sms),"exact selected sender");
+        expect(!PlayCapturePolicy.validSmsSource("sms:messages:YettelBank"),"old notification SMS route rejected");
+        expect(PlayCapturePolicy.smsSource("bank\nother")==null,"sender control character");
+        expect(PlayCapturePolicy.smsSource("")==null,"empty sender");
+        expect(PlayCapturePolicy.source("sms",sms)&&!PlayCapturePolicy.source("push",sms),"independent sources");
+        expect(PlayCapturePolicy.canReceiveSms("android.provider.Telephony.SMS_RECEIVED",true),"new SMS broadcast");
+        expect(!PlayCapturePolicy.canReceiveSms("android.provider.Telephony.SMS_DELIVER",true),"not default SMS handler");
+        expect(!PlayCapturePolicy.canReceiveSms("android.provider.Telephony.SMS_RECEIVED",false),"inactive SMS denied");
+        Set<String> apps=new HashSet<>(Arrays.asList("rs.yettelbank.app","rs.asseco.android.ae.bps","com.google.android.apps.messaging"));
+        expect(PlayCapturePolicy.canReceivePush("rs.yettelbank.app",true,apps,false,false,false),"selected bank");
+        expect(!PlayCapturePolicy.canReceivePush("com.google.android.apps.messaging",true,apps,false,false,false),"SMS app even if selected");
+        expect(!PlayCapturePolicy.canReceivePush("rs.yettelbank.app",true,apps,false,false,true),"message style excluded");
+        expect(!PlayCapturePolicy.canReceivePush("rs.yettelbank.app",true,apps,true,false,false),"secret excluded");
+        expect(!PlayCapturePolicy.canReceivePush("rs.yettelbank.app",true,apps,false,true,false),"summary excluded");
+        expect(!PlayCapturePolicy.canReceivePush("rs.yettelbank.app",true,Collections.emptySet(),false,false,false),"unselected denied");
+        expect(!PlayCapturePolicy.canReceivePush("rs.yettelbank.app",false,apps,false,false,false),"inactive denied");
+        expect(PlayCapturePolicy.sanitize("Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD")!=null,"Yettel example");
+        expect(PlayCapturePolicy.sanitize("Evidentiran je odliv sa racuna u iznosu od 1500 RSD")!=null,"BPS example");
+        expect(PlayCapturePolicy.sanitize("OTP kod 123456 za karticu 200 RSD")==null,"OTP no capture");
+        expect(PlayCapturePolicy.sanitize("Kupovina 1234 5678 9012 3456 payment 137 RSD").contains("[redacted]"),"PAN masking");
+        expect(PlayCapturePolicy.sanitize("Vidimo se u 10")==null,"unrelated text");
+        expect(PlayCapturePolicy.sanitize("RSD EUR 200")==null,"currency alone not enough");
+        System.out.println("Play capture policy: "+checks+" checks passed");
+    }
+}

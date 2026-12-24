@@ -11,6 +11,13 @@ const bridge = window.BankInbox;
 type Status = {
   apps: string[];
   sms?: string;
+  play?: boolean;
+  smsOn?: boolean;
+  pushOn?: boolean;
+  smsGranted?: boolean;
+  pushGranted?: boolean;
+  smsConsented?: boolean;
+  pushConsented?: boolean;
   on: boolean;
   granted: boolean;
   consented?: boolean;
@@ -33,7 +40,11 @@ export function Monitor() {
         const s = status();
         set(
           (s.on
-            ? s.granted && s.connected
+            ? (
+                s.play
+                  ? s.smsOn || (s.pushOn && s.connected)
+                  : s.granted && s.connected
+              )
               ? "🟢 Praćenje"
               : "⚠ Praćenje prekinuto"
             : "") +
@@ -413,11 +424,19 @@ export function Inbox() {
   const apps: Record<string, string> = JSON.parse(bridge?.apps() || "{}");
   const config = (v: Partial<Status>) => {
     const n = { ...status(), ...v };
-    if (!bridge?.configure(n.on, JSON.stringify(n.apps), n.days))
+    const configured = n.play
+      ? bridge?.configurePlay?.(
+          !!n.smsOn,
+          !!n.pushOn,
+          JSON.stringify(n.apps),
+          n.days,
+        )
+      : bridge?.configure(n.on, JSON.stringify(n.apps), n.days);
+    if (!configured)
       alert(
         l(
-          "Prvo odobri pristup obaveštenjima i saglasnost.",
-          "First approve notification access and consent.",
+          "Proveri saglasnost, odgovarajuću Android dozvolu i izabrane izvore.",
+          "Check consent, the relevant Android permission and selected sources.",
         ),
       );
     set(status());
@@ -430,15 +449,40 @@ export function Inbox() {
         {bridge ? (
           <>
             <p>
-              {l(
-                "Android dozvoljava pristup svim obaveštenjima. Monetra obrađuje samo odabrane izvore uz tvoju saglasnost. Izdvojeni podaci ostaju u lokalnoj bazi i kopijama.",
-                "Android allows access to all notifications. Monetra processes selected sources only with your consent. Extracted data remains in the local ledger and backups.",
-              )}
+              {s.play
+                ? l(
+                    "SMS i bankarski push se uključuju odvojeno. Obrađuju se samo buduće poruke izabranih pošiljalaca i odabrane bankarske aplikacije. Podaci ostaju na uređaju.",
+                    "Enable SMS and bank push separately. Only future messages from selected senders and selected bank apps are processed. Data stays on-device.",
+                  )
+                : l(
+                    "Android dozvoljava pristup svim obaveštenjima. Monetra obrađuje samo odabrane izvore uz tvoju saglasnost. Izdvojeni podaci ostaju u lokalnoj bazi i kopijama.",
+                    "Android allows access to all notifications. Monetra processes selected sources only with your consent. Extracted data remains in the local ledger and backups.",
+                  )}
             </p>
-            <button onClick={() => bridge.settings(preferences.lang)}>
-              {l("Android dozvola", "Android permission")} ·{" "}
-              {s.granted ? "✓" : "—"}
-            </button>
+            {s.play ? (
+              <>
+                <h3>{l("SMS transakcije", "SMS transactions")}</h3>
+                <button
+                  onClick={() =>
+                    bridge.settingsChannel?.("sms", preferences.lang)
+                  }
+                >
+                  {l("Saglasnost i SMS dozvola", "Consent and SMS permission")}{" "}
+                  · {s.smsGranted && s.smsConsented ? "✓" : "—"}
+                </button>
+                <small>
+                  {l(
+                    "Ne čita istoriju SMS-a. Ako Android ne ponudi dozvolu, proveri je u podešavanjima aplikacije; ne zaobilazi sistemsku zaštitu.",
+                    "No SMS history access. If Android does not offer permission, check app settings; do not bypass system protection.",
+                  )}
+                </small>
+              </>
+            ) : (
+              <button onClick={() => bridge.settings(preferences.lang)}>
+                {l("Android dozvola", "Android permission")} ·{" "}
+                {s.granted ? "✓" : "—"}
+              </button>
+            )}
             {window.MonetraNative?.isPlay?.() && (
               <button
                 onClick={() =>
@@ -470,9 +514,14 @@ export function Inbox() {
               >
                 <h3>SMS banke</h3>
                 <small>
-                  Izaberi samo svoju banku. Unesi tačan naziv pošiljaoca iz
-                  obaveštenja aplikacije {apps[s.sms] || s.sms}. Naziv ne
-                  potvrđuje identitet banke. Skriveni tekst se ne može obraditi.
+                  {s.play
+                    ? l(
+                        "Unesi tačan naziv ili broj pošiljaoca novih SMS poruka svoje banke. Naziv nije dokaz identiteta banke.",
+                        "Enter the exact name or number of your bank's new SMS sender. A sender label is not proof of identity.",
+                      )
+                    : "Izaberi samo svoju banku. Unesi tačan naziv pošiljaoca iz obaveštenja aplikacije " +
+                      (apps[s.sms] || s.sms) +
+                      ". Naziv ne potvrđuje identitet banke. Skriveni tekst se ne može obraditi."}
                 </small>
                 <label>
                   Pošiljalac
@@ -485,6 +534,48 @@ export function Inbox() {
                 </label>
                 <button>Dodaj SMS pošiljaoca</button>
               </form>
+            )}
+            {s.play && (
+              <>
+                <button
+                  disabled={
+                    !s.smsOn &&
+                    (!s.smsGranted ||
+                      !s.smsConsented ||
+                      !s.apps.some((k) => k.startsWith("sms:direct:")))
+                  }
+                  onClick={() => {
+                    if (s.smsOn) {
+                      bridge.withdrawChannel?.("sms");
+                      set(status());
+                    } else config({ smsOn: true });
+                  }}
+                >
+                  {s.smsOn
+                    ? l("Zaustavi SMS", "Stop SMS")
+                    : l("Uključi SMS", "Start SMS")}
+                </button>
+                <h3>
+                  {l("Bankarske push notifikacije", "Bank push notifications")}
+                </h3>
+                <button
+                  onClick={() =>
+                    bridge.settingsChannel?.("push", preferences.lang)
+                  }
+                >
+                  {l(
+                    "Saglasnost i pristup obaveštenjima",
+                    "Consent and notification access",
+                  )}{" "}
+                  · {s.pushGranted && s.pushConsented ? "✓" : "—"}
+                </button>
+                <small>
+                  {l(
+                    "Podržane: Yettel Bank i BPŠ mBank; prikaži samo instalirane. SMS aplikacije se ovde ne mogu izabrati.",
+                    "Supported: Yettel Bank and BPŠ mBank; only installed apps appear. SMS apps cannot be selected here.",
+                  )}
+                </small>
+              </>
             )}
             <select
               value=""
@@ -502,6 +593,26 @@ export function Inbox() {
                   </option>
                 ))}
             </select>
+            {s.play && (
+              <button
+                disabled={
+                  !s.pushOn &&
+                  (!s.pushGranted ||
+                    !s.pushConsented ||
+                    !s.apps.some((k) => !k.startsWith("sms:")))
+                }
+                onClick={() => {
+                  if (s.pushOn) {
+                    bridge.withdrawChannel?.("push");
+                    set(status());
+                  } else config({ pushOn: true });
+                }}
+              >
+                {s.pushOn
+                  ? l("Zaustavi push", "Stop push")
+                  : l("Uključi push", "Start push")}
+              </button>
+            )}
             {s.apps.map((k) => (
               <button
                 key={k}
@@ -521,21 +632,24 @@ export function Inbox() {
                 ))}
               </select>
             </label>
-            <button
-              disabled={
-                !s.on && (!s.apps.length || !s.granted || s.consented === false)
-              }
-              onClick={() => {
-                if (s.on && bridge.withdraw) {
-                  bridge.withdraw();
-                  set(status());
-                } else config({ on: !s.on });
-              }}
-            >
-              {s.on
-                ? l("Zaustavi praćenje", "Stop tracking")
-                : l("Uključi praćenje", "Start tracking")}
-            </button>
+            {!s.play && (
+              <button
+                disabled={
+                  !s.on &&
+                  (!s.apps.length || !s.granted || s.consented === false)
+                }
+                onClick={() => {
+                  if (s.on && bridge.withdraw) {
+                    bridge.withdraw();
+                    set(status());
+                  } else config({ on: !s.on });
+                }}
+              >
+                {s.on
+                  ? l("Zaustavi praćenje", "Stop tracking")
+                  : l("Uključi praćenje", "Start tracking")}
+              </button>
+            )}
             <h3>Poveži karticu sa računom</h3>
             <p>
               Izaberi izvor, poslednje četiri cifre kartice i račun. Ponovi za

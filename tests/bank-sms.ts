@@ -124,3 +124,26 @@ test("No automatic entry before consent, with conflicting mappings or during a c
   assert.notEqual(ingest(d, raw())?.state, "automatic");
   assert.equal(d.transactions.length, 0);
 });
+
+test("Play direct new SMS uses explicit new sender mapping, not old notification mapping", () => {
+  const { d, a, b } = setup();
+  const source = "sms:direct:ExampleBank";
+  assert.notEqual(ingest(d, { ...raw(), source })?.state, "automatic");
+  assert.equal(d.transactions.length, 0);
+  b.mappings.push({ source, last: "1234", account: a.id });
+  const e = ingest(d, {
+    ...raw("Karticom ****1234 iznos 72 RSD Maxi. Raspolozivo 300 RSD"),
+    source,
+  })!;
+  assert.equal(e.state, "automatic");
+  assert.equal(accountBalance(d, a), 92800);
+  const debit = ingest(d, {
+    ...raw(
+      "Evidentiran je odliv sa racuna u iznosu od 1500 RSD raspolozivo stanje 30000 RSD",
+    ),
+    source: "sms:direct:Posted",
+  })!;
+  assert.equal(debit.type, "debit");
+  assert.notEqual(debit.state, "automatic");
+  assert.equal(d.transactions.length, 1);
+});

@@ -19,6 +19,11 @@ on:
         required: true
         type: string
         default: '10001'
+      owner_export_reviewed:
+        description: 'Owner confirms applicable export compliance was reviewed; not an automatic legal certification'
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -62,6 +67,22 @@ jobs:
       - run: python3 tools/render-play-privacy.py --check
       - run: VITE_MONETRA_PLAY=1 npm run build
       - run: python3 tools/security.py
+      - name: Play mobile browser regression (synthetic bridge; not Android grant evidence)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/play-browser-qa"
+          source "$RUNNER_TEMP/play-browser-qa/bin/activate"
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+          mkdir -p "$RUNNER_TEMP/play-site"
+          ln -s "$PWD/dist" "$RUNNER_TEMP/play-site/Monetra"
+          python3 -m http.server 4175 --bind 127.0.0.1 --directory "$RUNNER_TEMP/play-site" > "$RUNNER_TEMP/play-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS http://127.0.0.1:4175/Monetra/ >/dev/null; then break; fi
+            sleep 1
+          done
+          TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_play_capture.py
       - run: bash tools/prepare-play-sdk.sh
       - name: Build and validate QA AAB with a disposable key (never upload to Play)
         run: |
@@ -96,7 +117,7 @@ jobs:
 
   signed-candidate:
     # Owner-operated only. Never access private upload credentials from PRs or unprotected branches.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && inputs.owner_export_reviewed == true
     needs: verify
     runs-on: ubuntu-24.04
     environment: play-upload-signing

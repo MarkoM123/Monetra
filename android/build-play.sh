@@ -30,8 +30,7 @@ mv "$work/base/AndroidManifest.xml" "$work/base/manifest/AndroidManifest.xml"
 rm -rf "$work/base/META-INF"
 # Compile only Play's distribution class. Direct installer and Release parser are excluded.
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" \
-  -d "$work/classes" android/MainActivity.java android/BankBridge.java android/BankListener.java \
-  android/Vault.java android/NotificationConsent.java android/play/Distribution.java
+  -d "$work/classes" android/MainActivity.java android/Vault.java android/play/*.java
 "$tools/d8" --min-api 26 --lib "$platform" --output "$work/base/dex" "$work"/classes/rs/monetra/personal/*.class
 (cd "$work/base" && zip -q -r "$work/base.zip" .)
 mkdir -p out-play
