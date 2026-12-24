@@ -1,9 +1,9 @@
 """Play web regression with a synthetic native bridge; does not simulate Android grants."""
-import os
+import os,pathlib
 from playwright.sync_api import sync_playwright,expect
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.getenv("CHROME") or None,args=["--no-sandbox"])
-    t=browser.new_page(viewport={"width":360,"height":800})
+    t=browser.new_page(viewport={"width":360,"height":800},device_scale_factor=3)
     t.set_default_timeout(6000)
     errors=[]
     t.on("pageerror",lambda e:errors.append(str(e)))
@@ -49,6 +49,10 @@ with sync_playwright() as p:
     t.evaluate("window.testSms=true")
     expect(t.locator("html")).to_have_attribute("data-ack","synthetic1",timeout=12000)
     expect(t.locator("summary").filter(has_text="Maxi")).to_have_count(1)
+    if os.getenv("PREVIEW_DIR"):
+        folder=pathlib.Path(os.environ["PREVIEW_DIR"]);folder.mkdir(parents=True,exist_ok=True)
+        t.locator("summary").filter(has_text="Maxi").scroll_into_view_if_needed()
+        t.screenshot(path=str(folder/"06-sms-review-synthetic.png"),animations="disabled")
     t.get_by_role("button",name="Zaustavi SMS",exact=True).click()
     expect(start_sms).to_be_disabled()
     expect(t.get_by_role("button",name="Zaustavi push",exact=True)).to_be_visible()

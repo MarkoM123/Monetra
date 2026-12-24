@@ -30,7 +30,7 @@ Uses standard OS/JCA and Web Crypto algorithms, not proprietary encryption, gene
 - EAR 740 (including 740.17): https://media.bis.gov/regulations/ear/740
 - BIS contact and counseling: https://www.bis.gov (use current official Contact/Encryption help channels).
 
-## Draft inquiry (not sent; confirm recipient and owner approval before sending)
+## Inquiry sent with owner's approval (24 December 2026)
 
 Subject: Export classification guidance — Serbian personal budgeting Android app using standard local encryption
 
@@ -45,4 +45,4 @@ Before certifying compliance in Google Play, could you advise what facts and pro
 Kind regards,
 Marko Milinkovic
 
-**Status:** inquiry not sent. Do not send real SMS data, keys or customer records. Written opinion/determination, any filings and owner review are pending.
+**Status:** inquiry sent on 24 December 2026 to the BIS Office of Exporter Services with owner approval; reply pending. No regulatory determination, exemption, certification or filing has been made. Do not send real SMS data, keys or customer records. Written guidance/determination as applicable, any required filings and owner review remain pending.

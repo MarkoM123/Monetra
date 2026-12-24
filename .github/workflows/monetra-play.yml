@@ -82,7 +82,15 @@ jobs:
             if curl -fsS http://127.0.0.1:4175/Monetra/ >/dev/null; then break; fi
             sleep 1
           done
-          TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_play_capture.py
+          TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" python tests/mobile_play_capture.py
+          node --import tsx tools/make-play-demo.mts "$RUNNER_TEMP/monetra-demo.json"
+          TEST_URL=http://127.0.0.1:4175/Monetra/ PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" DEMO_BACKUP="$RUNNER_TEMP/monetra-demo.json" python tests/play_store_previews.py
+          rm -f "$RUNNER_TEMP/monetra-demo.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Monetra-Play-listing-previews-not-for-submission
+          path: ${{ runner.temp }}/play-store-previews/
+          if-no-files-found: error
       - run: bash tools/prepare-play-sdk.sh
       - name: Build and validate QA AAB with a disposable key (never upload to Play)
         run: |

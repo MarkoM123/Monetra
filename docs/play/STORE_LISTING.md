@@ -53,3 +53,6 @@ sr: Prvi interni test: evidencija po računima, analiza potrošnje, budžeti i o
 - 1024 × 500 feature graphic: Monetra branding, no fake bank logo, awards or misleading claims.
 - At least two real phone screenshots (recommended 4–6: home, transactions, accounts/transfers, budgets, automation disclosure and review). Use only synthetic balances and merchants. Capture actual Play UI; do not remove FLAG_SECURE from production to enable screenshots. Use a controlled debug/test capture or emulator test fixture, then verify visual equivalence.
 - Verify Play Console's current file type, dimensions, screenshot count and localized metadata requirements. Do not upload unrelated screenshots or bank branding.
+
+## Pre-submission preview artifact
+The Play QA workflow generates `Monetra-Play-listing-previews-not-for-submission`, containing the existing 512×512 icon, a branded 1024×500 feature-graphic candidate, and phone-sized screenshots from the actual Play web build with a generated fictional EUR ledger. The separate SMS review image is from the synthetic bridge test; it is not proof of Android permission or delivery. The fixture and generator are test-only, never included in the shipping assets. Review visuals and reproduce/verify on the final real Android artifact before submission.

@@ -4,6 +4,7 @@
 
 ## A. Nalog i Play Console
 - [x] Personal developer account verifikovan; Create app dostupan, package rs.monetra.personal slobodan (24.12.2026). Aplikacija još nije kreirana.
+- [x] Upit BIS o enkripciji poslat uz izričito odobrenje vlasnika 24.12.2026; odgovor još nije stigao.
 - [ ] Vlasnik pregledao i potvrdio policy, Play App Signing i export deklaracije tek posle kvalifikovane klasifikacije (EXPORT_CLASSIFICATION.md).
 - [ ] Odobrenje Google-a za restricted RECEIVE_SMS: SMS-based money management (SMS_PERMISSION_REQUEST.md). Bez odobrenja nema SMS release-a i nema fallback-a na SMS notifikacije.
 - [ ] Create app: Monetra, App, Finance, predlog free, English (US), srpski prevod. Potvrditi izbor vlasnika.
