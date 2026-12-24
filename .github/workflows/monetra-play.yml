@@ -14,6 +14,10 @@ on:
       - '.github/workflows/monetra-play.yml'
   workflow_dispatch:
     inputs:
+      recipient_cert:
+        description: 'Base64 DER public RSA certificate for private artifact delivery (never enter a private key)'
+        required: true
+        type: string
       version_code:
         description: 'Unique increasing Play versionCode (>=10001); never reuse a published code'
         required: true
@@ -123,7 +127,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected
     needs: verify
     runs-on: ubuntu-24.04
-    environment: play-upload-signing
+    environment: production-signing
     permissions:
       contents: read
     steps:
@@ -155,8 +159,9 @@ jobs:
       - run: bash tools/prepare-play-sdk.sh
       - name: Sign and validate Full AAB for manual Internal testing upload
         env:
-          KEY_B64: ${{ secrets.MONETRA_PLAY_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.MONETRA_PLAY_STORE_PASSWORD }}
+          KEY_B64: ${{ secrets.MONETRA_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.MONETRA_STORE_PASSWORD }}
+          RECIPIENT_CERT: ${{ inputs.recipient_cert }}
           VERSION_CODE: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
@@ -168,11 +173,16 @@ jobs:
           trap 'rm -f "$KEYSTORE"' EXIT
           printf '%s' "$KEY_B64" | base64 -d > "$KEYSTORE"
           unset KEY_B64
-          bash android/build-play.sh
-          printf '%s\n' "$GITHUB_SHA" "$VERSION_CODE" "$VERSION_NAME" "$(date -u +%FT%TZ)" > out-play/provenance.txt
+          printf '%s' "$RECIPIENT_CERT" | base64 -d | openssl x509 -inform DER -out "$RUNNER_TEMP/recipient.pem"
+          keytool -exportcert -alias monetra -keystore "$KEYSTORE" -storepass:env STORE_PASSWORD | sha256sum | grep -q '^c7c662803f112b04117b7b73dc22984b037607ee49a22223b9baaceb55a530de '
+          UPLOAD_ALIAS=monetra bash android/build-play.sh
+          mkdir -p private-delivery
+          openssl cms -encrypt -binary -aes-256-cbc -in out-play/Monetra.aab -outform DER -out private-delivery/Monetra.aab.cms -recip "$RUNNER_TEMP/recipient.pem" -keyopt rsa_padding_mode:oaep
+          cp out-play/{Monetra.aab.sha256,upload-certificate.txt,manifest.xml} private-delivery/
+          printf '%s\n' "$GITHUB_SHA" "$VERSION_CODE" "$VERSION_NAME" "$(date -u +%FT%TZ)" > private-delivery/provenance.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Monetra-Full-Play-signed-candidate
-          path: out-play/
+          path: private-delivery/
           retention-days: 7
           if-no-files-found: error

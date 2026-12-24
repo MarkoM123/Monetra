@@ -36,7 +36,7 @@ javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-
 mkdir -p out-play
 java -jar "$BUNDLETOOL_JAR" build-bundle --modules="$work/base.zip" --output="$work/unsigned.aab"
 jarsigner -keystore "$KEYSTORE" -storetype PKCS12 -storepass:env STORE_PASSWORD -keypass:env STORE_PASSWORD \
-  -sigalg SHA256withRSA -digestalg SHA-256 -signedjar out-play/Monetra.aab "$work/unsigned.aab" monetra-play
+  -sigalg SHA256withRSA -digestalg SHA-256 -signedjar out-play/Monetra.aab "$work/unsigned.aab" "${UPLOAD_ALIAS:-monetra-play}"
 jarsigner -verify out-play/Monetra.aab
 java -jar "$BUNDLETOOL_JAR" validate --bundle=out-play/Monetra.aab
 java -jar "$BUNDLETOOL_JAR" dump manifest --bundle=out-play/Monetra.aab --module=base > out-play/manifest.xml
