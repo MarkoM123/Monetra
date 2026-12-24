@@ -95,7 +95,9 @@ export const emptyData = () => normalize(initial());
 export function accountBalance(d: Data, a: Account, asOf = today()) {
   let n = a.opened <= asOf ? a.opening : 0;
   const entries: number[] = [n];
-  for(const c of a.checks||[]) if(c.action==="adjust"&&c.date<=asOf)entries.push(c.bank-c.ledger);
+  for (const c of a.checks || [])
+    if (c.action === "adjust" && c.date <= asOf)
+      entries.push(c.bank - c.ledger);
   for (const t of d.transactions.filter((t) => t.date <= asOf)) {
     if (t.account === a.id) {
       if (t.type === "in") entries.push(t.amount);
@@ -114,7 +116,8 @@ export function accountBalance(d: Data, a: Account, asOf = today()) {
 }
 export function balanceHistory(d: Data, a: Account, asOf = today()) {
   const dates = new Set([
-    a.opened,...(a.checks||[]).map(x=>x.date),
+    a.opened,
+    ...(a.checks || []).map((x) => x.date),
     ...d.transactions
       .filter((t) => t.account === a.id || t.transfer?.to === a.id)
       .map((t) => t.date),
@@ -225,13 +228,25 @@ export function portfolio(d: Data, asOf = today()) {
     missing,
   };
 }
-export const included=(a:Account)=>!a.archived&&a.type!=="credit"&&(a.included??!["investment","other"].includes(a.type));
-export function availableAt(d:Data,asOf=today()){
-return sum(d.accounts.filter(included).map(a=>convert(d.settings,{amount:accountBalance(d,a,asOf),currency:a.currency,fx:snapshot(d,asOf)})))}
-export function cashSummary(d: Data) {
-  const active = d.accounts.filter((a) =>
-    included(a),
+export const included = (a: Account) =>
+  !a.archived &&
+  a.type !== "credit" &&
+  (a.included ?? !["investment", "other"].includes(a.type));
+export function availableAt(d: Data, asOf = today()) {
+  return sum(
+    d.accounts
+      .filter(included)
+      .map((a) =>
+        convert(d.settings, {
+          amount: accountBalance(d, a, asOf),
+          currency: a.currency,
+          fx: snapshot(d, asOf),
+        }),
+      ),
   );
+}
+export function cashSummary(d: Data) {
+  const active = d.accounts.filter((a) => included(a));
   const accountValue = (a: Account) =>
     convert(d.settings, {
       currency: a.currency,

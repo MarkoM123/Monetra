@@ -39,7 +39,7 @@ export function balanceChecks(d: Data) {
   const latest = new Map<string, Evidence>();
   const postedAt = new Map<string, number>();
   for (const e of d.inbox?.events || []) {
-    if (e.source==="statement") continue;
+    if (e.source === "statement") continue;
     if (e.posted)
       postedAt.set(
         e.posted,
@@ -64,7 +64,7 @@ export function balanceChecks(d: Data) {
     if (
       !event?.available ||
       account.archived ||
-      !["checking", "savings","foreign","wallet"].includes(account.type) ||
+      !["checking", "savings", "foreign", "wallet"].includes(account.type) ||
       account.opened > event.date ||
       account.currency !== event.available.currency
     )
@@ -87,7 +87,16 @@ export function balanceChecks(d: Data) {
       )
     )
       return [];
-    const ledger = accountBalance({ ...d, transactions }, {...account, checks:account.checks?.filter(c=>c.at<=event.time||c.event===event.id)}, event.date);
+    const ledger = accountBalance(
+      { ...d, transactions },
+      {
+        ...account,
+        checks: account.checks?.filter(
+          (c) => c.at <= event.time || c.event === event.id,
+        ),
+      },
+      event.date,
+    );
     const difference = event.available.amount - ledger;
     if (!Number.isSafeInteger(difference)) return [];
     return [
@@ -98,7 +107,8 @@ export function balanceChecks(d: Data) {
         ledger,
         difference,
         alert:
-          Math.abs(difference) > (account.tolerance||0) && event.available.reviewedDifference !== difference,
+          Math.abs(difference) > (account.tolerance || 0) &&
+          event.available.reviewedDifference !== difference,
         recent: transactions
           .sort((x, y) => y.date.localeCompare(x.date) || y.created - x.created)
           .slice(0, 10),

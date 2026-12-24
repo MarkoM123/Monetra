@@ -6,10 +6,13 @@ import { ingest, options, book, previewMessage } from "./inbox";
 import { type Evidence, type Tx, uid } from "./model";
 import { type Raw } from "./detect";
 import { parseMoney } from "./finance";
-import { accountBalance,snapshot } from "./ledger";
+import { accountBalance, snapshot } from "./ledger";
 const bridge = window.BankInbox;
 type Status = {
-interval?:number;lastEvent?:number;notifications?:boolean;alerts?:boolean;
+  interval?: number;
+  lastEvent?: number;
+  notifications?: boolean;
+  alerts?: boolean;
   apps: string[];
   sms?: string;
   play?: boolean;
@@ -27,22 +30,24 @@ interval?:number;lastEvent?:number;notifications?:boolean;alerts?:boolean;
   error: boolean;
   expired: boolean;
 };
-export const status = (): Status => JSON.parse(bridge?.status() || '{"apps":[]}');
+export const status = (): Status =>
+  JSON.parse(bridge?.status() || '{"apps":[]}');
 export function Monitor() {
   const { d, save, go, l } = useApp(),
     [label, set] = useState("");
   useEffect(() => {
     if (!bridge) return;
-    let projected=false;
+    let projected = false;
     let busy = false;
     async function tick() {
       if (busy || !bridge || document.hidden) return;
       busy = true;
       try {
-        const target=bridge.review?.()
-        if(target&&d.accounts.some(a=>a.id===target))go("details",{account:target})
+        const target = bridge.review?.();
+        if (target && d.accounts.some((a) => a.id === target))
+          go("details", { account: target });
         const s = status();
-        if(!s.alerts)projected=false;
+        if (!s.alerts) projected = false;
         set(
           (s.on
             ? (
@@ -58,15 +63,31 @@ export function Monitor() {
         );
         if (!s.on || !s.granted) return;
         const rows: Raw[] = JSON.parse(bridge.batch());
-        if(!rows.length&&s.alerts&&!projected){
-         const projection=(d.inbox?.mappings||[]).flatMap(r=>{
-           const a=d.accounts.find(a=>a.id===r.account)
-           if(!a||!s.apps.includes(r.source)||!r.last||a.archived||a.currency!=="RSD"||!["checking","foreign","savings"].includes(a.type))return []
-           return [{...r,balance:accountBalance(d,a),tolerance:a.tolerance||0}]
-         })
-         bridge.project?.(JSON.stringify(projection))
-         for(const c of balanceChecks(d))if(c.alert&&Date.now()-c.event.time<86400000)bridge.mismatch?.(c.account.id)
-         projected=true
+        if (!rows.length && s.alerts && !projected) {
+          const projection = (d.inbox?.mappings || []).flatMap((r) => {
+            const a = d.accounts.find((a) => a.id === r.account);
+            if (
+              !a ||
+              !s.apps.includes(r.source) ||
+              !r.last ||
+              a.archived ||
+              a.currency !== "RSD" ||
+              !["checking", "foreign", "savings"].includes(a.type)
+            )
+              return [];
+            return [
+              {
+                ...r,
+                balance: accountBalance(d, a),
+                tolerance: a.tolerance || 0,
+              },
+            ];
+          });
+          bridge.project?.(JSON.stringify(projection));
+          for (const c of balanceChecks(d))
+            if (c.alert && Date.now() - c.event.time < 86400000)
+              bridge.mismatch?.(c.account.id);
+          projected = true;
         }
         if (
           rows.length &&
@@ -85,7 +106,7 @@ export function Monitor() {
     const timer = setInterval(tick, 5000);
     return () => clearInterval(timer);
   }, [save]);
-  if(!bridge)return null;
+  if (!bridge) return null;
   const alerts = balanceChecks(d).filter((c) => c.alert).length;
   return (
     <button onClick={() => go("inbox")}>
@@ -94,8 +115,7 @@ export function Monitor() {
           {l("Proveri stanje", "Check balances")} ({alerts}) ·{" "}
         </strong>
       )}
-      {label && label + " · "}{" "}
-      {l("Automatika", "Automation")} (
+      {label && label + " · "} {l("Automatika", "Automation")} (
       {d.inbox?.events.filter((e) =>
         ["review", "duplicate", "unknown"].includes(e.state),
       ).length || 0}
@@ -460,13 +480,62 @@ export function Inbox() {
   return (
     <>
       <BalanceReview />
-      {bridge?.alerts&&<section><h2>{l("Lokalna upozorenja","Local alerts")}</h2>
-      <p>{l("Upozorenje bez iznosa za moguću razliku stanja. Za pozadinsku proveru čuvamo zaštićeni sažetak povezanih RSD računa. Android može ograničiti pristup. Dozvole menjate u Podešavanjima aplikacije.","Private prompts for possible discrepancies. Background checks keep a protected summary of linked RSD accounts. Android may restrict access. Review permissions in app settings.")}</p>
-      <small>{s.notifications?l("Dozvoljeno","Allowed"):l("Bez dozvole · proverite Android podešavanja","No permission · check Android Settings")} · {s.lastEvent?new Date(s.lastEvent).toLocaleString():l("Bez događaja","No events")}</small>
-      <form onSubmit={e=>{e.preventDefault();bridge.alerts?.(true,Number(new FormData(e.currentTarget).get("interval")),d.settings.lang)}}>
-      <label>{l("Razmak u minutima","Minimum interval in minutes")}<input type="number" name="interval" defaultValue={s.interval||60} min="5" max="1440" required/></label>
-      <button>{l("Uključi ili ažuriraj upozorenja","Enable or update alerts")}</button>
-      {s.alerts&&<button type="button" onClick={()=>bridge.alerts?.(false,60,d.settings.lang)}>{l("Isključi upozorenja","Disable alerts")}</button>}</form></section>}
+      {bridge?.alerts && (
+        <section>
+          <h2>{l("Lokalna upozorenja", "Local alerts")}</h2>
+          <p>
+            {l(
+              "Upozorenje bez iznosa za moguću razliku stanja. Za pozadinsku proveru čuvamo zaštićeni sažetak povezanih RSD računa. Android može ograničiti pristup. Dozvole menjate u Podešavanjima aplikacije.",
+              "Private prompts for possible discrepancies. Background checks keep a protected summary of linked RSD accounts. Android may restrict access. Review permissions in app settings.",
+            )}
+          </p>
+          <small>
+            {s.notifications
+              ? l("Dozvoljeno", "Allowed")
+              : l(
+                  "Bez dozvole · proverite Android podešavanja",
+                  "No permission · check Android Settings",
+                )}{" "}
+            ·{" "}
+            {s.lastEvent
+              ? new Date(s.lastEvent).toLocaleString()
+              : l("Bez događaja", "No events")}
+          </small>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              bridge.alerts?.(
+                true,
+                Number(new FormData(e.currentTarget).get("interval")),
+                d.settings.lang,
+              );
+            }}
+          >
+            <label>
+              {l("Razmak u minutima", "Minimum interval in minutes")}
+              <input
+                type="number"
+                name="interval"
+                defaultValue={s.interval || 60}
+                min="5"
+                max="1440"
+                required
+              />
+            </label>
+            <button>
+              {l("Uključi ili ažuriraj upozorenja", "Enable or update alerts")}
+            </button>
+            {s.alerts && (
+              <button
+                type="button"
+                onClick={() => bridge.alerts?.(false, 60, d.settings.lang)}
+              >
+                {l("Isključi upozorenja", "Disable alerts")}
+              </button>
+            )}
+          </form>
+        </section>
+      )}
       <section>
         <h2>{l("Automatske transakcije", "Automatic transactions")}</h2>
         {bridge ? (

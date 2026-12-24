@@ -26,16 +26,21 @@ function useFinish() {
       open(null);
   };
 }
-export function Entry({ tx, rule, kind,initial,account,observed }: Editor) {
+export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
   const { d, s, m, l, methods, types } = useApp(),
     finish = useFinish();
   const old = tx || rule;
-  const [type, set] = useState<Tx["type"]>(old?.type || initial||"out"),
-    [curr, setCurr] = useState(old?.currency || d.accounts.find(a=>a.id===account)?.currency||s.currency),
+  const [type, set] = useState<Tx["type"]>(old?.type || initial || "out"),
+    [curr, setCurr] = useState(
+      old?.currency ||
+        d.accounts.find((a) => a.id === account)?.currency ||
+        s.currency,
+    ),
     [destination, setDest] = useState(old?.transfer?.to || ""),
     [repeat, toggle] = useState(kind === "rule");
   const start =
-    tx?.date || observed?.date||
+    tx?.date ||
+    observed?.date ||
     rule?.start ||
     (m === period(today(), s.first) ? today() : at(m, s.first));
   return (
@@ -65,7 +70,11 @@ export function Entry({ tx, rule, kind,initial,account,observed }: Editor) {
           method: +get(f, "method"),
           notes: get(f, "notes"),
           tags: get(f, "tags"),
-          account: get(f,"account")||d.cards?.find(c=>c.id===get(f,"card"))?.account||undefined, cardId:get(f,"card")||undefined,
+          account:
+            get(f, "account") ||
+            d.cards?.find((c) => c.id === get(f, "card"))?.account ||
+            undefined,
+          cardId: get(f, "card") || undefined,
           transfer:
             type === "move" && destination
               ? {
@@ -145,7 +154,7 @@ export function Entry({ tx, rule, kind,initial,account,observed }: Editor) {
               ...item,
               date,
               auto: tx?.auto || null,
-              created: tx?.created || observed?.time|| Date.now(),
+              created: tx?.created || observed?.time || Date.now(),
               fx: (() => {
                 const fx: Fx =
                   tx?.fx && tx.date === date
@@ -195,14 +204,29 @@ export function Entry({ tx, rule, kind,initial,account,observed }: Editor) {
       <label>
         {l("Račun", "Account")}
         <select
-          name="account" onChange={e=>{const card=e.currentTarget.form?.elements.namedItem("card") as HTMLSelectElement|null;if(card)card.value=""}}
+          name="account"
+          onChange={(e) => {
+            const card = e.currentTarget.form?.elements.namedItem(
+              "card",
+            ) as HTMLSelectElement | null;
+            if (card) card.value = "";
+          }}
           key={curr}
-          defaultValue={old?.account || account || (d.accounts.filter(a=>a.currency===curr&&!a.archived).length===1?d.accounts.find(a=>a.currency===curr&&!a.archived)?.id:"")}
-          required={(type === "move" && (!tx || !!tx.transfer))||d.accounts.filter(a=>a.currency===curr&&!a.archived).length>1}
+          defaultValue={
+            old?.account ||
+            account ||
+            (d.accounts.filter((a) => a.currency === curr && !a.archived)
+              .length === 1
+              ? d.accounts.find((a) => a.currency === curr && !a.archived)?.id
+              : "")
+          }
+          required={
+            (type === "move" && (!tx || !!tx.transfer)) ||
+            d.accounts.filter((a) => a.currency === curr && !a.archived)
+              .length > 1
+          }
         >
-          <option value="">
-            {l("Izaberi račun", "Select account")}
-          </option>
+          <option value="">{l("Izaberi račun", "Select account")}</option>
           {d.accounts
             .filter(
               (a) =>
@@ -215,7 +239,39 @@ export function Entry({ tx, rule, kind,initial,account,observed }: Editor) {
             ))}
         </select>
       </label>
-{d.cards?.length?<label>{l("Kartica (opciono)","Card (optional)")}<select key={curr+"card"} name="card" defaultValue={old?.cardId||""} onChange={e=>{const c=d.cards?.find(x=>x.id===e.target.value);if(c)(e.currentTarget.form?.elements.namedItem("account") as HTMLSelectElement).value=c.account}}><option value="">—</option>{d.cards.filter(c=>d.accounts.some(a=>a.id===c.account&&a.currency===curr&&!a.archived)).map(c=><option key={c.id} value={c.id}>{c.name} ••{c.last}</option>)}</select></label>:null}
+      {d.cards?.length ? (
+        <label>
+          {l("Kartica (opciono)", "Card (optional)")}
+          <select
+            key={curr + "card"}
+            name="card"
+            defaultValue={old?.cardId || ""}
+            onChange={(e) => {
+              const c = d.cards?.find((x) => x.id === e.target.value);
+              if (c)
+                (
+                  e.currentTarget.form?.elements.namedItem(
+                    "account",
+                  ) as HTMLSelectElement
+                ).value = c.account;
+            }}
+          >
+            <option value="">—</option>
+            {d.cards
+              .filter((c) =>
+                d.accounts.some(
+                  (a) =>
+                    a.id === c.account && a.currency === curr && !a.archived,
+                ),
+              )
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ••{c.last}
+                </option>
+              ))}
+          </select>
+        </label>
+      ) : null}
       {type === "move" && (
         <>
           <label>

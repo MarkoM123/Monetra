@@ -18,7 +18,7 @@ import {
 import { commit } from "./db";
 import { Context, format, type Save, type Editor, type Filter } from "./ui";
 import { Entry, OtherEditor } from "./editors";
-import {Core, count} from "./Core";
+import { Core, count } from "./Core";
 import { Budgets, Categories, History, Rules, Goals } from "./pages";
 import { Accounts, Portfolio } from "./wealth";
 import { Preferences } from "./settings";
@@ -35,13 +35,24 @@ const nav = [
   "categories",
   "accounts",
   "portfolio",
-  "inbox","profile","setup","alerts","details","cards","newAccount","statements",
+  "inbox",
+  "profile",
+  "setup",
+  "alerts",
+  "details",
+  "cards",
+  "newAccount",
+  "statements",
 ];
 const read = () =>
   nav.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
 function App() {
   const [state, set] = useState<Awaited<ReturnType<typeof commit>>>(),
-    [page, route] = useState(()=>window.MonetraNative&&!location.hash&&!localStorage.getItem("guided2")?"setup":read()),
+    [page, route] = useState(() =>
+      window.MonetraNative && !location.hash && !localStorage.getItem("guided2")
+        ? "setup"
+        : read(),
+    ),
     [filter, filterBy] = useState<Filter>({}),
     [editor, open] = useState<Editor | null>(null),
     [selected, select] = useState(""),
@@ -79,7 +90,8 @@ function App() {
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.lang = l("sr-Latn", "en");
   const go = (p: string, f: Filter = {}) => {
-    if(f.account)sessionStorage.setItem("detail",f.account);filterBy(f);
+    if (f.account) sessionStorage.setItem("detail", f.account);
+    filterBy(f);
     location.hash = p;
   };
   const save: Save = async (edit) => {
@@ -100,7 +112,8 @@ function App() {
       return false;
     }
   };
-  const tabs=["home","history","analytics","profile"]; const icons=[House,ArrowLeftRight,ChartColumn,UserRound];
+  const tabs = ["home", "history", "analytics", "profile"];
+  const icons = [House, ArrowLeftRight, ChartColumn, UserRound];
   const labels = l(
     ["Početna", "Transakcije", "Analiza", "Profil"].join("|"),
     "Home|Activity|Insights|Profile",
@@ -125,8 +138,17 @@ function App() {
               Monetra
             </div>
           )}
-          <button aria-label={l("Upozorenja","Alerts")} onClick={()=>go("alerts")}><Bell/>{count(d,m)||""}</button>
-          <button aria-label={l("Profil","Profile")} onClick={() => go("profile")}>
+          <button
+            aria-label={l("Upozorenja", "Alerts")}
+            onClick={() => go("alerts")}
+          >
+            <Bell />
+            {count(d, m) || ""}
+          </button>
+          <button
+            aria-label={l("Profil", "Profile")}
+            onClick={() => go("profile")}
+          >
             <UserRound />
           </button>
         </header>
@@ -184,8 +206,22 @@ function App() {
         )}
         {page === "inbox" ? (
           <Inbox />
-        ) : ["home","analytics","setup","alerts","profile","details","cards","newAccount","statements"].includes(page) ? (
-          <Core key={page} page={page} account={filter.account||sessionStorage.getItem("detail")||""}/>
+        ) : [
+            "home",
+            "analytics",
+            "setup",
+            "alerts",
+            "profile",
+            "details",
+            "cards",
+            "newAccount",
+            "statements",
+          ].includes(page) ? (
+          <Core
+            key={page}
+            page={page}
+            account={filter.account || sessionStorage.getItem("detail") || ""}
+          />
         ) : page === "history" ? (
           <History key={JSON.stringify(filter)} filter={filter} />
         ) : page === "budgets" ? (
@@ -213,18 +249,20 @@ function App() {
           <Plus size={30} />
         </button>
       )}
-      {page!=="setup"&&<nav>
-        {icons.map((Icon, i) => (
-          <button
-            key={i}
-            className={page === tabs[i] ? "active" : ""}
-            onClick={() => go(tabs[i])}
-          >
-            <Icon size={22} />
-            {labels[i]}
-          </button>
-        ))}
-      </nav>}
+      {page !== "setup" && (
+        <nav>
+          {icons.map((Icon, i) => (
+            <button
+              key={i}
+              className={page === tabs[i] ? "active" : ""}
+              onClick={() => go(tabs[i])}
+            >
+              <Icon size={22} />
+              {labels[i]}
+            </button>
+          ))}
+        </nav>
+      )}
       {editor &&
         (editor.kind === "tx" || editor.kind === "rule" ? (
           <Entry {...editor} />
