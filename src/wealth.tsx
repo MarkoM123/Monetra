@@ -58,40 +58,44 @@ export function Accounts({
   return (
     <>
       <section>
-        <h2>{l("Računi", "Accounts")}</h2>
-        <Line
-          a={l("Likvidna sredstva", "Liquid balances")}
-          b={money(summary.cash)}
-        />
-        <Line
-          a={l("Rezervisano za ciljeve", "Allocated goals")}
-          b={money(summary.allocated)}
-        />
-        <Line
-          a={l("Nerezervisano", "Unallocated cash")}
-          b={money(summary.available)}
-        />
-        <Line
-          a={l("Neto imovina (evidentirana)", "Recorded net worth")}
-          b={money(summary.netWorth)}
-        />
-        <small>
-          {l(
-            "Stanja uključuju evidentirane račune i procenjeni portfolio. Nepoznati kursevi ili vrednosti prikazuju —. Kreditne obaveze unosite kao negativno stanje. Istorijski početni saldo je 0 dok ga ne unesete.",
-            "Recorded accounts plus valued portfolio. Unknown rates or valuations show —. Enter credit debt as a negative balance. Migrated opening balance is zero until reconciled.",
-          )}
-        </small>
-        <button
-          onClick={() => {
-            setEdit(null);
-            add(true);
-          }}
-        >
-          + {l("Novi račun", "New account")}
-        </button>
-        <button onClick={() => go("portfolio")}>
-          {l("Portfolio", "Portfolio")}
-        </button>
+        {setup ? (
+          <p>
+            {l(
+              "Dodaj odvojeno svaki račun i gotovinu. Upiši koliko novca imaš na svakom i na koji datum. Za dug koristi znak minus. Sačuvaj svaki račun pre nastavka.",
+              "Add each account and cash separately. Enter each balance and its date. Use a negative amount for debt. Save each account before continuing.",
+            )}
+          </p>
+        ) : (
+          <>
+            <h2>{l("Računi", "Accounts")}</h2>
+            <Line
+              a={l(
+                "Ukupno na izabranim računima",
+                "Total in selected accounts",
+              )}
+              b={money(summary.cash)}
+            />
+            <small>
+              {l(
+                "Za svaki račun ili gotovinu unesi stanje samo jednom. Novac koji preneseš između računa nije trošak.",
+                "Enter each balance once. Moving money between your accounts is a transfer.",
+              )}
+            </small>
+          </>
+        )}
+        {!adding && (
+          <button
+            onClick={() => {
+              setEdit(null);
+              add(true);
+            }}
+          >
+            + {l("Novi račun", "New account")}
+          </button>
+        )}
+        {!setup && d.settings.portfolioWidget && (
+          <button onClick={() => go("portfolio")}>Portfolio</button>
+        )}
       </section>
       {!setup && (
         <>
@@ -161,64 +165,81 @@ export function Accounts({
             <input
               name="name"
               required
-              placeholder={l("Naziv", "Name")}
+              placeholder={l(
+                "Naziv, npr. Plata ili Gotovina",
+                "Name, e.g. Salary or Cash",
+              )}
               defaultValue={edit?.name}
             />
             <input
               name="institution"
               maxLength={80}
-              placeholder={l("Banka", "Institution")}
+              placeholder={l("Banka (opciono)", "Bank (optional)")}
               defaultValue={edit?.institution}
             />
-            <div className="pair">
-              <label>
-                {l("Ikonica", "Icon")}
-                <select name="icon" defaultValue={edit?.icon || "🏦"}>
-                  {["🏦", "💳", "👛", "💵", "💰", "📈"].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {l("Boja", "Color")}
+            <details>
+              <summary>
+                {l(
+                  "Boja, ikonica i prikaz u zbiru",
+                  "Color, icon and inclusion in total",
+                )}
+              </summary>
+              <div className="pair">
+                <label>
+                  {l("Ikonica", "Icon")}
+                  <select name="icon" defaultValue={edit?.icon || "🏦"}>
+                    {["🏦", "💳", "👛", "💵", "💰", "📈"].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {l("Boja", "Color")}
+                  <input
+                    type="color"
+                    name="color"
+                    defaultValue={edit?.color || "#48d7b0"}
+                  />
+                </label>
+              </div>
+              <label className="check">
                 <input
-                  type="color"
-                  name="color"
-                  defaultValue={edit?.color || "#48d7b0"}
+                  type="checkbox"
+                  name="included"
+                  defaultChecked={
+                    edit?.included ??
+                    (!edit ||
+                      !["credit", "investment", "other"].includes(edit.type))
+                  }
                 />
+                {l(
+                  "Uključi u raspoloživo (bez kredita)",
+                  "Include in available funds (except credit)",
+                )}
               </label>
-            </div>
-            <label className="check">
-              <input
-                type="checkbox"
-                name="included"
-                defaultChecked={
-                  edit?.included ??
-                  (!edit ||
-                    !["credit", "investment", "other"].includes(edit.type))
-                }
-              />
-              {l(
-                "Uključi u raspoloživo (bez kredita)",
-                "Include in available funds (except credit)",
-              )}
+            </details>
+            <label>
+              {l("Vrsta računa", "Account type")}
+              <select name="type" defaultValue={edit?.type || "checking"}>
+                {accountTypes.map((x, i) => (
+                  <option key={x} value={x}>
+                    {l(localeTypes[i], x)}
+                  </option>
+                ))}
+              </select>
             </label>
-            <select name="type" defaultValue={edit?.type || "checking"}>
-              {accountTypes.map((x, i) => (
-                <option key={x} value={x}>
-                  {l(localeTypes[i], x)}
-                </option>
-              ))}
-            </select>
-            <select
-              disabled={!!edit}
-              name="currency"
-              defaultValue={edit?.currency || d.settings.currency}
-            >
-              {currencies.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
+            <label>
+              {l("Valuta", "Currency")}
+              <select
+                disabled={!!edit}
+                name="currency"
+                defaultValue={edit?.currency || d.settings.currency}
+              >
+                {currencies.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
             <label>
               {l(
                 "Početno stanje (može biti negativno)",
@@ -246,49 +267,58 @@ export function Accounts({
           </form>
         </section>
       )}
-      {d.accounts.map((a) => (
-        <section key={a.id}>
-          <h3>
-            {a.name} · {a.currency}
-            {a.archived ? " (×)" : ""}
-          </h3>
-          <Line a={a.type} b={money(accountBalance(d, a), a.currency)} />
-          <button
-            onClick={() => {
-              setEdit(a);
-              add(true);
-            }}
-          >
-            {l("Izmeni", "Edit")}
-          </button>
-          <button
-            onClick={() =>
-              save((data) => {
-                const acc = data.accounts.find((x) => x.id === a.id)!;
-                acc.archived = !a.archived;
-                if (acc.archived) acc.default = false;
-              })
-            }
-          >
-            {a.archived
-              ? l("Aktiviraj", "Unarchive")
-              : l("Arhiviraj", "Archive")}
-          </button>
-          <details>
-            <summary>{l("Istorija stanja", "Balance history")}</summary>
-            {balanceHistory(d, a)
-              .slice(-100)
-              .reverse()
-              .map((x) => (
-                <Line
-                  key={x.date}
-                  a={date(x.date)}
-                  b={money(x.balance, a.currency)}
-                />
-              ))}
-          </details>
-        </section>
-      ))}
+      {d.accounts
+        .filter((a) => !setup || !a.archived)
+        .map((a) => (
+          <section key={a.id}>
+            <h3>
+              {a.name} · {a.currency}
+              {a.archived ? " (×)" : ""}
+            </h3>
+            <Line
+              a={l(localeTypes[accountTypes.indexOf(a.type)], a.type)}
+              b={money(accountBalance(d, a), a.currency)}
+            />
+            <button
+              onClick={() => {
+                setEdit(a);
+                add(true);
+              }}
+            >
+              {l("Izmeni", "Edit")}
+            </button>
+            {!setup && (
+              <>
+                <button
+                  onClick={() =>
+                    save((data) => {
+                      const acc = data.accounts.find((x) => x.id === a.id)!;
+                      acc.archived = !a.archived;
+                      if (acc.archived) acc.default = false;
+                    })
+                  }
+                >
+                  {a.archived
+                    ? l("Aktiviraj", "Unarchive")
+                    : l("Arhiviraj", "Archive")}
+                </button>
+                <details>
+                  <summary>{l("Istorija stanja", "Balance history")}</summary>
+                  {balanceHistory(d, a)
+                    .slice(-100)
+                    .reverse()
+                    .map((x) => (
+                      <Line
+                        key={x.date}
+                        a={date(x.date)}
+                        b={money(x.balance, a.currency)}
+                      />
+                    ))}
+                </details>
+              </>
+            )}
+          </section>
+        ))}
     </>
   );
 }
@@ -586,19 +616,13 @@ export function Intelligence() {
         b={money(r.forecastSavings)}
       />
       <Line
-        a={l("Prethodni mesec (isti broj dana)", "Previous month (same days)")}
-        b={r.prev ? money(r.prev.expense) : "—"}
-      />
-      <Line
-        a={l("Prošla godina (isti broj dana)", "Prior year (same days)")}
-        b={r.year ? money(r.year.expense) : "—"}
-      />
-      <Line
         a={l("Slobodna sredstva posle ciljeva", "Unallocated cash")}
         b={money(c.available)}
       />
       <button onClick={() => go("accounts")}>{l("Računi", "Accounts")}</button>
-      <button onClick={() => go("portfolio")}>Portfolio</button>
+      {d.settings.portfolioWidget && (
+        <button onClick={() => go("portfolio")}>Portfolio</button>
+      )}
       <details>
         <summary>{l("Predstojeća ponavljanja", "Upcoming payments")}</summary>
         {r.upcoming.map((x) => (

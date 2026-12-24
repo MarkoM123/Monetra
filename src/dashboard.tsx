@@ -52,17 +52,7 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
     groups = aggregate(d, ts);
   const b = d.budgets.find((x) => x.month === m && !x.category),
     used = b ? (spent(d, ts, null, b.currency) / b.amount) * 100 : null;
-  const prev = rows(d, shift(m, -1)),
-    before = totals(s, prev).expense;
-  const current = period(today(), s.first),
-    start = at(m, s.first),
-    end = at(shift(m, 1), s.first);
-  const elapsed =
-    m > current
-      ? 0
-      : m === current
-        ? days(start, today()) + 1
-        : days(start, end);
+  const start = at(m, s.first);
   const out = ts.filter((t) => t.type === "out");
   const largest = out.sort((a, b) => convert(s, b) - convert(s, a))[0];
   function peak(week: boolean) {
@@ -76,18 +66,6 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
     const best = [...map].sort((a, b) => b[1] - a[1])[0];
     return best ? best[0] + " · " + money(best[1]) : "—";
   }
-  const prior = aggregate(d, prev);
-  const insights = groups.flatMap((g) => {
-    const p = prior.find((a) => a.cat.id === g.cat.id);
-    if (!p || p.value >= g.value || !p.value) return [];
-    const change = ((g.value - p.value) / p.value) * 100;
-    return [
-      g.cat.name +
-        " +" +
-        pct(change) +
-        (change >= 50 ? l(" · veći rast", " · large increase") : ""),
-    ];
-  });
   return (
     <>
       <div className="printonly">
@@ -245,23 +223,6 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
                 a={l("Najveća kategorija", "Top category")}
                 b={groups[0].cat.name}
               />
-              {before > 0 && (
-                <>
-                  <Line
-                    a={l("Promena rashoda", "Expense change")}
-                    b={pct(((expense - before) / before) * 100)}
-                  />
-                  {insights.map((v, i) => (
-                    <p key={i}>{v}</p>
-                  ))}
-                  <small>
-                    {l(
-                      "Poređenje sa prethodnim mesecom prema unetim stavkama. Periodi mogu biti nepotpuni.",
-                      "Compared with prior month on recorded entries. Periods may be incomplete.",
-                    )}
-                  </small>
-                </>
-              )}
             </>
           ) : (
             <p>
@@ -273,21 +234,6 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
           )}
           {analytics && (
             <>
-              <Line
-                a={l("Dnevni prosek do danas", "Daily average to date")}
-                b={
-                  elapsed
-                    ? money(
-                        Math.round(
-                          totals(
-                            s,
-                            out.filter((t) => t.date <= today()),
-                          ).expense / elapsed,
-                        ),
-                      )
-                    : "—"
-                }
-              />
               <Line
                 a={l("Najveći rashod", "Largest expense")}
                 b={
@@ -344,9 +290,11 @@ function Trend({ analytics }: { analytics: boolean }) {
   const { d, m, l, money, month, s } = useApp(),
     [range, set] = useState(6),
     [id, choose] = useState("");
-  const months = Array.from({ length: range }, (_, i) =>
-    shift(m, i + 1 - range),
+  const first = period(s.trackingFrom || today(), s.first);
+  const tracked = Array.from({ length: 24 }, (_, i) => shift(m, i - 23)).filter(
+    (k) => k >= first || k === m,
   );
+  const months = tracked.slice(-range);
   const buckets = new Map<string, Tx[]>();
   for (const t of d.transactions) {
     const key = period(t.date, s.first);
@@ -374,17 +322,22 @@ function Trend({ analytics }: { analytics: boolean }) {
         <h2>{l("Mesečni pregled", "Monthly overview")}</h2>
         <ChartNoAxesColumn />
       </header>
-      <div className="seg">
-        {[6, 12, 24].map((n) => (
-          <button
-            key={n}
-            className={n === range ? "selected" : ""}
-            onClick={() => set(n)}
-          >
-            {n} {l("mes.", "mo.")}
-          </button>
-        ))}
-      </div>
+      {tracked.length > 6 && (
+        <>
+          {" "}
+          <div className="seg">
+            {[6, 12, 24].map((n) => (
+              <button
+                key={n}
+                className={n === range ? "selected" : ""}
+                onClick={() => set(n)}
+              >
+                {n} {l("mes.", "mo.")}
+              </button>
+            ))}
+          </div>
+        </>
+      )}{" "}
       {analytics && (
         <select value={id} onChange={(e) => choose(e.target.value)}>
           <option value="">{l("Sve kategorije", "All categories")}</option>
@@ -425,7 +378,7 @@ function Trend({ analytics }: { analytics: boolean }) {
         ))}
       </div>
       <div className="line">
-        <small>{month(months[0])}</small>
+        {months.length > 1 && <small>{month(months[0])}</small>}
         <small>{month(m)}</small>
       </div>
       {!id && (

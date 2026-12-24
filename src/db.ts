@@ -8,7 +8,7 @@ import {
   accountBalance,
   portfolio,
 } from "./ledger";
-import { convert, generate, totals } from "./finance";
+import { convert, generate, totals, today } from "./finance";
 export const db = new Dexie("personal-finance");
 const oldTables = {
   cats: "id,type,parent,order",
@@ -113,10 +113,12 @@ export async function commit(
     if (result && result !== draft && raw)
       await checkpoint("before-restore", raw);
     const data = normalize(result || draft);
+    const startTracking = !data.settings.trackingFrom;
+    data.settings.trackingFrom ??= today();
     if (edit) schema.parse(data);
     const count = generate(data);
     normalize(data);
-    if (!edit && meta && !count && !legacy && !encrypting)
+    if (!startTracking && !edit && meta && !count && !legacy && !encrypting)
       return { data, revision: meta.revision as string };
     validate(data);
     if (vault()) {

@@ -179,6 +179,8 @@ const settings = z.strictObject({
   currency,
   first: day,
   pay: day,
+  portfolioWidget: z.boolean().optional(),
+  trackingFrom: date.optional(),
   noPay: z.boolean().optional(),
   lang: z.enum(["sr", "en"]),
   theme: z.enum(["dark", "light", "system"]),

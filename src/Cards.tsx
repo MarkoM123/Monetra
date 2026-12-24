@@ -2,13 +2,16 @@ import { useApp } from "./ui";
 import { uid } from "./model";
 import { accountBalance } from "./ledger";
 import { parseMoney } from "./finance";
-export function Cards() {
+export function Cards({ setup = false }: { setup?: boolean } = {}) {
   const { d, save, money, l } = useApp();
   return (
     <section>
-      <details open>
+      <details open={!setup}>
         <summary>
-          {l("Kartice", "Cards")} · {d.cards?.length || 0}
+          {setup
+            ? l("Dodaj ili pregledaj kartice", "Add or view cards")
+            : l("Kartice", "Cards")}{" "}
+          · {d.cards?.length || 0}
         </summary>
         <small>
           {l(
