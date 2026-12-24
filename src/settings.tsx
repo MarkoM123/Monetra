@@ -72,14 +72,14 @@ export function Preferences() {
               const rates = { ...s.rates };
               for (const c of currencies.slice(1))
                 rates[c] = v(c) ? parseMoney(v(c), 6) : 0;
-              if (!rates[v("currency") as Settings["currency"]])
-                throw Error(l("Unesite kurs", "Enter rate"));
+
               if (
                 await save((d) => {
                   d.settings = {
                     currency: v("currency"),
                     first: +v("first"),
-                    pay: +v("pay"),
+                    pay: +v("pay") || 1,
+                    noPay: !v("pay"),
                     theme: v("theme"),
                     lang: v("lang"),
                     locale: v("locale"),
@@ -130,10 +130,9 @@ export function Preferences() {
               <input
                 name="pay"
                 type="number"
-                required
                 min="1"
                 max="31"
-                defaultValue={s.pay}
+                defaultValue={s.noPay ? "" : s.pay}
               />
             </label>
             <label>

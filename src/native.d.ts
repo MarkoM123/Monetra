@@ -1,6 +1,7 @@
 interface Window {
   Capacitor?: { isNativePlatform?: () => boolean };
   MonetraNative?: {
+    buildInfo?(): string;
     print(): void;
     isPlay?(): boolean;
     privacy?(language: string): void;
@@ -9,6 +10,10 @@ interface Window {
 }
 interface Window {
   BankInbox?: {
+    alerts?(enabled: boolean, minutes: number, lang: string): void;
+    project?(rows: string): void;
+    review?(): string;
+    mismatch?(account: string, event: string): void;
     apps(): string;
     status(): string;
     settings(language: string): void;

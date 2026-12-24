@@ -45,9 +45,34 @@ export const accountTypes = [
   "credit",
   "investment",
   "other",
+  "foreign",
+  "wallet",
 ] as const;
 const account = z.strictObject({
   institution: name.optional(),
+  icon: z.string().max(8).optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i)
+    .optional(),
+  included: z.boolean().optional(),
+  rank: z.int().optional(),
+  tolerance: z.int().nonnegative().optional(),
+  checks: z
+    .array(
+      z.strictObject({
+        id,
+        at: z.int(),
+        date,
+        bank: z.int(),
+        ledger: z.int(),
+        action: z.enum(["check", "adjust", "dismiss", "later", "link"]),
+        reason: note,
+        event: z.string().optional(),
+        transaction: id.optional(),
+      }),
+    )
+    .optional(),
   id,
   name,
   type: z.enum(accountTypes),
@@ -111,6 +136,7 @@ const item = {
   tags: note,
   method: z.int().min(0).max(4),
   account: id.optional(),
+  cardId: id.optional(),
   transfer: transfer.optional(),
   classification: classification.optional(),
 };
@@ -153,6 +179,7 @@ const settings = z.strictObject({
   currency,
   first: day,
   pay: day,
+  noPay: z.boolean().optional(),
   lang: z.enum(["sr", "en"]),
   theme: z.enum(["dark", "light", "system"]),
   locale: z.enum(["sr-RS", "en-US", "de-DE"]),
@@ -241,7 +268,8 @@ const baseSchema = z.strictObject({
           .regex(/^\d{4}$/)
           .optional(),
         account: id,
-        kind: z.enum(["credit", "debit"]),
+        kind: z.enum(["credit", "debit", "virtual"]),
+        network: name.optional(),
         limit: amount.optional(),
         cycle: day.optional(),
         due: date.optional(),
@@ -268,11 +296,7 @@ export const schema = baseSchema.superRefine((d, c) => {
       message: "Invalid data / Neispravni podaci",
     });
   const cats = new Map(d.cats.map((a) => [a.id, a]));
-  if (
-    d.settings.rates.EUR !== 1000000 ||
-    !d.settings.rates[d.settings.currency]
-  )
-    fail();
+  if (d.settings.rates.EUR !== 1000000) fail();
   for (const rows of [
     d.cats,
     d.transactions,
@@ -330,6 +354,11 @@ export const schema = baseSchema.superRefine((d, c) => {
   const defaults = d.accounts.filter((a) => a.default);
   if (new Set(defaults.map((a) => a.currency)).size !== defaults.length) fail();
   for (const t of [...d.transactions, ...d.rules]) {
+    if (
+      t.cardId &&
+      !d.cards?.some((c) => c.id === t.cardId && c.account === t.account)
+    )
+      fail();
     if (t.account && accounts.get(t.account)?.currency !== t.currency) fail();
     const on = "date" in t ? t.date : t.start;
     if (t.account && (accounts.get(t.account)?.opened || "") > on) fail();
@@ -486,6 +515,7 @@ export function initial(): Data {
       theme: "dark",
       first: 1,
       pay: 1,
+      noPay: true,
       rates: { EUR: 1000000, RSD: 0, USD: 0, GBP: 0, CHF: 0 },
     },
   };

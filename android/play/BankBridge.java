@@ -56,6 +56,36 @@ public final class BankBridge {
         }
         return result.toString();
     }
+    @JavascriptInterface public void alerts(boolean enabled,int minutes,String language){
+        a.runOnUiThread(()->{
+            PlayCapture.prefs(a).edit().putBoolean("alerts",enabled).putBoolean("sr","sr".equals(language))
+                .putInt("interval",Math.max(5,Math.min(1440,minutes))).apply();
+            if(!enabled){LocalAlerts.clear(a);return;}
+            if(android.os.Build.VERSION.SDK_INT>=33&&a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+                a.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},341);
+            }else if(!LocalAlerts.granted(a)){
+                try{a.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,a.getPackageName()));}catch(Exception ignored){}
+            }
+        });
+    }
+    @JavascriptInterface public void project(String rows){
+        synchronized(PlayCapture.class){
+            SharedPreferences p=PlayCapture.prefs(a);
+            if(!p.getBoolean("alerts",false))return;
+            try{
+                String value=new JSONObject().put("time",System.currentTimeMillis()).put("rows",new JSONArray(rows)).toString();
+                p.edit().putString("projection",new Vault().seal("projection",value)).commit();
+            }catch(Exception ignored){LocalAlerts.clear(a);}
+        }
+    }
+    @JavascriptInterface public void mismatch(String account,String event){try{LocalAlerts.notifyAccount(a,account,event);}catch(Exception ignored){}}
+    @JavascriptInterface public String review(){
+        Intent i=a.getIntent();
+        if(i==null||!"rs.monetra.REVIEW".equals(i.getAction()))return "";
+        String id=i.getStringExtra("account");
+        i.setAction(null);
+        return id==null?"":id;
+    }
     @JavascriptInterface public String status()throws JSONException{
         synchronized(PlayCapture.class){
             SharedPreferences p=PlayCapture.prefs(a);
@@ -65,6 +95,7 @@ public final class BankBridge {
                 .put("on",sms||push).put("granted",smsGranted||pushGranted).put("connected",BankListener.connected)
                 .put("smsOn",sms).put("pushOn",push).put("smsGranted",smsGranted).put("pushGranted",pushGranted)
                 .put("smsConsented",PlayCapture.consented(p,"sms")).put("pushConsented",PlayCapture.consented(p,"push"))
+                .put("notifications",LocalAlerts.granted(a)).put("alerts",p.getBoolean("alerts",false)).put("interval",p.getInt("interval",60)).put("lastEvent",p.getLong("lastEvent",0))
                 .put("days",p.getInt("days",7)).put("error",p.getBoolean("error",false)).put("expired",p.getBoolean("expired",false)).toString();
         }
     }

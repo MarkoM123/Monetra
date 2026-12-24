@@ -118,7 +118,14 @@ public final class MainActivity extends Activity {
                 }
             });
         }
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);}
     public final class Documents {
+        @JavascriptInterface public String buildInfo(){
+            try(BufferedReader br=new BufferedReader(new InputStreamReader(getAssets().open("build.txt")))){
+                android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
+                return info.versionName+" ("+info.versionCode+") "+br.readLine();
+            }catch(Exception ignored){return "Monetra · Android";}
+        }
         @JavascriptInterface public boolean isPlay(){ return Distribution.isPlay(); }
 
         @JavascriptInterface public void privacy(String language){showPrivacy(language);}

@@ -82,6 +82,7 @@ jobs:
             sleep 1
           done
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" python tests/mobile_play_capture.py
+          TEST_URL=http://127.0.0.1:4175/Monetra/ PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" python tests/mobile_core.py
           node --import tsx tools/make-play-demo.mts "$RUNNER_TEMP/monetra-demo.json"
           TEST_URL=http://127.0.0.1:4175/Monetra/ PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" DEMO_BACKUP="$RUNNER_TEMP/monetra-demo.json" python tests/play_store_previews.py
           rm -f "$RUNNER_TEMP/monetra-demo.json"
@@ -102,15 +103,22 @@ jobs:
           printf '%s' "$STORE_PASSWORD" > "$passfile"
           echo "::add-mask::$STORE_PASSWORD"
           keytool -genkeypair -alias monetra-play -keyalg RSA -keysize 3072 -validity 2 -dname CN=MonetraQA -storetype PKCS12 -keystore "$KEYSTORE" -storepass:env STORE_PASSWORD
-          VERSION_CODE=10000 VERSION_NAME=1.3-qa bash android/build-play.sh
-          # Confirm universal APK generation. No QA AAB or signing key is published.
+          VERSION_CODE=10002 VERSION_NAME=1.4-qa bash android/build-play.sh
+          # Confirm universal APK generation. Never use the QA key for a release.
           java -jar "$BUNDLETOOL_JAR" build-apks --bundle=out-play/Monetra.aab --output="$RUNNER_TEMP/qa.apks" --mode=universal --ks="$KEYSTORE" --ks-key-alias=monetra-play --ks-pass="file:$passfile" --key-pass="file:$passfile"
           unzip -p "$RUNNER_TEMP/qa.apks" universal.apk > "$RUNNER_TEMP/qa.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$RUNNER_TEMP/qa.apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/qa.apk" > out-play/qa-badging.txt
           grep -F "package: name='rs.monetra.personal'" out-play/qa-badging.txt
           grep -F "targetSdkVersion:'36'" out-play/qa-badging.txt
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then bash tools/core-qa.sh "$passfile"; fi
           rm -f out-play/Monetra.aab
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'pull_request'
+        with:
+          name: Monetra-Core-QA-disposable-signature
+          path: core-qa/
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: play-qa-evidence-not-for-release

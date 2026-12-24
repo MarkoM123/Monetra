@@ -16,9 +16,13 @@ import {
   type Goal,
   type Budget,
 } from "./model";
+import { source } from "./overview";
 import { convert } from "./finance";
 export type Editor = {
   tx?: Tx;
+  initial?: Tx["type"];
+  account?: string;
+  observed?: { time: number; date: string };
   rule?: Rule;
   cat?: Cat;
   goal?: Goal;
@@ -27,7 +31,7 @@ export type Editor = {
   parent?: string;
   dir?: "in" | "out";
 };
-export type Filter = { category?: string; type?: string };
+export type Filter = { account?: string; category?: string; type?: string };
 export type Save = (edit: (data: Data) => void | Data) => Promise<boolean>;
 export function format(s: Settings) {
   const l = (sr: string, en: string) => (s.lang === "sr" ? sr : en);
@@ -187,7 +191,8 @@ export function Transactions({ list }: { list: Tx[] }) {
             {t.description || a?.name || types.move}
             <small>
               {date(t.date)} · {a?.name || types.move} ·{" "}
-              {d.accounts.find((a) => a.id === t.account)?.name || "—"}
+              {d.accounts.find((a) => a.id === t.account)?.name || "—"} ·{" "}
+              {source(d, t)}
             </small>
           </span>
           <strong className={t.type}>

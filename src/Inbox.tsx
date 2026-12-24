@@ -2,13 +2,23 @@ import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
 import { Line, Transactions, useApp } from "./ui";
 import { balanceChecks } from "./reconcile";
-import { ingest, options, book, previewMessage } from "./inbox";
+import {
+  incompatibleCard,
+  ingest,
+  options,
+  book,
+  previewMessage,
+} from "./inbox";
 import { type Evidence, type Tx, uid } from "./model";
 import { type Raw } from "./detect";
 import { parseMoney } from "./finance";
-import { snapshot } from "./ledger";
+import { accountBalance, snapshot } from "./ledger";
 const bridge = window.BankInbox;
 type Status = {
+  interval?: number;
+  lastEvent?: number;
+  notifications?: boolean;
+  alerts?: boolean;
   apps: string[];
   sms?: string;
   play?: boolean;
@@ -26,18 +36,24 @@ type Status = {
   error: boolean;
   expired: boolean;
 };
-const status = (): Status => JSON.parse(bridge?.status() || '{"apps":[]}');
+export const status = (): Status =>
+  JSON.parse(bridge?.status() || '{"apps":[]}');
 export function Monitor() {
   const { d, save, go, l } = useApp(),
     [label, set] = useState("");
   useEffect(() => {
     if (!bridge) return;
+    let projected = false;
     let busy = false;
     async function tick() {
       if (busy || !bridge || document.hidden) return;
       busy = true;
       try {
+        const target = bridge.review?.();
+        if (target && d.accounts.some((a) => a.id === target))
+          go("details", { account: target });
         const s = status();
+        if (!s.alerts) projected = false;
         set(
           (s.on
             ? (
@@ -53,6 +69,37 @@ export function Monitor() {
         );
         if (!s.on || !s.granted) return;
         const rows: Raw[] = JSON.parse(bridge.batch());
+        if (!rows.length && s.alerts && !projected) {
+          const projection = (d.inbox?.mappings || []).flatMap((r) => {
+            const a = d.accounts.find((a) => a.id === r.account);
+            if (
+              !a ||
+              !s.apps.includes(r.source) ||
+              incompatibleCard(d, r.last, r.account) ||
+              !r.last ||
+              a.archived ||
+              a.currency !== "RSD" ||
+              !["checking", "foreign", "savings"].includes(a.type)
+            )
+              return [];
+            return [
+              {
+                ...r,
+                balance: accountBalance(d, a),
+                tolerance: a.tolerance || 0,
+              },
+            ];
+          });
+          bridge.project?.(JSON.stringify(projection));
+          for (const c of balanceChecks(d))
+            if (
+              c.alert &&
+              Date.now() - c.event.time < 86400000 &&
+              c.event.time > (c.account.checks?.at(-1)?.at || 0)
+            )
+              bridge.mismatch?.(c.account.id, c.event.id);
+          projected = true;
+        }
         if (
           rows.length &&
           (await save((data) => {
@@ -70,6 +117,7 @@ export function Monitor() {
     const timer = setInterval(tick, 5000);
     return () => clearInterval(timer);
   }, [save]);
+  if (!bridge) return null;
   const alerts = balanceChecks(d).filter((c) => c.alert).length;
   return (
     <button onClick={() => go("inbox")}>
@@ -78,8 +126,7 @@ export function Monitor() {
           {l("Proveri stanje", "Check balances")} ({alerts}) ·{" "}
         </strong>
       )}
-      {label && label + " · "}{" "}
-      {l("Automatika i izvodi", "Automation & statements")} (
+      {label && label + " · "} {l("Automatika", "Automation")} (
       {d.inbox?.events.filter((e) =>
         ["review", "duplicate", "unknown"].includes(e.state),
       ).length || 0}
@@ -170,7 +217,42 @@ function Review({ e }: { e: Evidence }) {
                   amount = parseMoney(v("amount")),
                   category = v("category"),
                   merchant = v("merchant").trim();
+                if (
+                  v("rememberAccount") &&
+                  item.last &&
+                  item.source !== "statement"
+                ) {
+                  if (incompatibleCard(data, item.last, a.id))
+                    throw Error(
+                      "Proverite vezu kartice i računa / Check card ownership",
+                    );
+                  const matches = b.mappings.filter(
+                    (r) => r.source === item.source && r.last === item.last,
+                  );
+                  if (matches.some((r) => r.account !== a.id))
+                    throw Error(
+                      "Veza postoji · promenite je u podešavanjima / Mapping already exists",
+                    );
+                  if (!matches.length)
+                    b.mappings.push({
+                      source: item.source,
+                      last: item.last,
+                      account: a.id,
+                    });
+                }
+                if (
+                  item.available &&
+                  item.account !== a.id &&
+                  item.available.currency === a.currency &&
+                  item.last
+                )
+                  item.account = a.id;
+                const cards = data.cards?.filter(
+                  (c) =>
+                    item.last && c.account === a.id && c.last === item.last,
+                );
                 book(data, item, {
+                  cardId: cards?.length === 1 ? cards[0].id : undefined,
                   id: uid(),
                   type: kind,
                   category: category || null,
@@ -266,6 +348,12 @@ function Review({ e }: { e: Evidence }) {
                 Zapamti trgovca i kategoriju
               </label>
             )}
+            {e.last && e.source !== "statement" && (
+              <label>
+                <input type="checkbox" name="rememberAccount" />
+                Zapamti izvor i ••{e.last} za ovaj račun
+              </label>
+            )}
             <button>Potvrdi knjiženje</button>
           </form>
           <form
@@ -323,7 +411,7 @@ function BalanceReview() {
                 {account.name} · {date(event.date)} {time}
               </h3>
               <Line
-                a={l("Raspoloživo po SMS-u", "Available via SMS")}
+                a={l("Stanje prema banci", "Bank balance")}
                 b={show(bank)}
               />
               <Line
@@ -444,6 +532,62 @@ export function Inbox() {
   return (
     <>
       <BalanceReview />
+      {bridge?.alerts && (
+        <section>
+          <h2>{l("Lokalna upozorenja", "Local alerts")}</h2>
+          <p>
+            {l(
+              "Upozorenje bez iznosa za moguću razliku stanja. Za pozadinsku proveru čuvamo zaštićeni sažetak povezanih RSD računa. Android može ograničiti pristup. Dozvole menjate u Podešavanjima aplikacije.",
+              "Private prompts for possible discrepancies. Background checks keep a protected summary of linked RSD accounts. Android may restrict access. Review permissions in app settings.",
+            )}
+          </p>
+          <small>
+            {s.notifications
+              ? l("Dozvoljeno", "Allowed")
+              : l(
+                  "Bez dozvole · proverite Android podešavanja",
+                  "No permission · check Android Settings",
+                )}{" "}
+            ·{" "}
+            {s.lastEvent
+              ? new Date(s.lastEvent).toLocaleString()
+              : l("Bez događaja", "No events")}
+          </small>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              bridge.alerts?.(
+                true,
+                Number(new FormData(e.currentTarget).get("interval")),
+                d.settings.lang,
+              );
+            }}
+          >
+            <label>
+              {l("Razmak u minutima", "Minimum interval in minutes")}
+              <input
+                type="number"
+                name="interval"
+                defaultValue={s.interval || 60}
+                min="5"
+                max="1440"
+                required
+              />
+            </label>
+            <button>
+              {l("Uključi ili ažuriraj upozorenja", "Enable or update alerts")}
+            </button>
+            {s.alerts && (
+              <button
+                type="button"
+                onClick={() => bridge.alerts?.(false, 60, d.settings.lang)}
+              >
+                {l("Isključi upozorenja", "Disable alerts")}
+              </button>
+            )}
+          </form>
+        </section>
+      )}
       <section>
         <h2>{l("Automatske transakcije", "Automatic transactions")}</h2>
         {bridge ? (
@@ -571,8 +715,8 @@ export function Inbox() {
                 </button>
                 <small>
                   {l(
-                    "Podržane: Yettel Bank i BPŠ mBank; prikaži samo instalirane. SMS aplikacije se ovde ne mogu izabrati.",
-                    "Supported: Yettel Bank and BPŠ mBank; only installed apps appear. SMS apps cannot be selected here.",
+                    "Dozvoljeni izvori su instalirane Yettel Bank i BPŠ mBank aplikacije. Prepoznavanje proverite primerom. Ako Android ograniči pristup, koristite ručni unos ili izvod.",
+                    "Only installed Yettel Bank and BPŠ mBank apps are listed. Test your format first. If Android restricts access, enter manually or import a statement.",
                   )}
                 </small>
               </>
@@ -675,6 +819,13 @@ export function Inbox() {
                     const source = String(f.get("source")),
                       last = String(f.get("last")),
                       account = String(f.get("account"));
+                    if (account && incompatibleCard(data, last, account))
+                      throw Error(
+                        l(
+                          "Četiri cifre pripadaju drugom računu. Proverite kartice ili potvrdite ručno.",
+                          "Card ending already belongs to a different account. Check cards or review manually.",
+                        ),
+                      );
                     box.mappings = box.mappings.filter(
                       (m) => m.source !== source || m.last !== last,
                     );
@@ -824,7 +975,7 @@ export function Inbox() {
         ))}
       </section>
       <section>
-        <Statements />
+        {!s.play && <Statements />}
         <h2>Pregled događaja</h2>
         <select value={filter} onChange={(ev) => select(ev.target.value)}>
           <option value="">Sve</option>

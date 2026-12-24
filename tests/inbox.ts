@@ -99,6 +99,9 @@ test("credit purchase followed by repayment counts once even for shared cards", 
     transfer: { to: credit.id, received: 1200 },
     date: today(),
   });
+  assert.equal(d.transactions[0].cardId, d.cards[0].id);
+  assert.throws(() => schema.parse(d)); // repayment cannot inherit a card from another account
+  delete d.transactions[1].cardId;
   assert.equal(cashSummary(schema.parse(d)).netWorth, 3800);
   assert.equal(totals(d.settings, d.transactions).expense, 1200);
   d.cards[0].last = "1234567890123456";

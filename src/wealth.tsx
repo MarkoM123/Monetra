@@ -1,4 +1,4 @@
-import {Positions} from "./Positions"
+import { Positions } from "./Positions";
 import { Cards } from "./Cards";
 import { useState } from "react";
 import {
@@ -41,11 +41,19 @@ const localeTypes = [
   "Kreditna kartica",
   "Investicioni (gotovina)",
   "Ostalo",
+  "Devizni",
+  "Elektronski novčanik",
 ];
-export function Accounts() {
+export function Accounts({
+  setup = false,
+  create = false,
+}: {
+  setup?: boolean;
+  create?: boolean;
+}) {
   const { d, l, money, date, save, go } = useApp(),
     [edit, setEdit] = useState<Account | null>(null),
-    [adding, add] = useState(false);
+    [adding, add] = useState(create);
   const summary = cashSummary(d);
   return (
     <>
@@ -85,8 +93,12 @@ export function Accounts() {
           {l("Portfolio", "Portfolio")}
         </button>
       </section>
-      <Cards />
-      <Positions/>
+      {!setup && (
+        <>
+          <Cards />
+          <Positions />
+        </>
+      )}
       {adding && (
         <section>
           <form
@@ -96,7 +108,11 @@ export function Accounts() {
               const f = new FormData(e.currentTarget);
               try {
                 const a: Account = {
+                  ...edit,
                   id: edit?.id || uid(),
+                  icon: val(f, "icon"),
+                  color: val(f, "color"),
+                  included: val(f, "type") !== "credit" && f.has("included"),
                   ...(val(f, "institution")
                     ? { institution: val(f, "institution") }
                     : {}),
@@ -113,6 +129,26 @@ export function Accounts() {
                 if (
                   await save((data) => {
                     data.accounts = data.accounts.filter((x) => x.id !== a.id);
+                    const unused = data.accounts.find(
+                      (x) =>
+                        x.default &&
+                        x.currency === a.currency &&
+                        x.name === "Glavni / " + a.currency &&
+                        !x.opening &&
+                        x.opened === "1000-01-01" &&
+                        !x.checks?.length &&
+                        !data.transactions.length &&
+                        !data.rules.length &&
+                        !data.assets.length &&
+                        !data.cards?.length &&
+                        !data.inbox &&
+                        !data.positions?.length,
+                    );
+                    if (setup && !edit && unused && a.type === "checking") {
+                      a.id = unused.id;
+                      a.default = true;
+                      data.accounts = data.accounts.filter((x) => x !== unused);
+                    }
                     data.accounts.push(a);
                   })
                 )
@@ -131,9 +167,42 @@ export function Accounts() {
             <input
               name="institution"
               maxLength={80}
-              placeholder="Banka"
+              placeholder={l("Banka", "Institution")}
               defaultValue={edit?.institution}
             />
+            <div className="pair">
+              <label>
+                {l("Ikonica", "Icon")}
+                <select name="icon" defaultValue={edit?.icon || "🏦"}>
+                  {["🏦", "💳", "👛", "💵", "💰", "📈"].map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {l("Boja", "Color")}
+                <input
+                  type="color"
+                  name="color"
+                  defaultValue={edit?.color || "#48d7b0"}
+                />
+              </label>
+            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                name="included"
+                defaultChecked={
+                  edit?.included ??
+                  (!edit ||
+                    !["credit", "investment", "other"].includes(edit.type))
+                }
+              />
+              {l(
+                "Uključi u raspoloživo (bez kredita)",
+                "Include in available funds (except credit)",
+              )}
+            </label>
             <select name="type" defaultValue={edit?.type || "checking"}>
               {accountTypes.map((x, i) => (
                 <option key={x} value={x}>

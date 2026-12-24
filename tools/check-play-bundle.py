@@ -5,7 +5,7 @@ NS = "{http://schemas.android.com/apk/res/android}"
 root = ET.parse(sys.argv[2]).getroot()
 assert root.attrib["package"] == "rs.monetra.personal", "wrong Full package"
 assert int(root.find("uses-sdk").get(NS+"targetSdkVersion")) >= 36, "target API"
-assert {i.get(NS+"name") for i in root if i.tag.startswith("uses-permission")} == {"android.permission.RECEIVE_SMS"}, "only RECEIVE_SMS allowed"
+assert {i.get(NS+"name") for i in root if i.tag.startswith("uses-permission")} == {"android.permission.RECEIVE_SMS","android.permission.POST_NOTIFICATIONS"}, "unexpected permissions"
 app = root.find("application")
 assert app is not None
 for key in ("debuggable", "allowBackup", "usesCleartextTraffic"):

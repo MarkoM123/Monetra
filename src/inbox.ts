@@ -80,29 +80,34 @@ export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
   e.posted = t.id;
   e.state = automatic ? "automatic" : "confirmed";
 }
+/** A sender mapping must not silently contradict a saved card.
+ * Last-four collisions are insufficient evidence, even across issuers. */
+export function incompatibleCard(d: Data, last: string, account: string) {
+  return (
+    !!last && !!d.cards?.some((c) => c.last === last && c.account !== account)
+  );
+}
 export function ingest(d: Data, r: Raw, statementAccount?: string) {
-  const b = options(d);
-  if (b.events.some((e) => e.id === r.id)) return;
-  const e: Evidence = { ...detect(r), state: "review" };
   const sms = r.source.startsWith("sms:");
   if (
-    sms &&
+    !statementAccount &&
     /\b(?:otp|pin|kod|code|password|passcode|lozinka|token|cvv|cvc|jednokratn\w*)\b/i.test(
       r.text,
     )
   )
     return;
-  if (
-    sms &&
-    !statementAccount &&
-    !e.risk &&
-    !["failed", "pending"].includes(e.type)
-  )
+  const b = options(d);
+  if (b.events.some((e) => e.id === r.id)) return;
+  const e: Evidence = { ...detect(r), state: "review" };
+  if (!statementAccount && !e.risk && !["failed", "pending"].includes(e.type))
     e.available = readAvailable(r.text);
   const links = b.mappings.filter(
     (m) => m.source === r.source && m.last === (e.last || ""),
   );
-  const mapping = links.length === 1 ? links[0] : undefined;
+  const mapping =
+    links.length === 1 && !incompatibleCard(d, links[0].last, links[0].account)
+      ? links[0]
+      : undefined;
   e.account = statementAccount || mapping?.account;
   // Domestic shorthand is inferred only for a linked RSD card and an explicit amount.
   if (
@@ -135,6 +140,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   const prior = b.events.find(
     (x) =>
       x.posted &&
+      (!e.account || !x.account || e.account === x.account) &&
       ((x.source === e.source &&
         ((e.ref && e.ref === x.ref) ||
           (x.key === e.key &&
@@ -190,6 +196,12 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
         id: uid(),
         type: "out",
         account: a.id,
+        cardId:
+          (d.cards || []).filter(
+            (c) => e.last && c.last === e.last && c.account === a.id,
+          ).length === 1
+            ? d.cards?.find((c) => c.last === e.last && c.account === a.id)?.id
+            : undefined,
         category: e.category!,
         amount: e.amount,
         currency: e.currency,
