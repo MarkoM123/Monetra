@@ -1,0 +1,25 @@
+# Monetra Full · Google Play submission dossier
+**Status:** DRAFT — not submitted, not approved  
+**Prepared:** 24 December 2026  
+**Scope:** Android Full (not Lite, not PWA/iOS), planned Google Play Internal testing  
+**Source baseline:** main commit `895fb7633538a554d8f9627b69c729c7f5552300d4eda426dde6b9c3c4e789b8`; application ID `rs.monetra.personal`.
+
+## Dokumenti / documents
+| File | Purpose |
+| --- | --- |
+| [Privacy policy EN](PRIVACY_POLICY_EN.md) / [SR](PRIVACY_POLICY_SR.md) | Public privacy notice drafts for the Play build |
+| [Beta terms EN/SR](BETA_TERMS.md) | Optional internal-test terms, important limitations and feedback rules |
+| [Store listing EN/SR](STORE_LISTING.md) | Copy-ready draft metadata, graphic requirements and release notes |
+| [Reviewer brief](REVIEWER_BRIEF.md) | Permission justification, test instructions and synthetic example |
+| [Consent specification](NOTIFICATION_DISCLOSURE.md) | Exact bilingual consent copy and implementation acceptance criteria |
+| [Data safety and declarations](PLAY_DECLARATIONS.md) | Field-by-field proposed answers and data inventory |
+| [Release checklist](RELEASE_CHECKLIST.md) | Setup, technical blockers, evidence, physical acceptance and rollback |
+| [Sources and evidence](SOURCES.md) | Official policy references and source paths |
+
+## Status and ownership
+This is a documentation-only change. Nothing has been uploaded to Play Console. No AAB or test result is supplied, and no claim of approval, compliance certification or legal review is made. The current main branch is a direct APK build with a self-update installer and API 35; the privacy notices and submission answers apply to the **planned Play-specific artifact**, contingent on the release checklist. Do not submit these texts as final statements for the existing direct APK. Internal testing does not eliminate sensitive-data obligations.
+
+Before use, the developer must confirm the public developer/controller identity, a monitored privacy/support email, intended markets and age audience, the live privacy-policy URL and the final AAB's behavior. Search the two policies for brackets and replace placeholders. Keep a dated version of the actual policy linked in-app and on Play. Do not publish a placeholder as the live legal notice. The public repository must never include real bank messages, ledger exports, personal addresses, signing secrets or tester email lists.
+
+## Internal testing vs production
+Use Internal testing for the owner and explicitly invited testers. Do not enable public distribution yet. Play's current personal-account production access may require a separate closed test with 12 continuous opt-ins for 14 days. Internal-only apps are exempt from the Play Data safety section, but prepare it now for any expansion. Check the actual Console tasks; answer every required declaration truthfully.
