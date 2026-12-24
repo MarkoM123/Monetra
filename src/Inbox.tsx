@@ -13,6 +13,7 @@ type Status = {
   sms?: string;
   on: boolean;
   granted: boolean;
+  consented?: boolean;
   connected: boolean;
   days: number;
   error: boolean;
@@ -387,11 +388,23 @@ function BalanceReview() {
   );
 }
 export function Inbox() {
-  const { d, save } = useApp(),
+  const { d, save, s: preferences, l } = useApp(),
     b = d.inbox,
     [s, set] = useState(status),
     [filter, select] = useState(""),
     [preview, setPreview] = useState<Evidence | null | undefined>(null);
+  useEffect(() => {
+    if (!bridge) return;
+    const refresh = () => set(status());
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = setInterval(refresh, 1500);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      clearInterval(timer);
+    };
+  }, []);
   function sourceName(key: string) {
     return key.startsWith("sms:")
       ? "SMS · " + key.split(":").slice(2).join(":")
@@ -399,26 +412,42 @@ export function Inbox() {
   }
   const apps: Record<string, string> = JSON.parse(bridge?.apps() || "{}");
   const config = (v: Partial<Status>) => {
-    const n = { ...s, ...v };
+    const n = { ...status(), ...v };
     if (!bridge?.configure(n.on, JSON.stringify(n.apps), n.days))
-      alert("Greška");
+      alert(
+        l(
+          "Prvo odobri pristup obaveštenjima i saglasnost.",
+          "First approve notification access and consent.",
+        ),
+      );
     set(status());
   };
   return (
     <>
       <BalanceReview />
       <section>
-        <h2>Automatske transakcije</h2>
+        <h2>{l("Automatske transakcije", "Automatic transactions")}</h2>
         {bridge ? (
           <>
             <p>
-              Android dozvoljava čitanje obaveštenja svih aplikacija. Monetra
-              obrađuje samo odabrane izvore. Šifrovani red se briše nakon
-              prenosa. Izdvojeni podaci ostaju u lokalnoj bazi i kopijama.
+              {l(
+                "Android dozvoljava pristup svim obaveštenjima. Monetra obrađuje samo odabrane izvore uz tvoju saglasnost. Izdvojeni podaci ostaju u lokalnoj bazi i kopijama.",
+                "Android allows access to all notifications. Monetra processes selected sources only with your consent. Extracted data remains in the local ledger and backups.",
+              )}
             </p>
-            <button onClick={() => bridge.settings()}>
-              Android dozvola · {status().granted ? "✓" : "—"}
+            <button onClick={() => bridge.settings(preferences.lang)}>
+              {l("Android dozvola", "Android permission")} ·{" "}
+              {s.granted ? "✓" : "—"}
             </button>
+            {window.MonetraNative?.isPlay?.() && (
+              <button
+                onClick={() =>
+                  window.MonetraNative?.privacy?.(preferences.lang)
+                }
+              >
+                {l("Politika privatnosti", "Privacy policy")}
+              </button>
+            )}
             {s.sms && (
               <form
                 onSubmit={(ev) => {
@@ -493,10 +522,19 @@ export function Inbox() {
               </select>
             </label>
             <button
-              disabled={!s.apps.length}
-              onClick={() => config({ on: !s.on })}
+              disabled={
+                !s.on && (!s.apps.length || !s.granted || s.consented === false)
+              }
+              onClick={() => {
+                if (s.on && bridge.withdraw) {
+                  bridge.withdraw();
+                  set(status());
+                } else config({ on: !s.on });
+              }}
             >
-              {s.on ? "Zaustavi" : "Uključi"} praćenje
+              {s.on
+                ? l("Zaustavi praćenje", "Stop tracking")
+                : l("Uključi praćenje", "Start tracking")}
             </button>
             <h3>Poveži karticu sa računom</h3>
             <p>

@@ -1,6 +1,7 @@
 package rs.monetra.personal;
 
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.content.*;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -15,6 +16,21 @@ import org.json.*;
 public final class BankListener extends NotificationListenerService {
     static volatile boolean connected;
     static SharedPreferences prefs(Context c){return c.getSharedPreferences("monitor",0);}
+    static boolean granted(Context c) {
+        return android.os.Build.VERSION.SDK_INT < 27 ? connected : c.getSystemService(NotificationManager.class)
+            .isNotificationListenerAccessGranted(new ComponentName(c, BankListener.class));
+    }
+    static boolean permitted(Context c, SharedPreferences p){
+        boolean grant = granted(c);
+        if (!grant && android.os.Build.VERSION.SDK_INT >= 27 && p.getBoolean("hadGrant",false)) {
+            // System revocation requires a fresh affirmative choice before re-enabling.
+            p.edit().putBoolean("on",false).putInt("consent",0).putBoolean("hadGrant",false).commit();
+        } else if (grant && p.getInt("consent",0)==NotificationConsent.VERSION && !p.getBoolean("hadGrant",false)) {
+            p.edit().putBoolean("hadGrant",true).commit();
+        }
+        return NotificationConsent.canMonitor(p.getInt("consent",0),grant,p.getBoolean("on",false),
+            !p.getStringSet("apps",java.util.Collections.emptySet()).isEmpty());
+    }
     static SQLiteDatabase queue(Context c){
         SQLiteDatabase db=c.openOrCreateDatabase("inbox.db",0,null);
         db.execSQL("CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, ts INTEGER, iv BLOB, body BLOB)");
@@ -42,7 +58,7 @@ public final class BankListener extends NotificationListenerService {
         synchronized(BankListener.class){
             SharedPreferences p=prefs(this);
             String source=sb.getPackageName();
-            if(!p.getBoolean("on",false)) return;
+            if(!permitted(this,p)) return;
             java.util.Set<String> allowed=p.getStringSet("apps",java.util.Collections.emptySet());
             String prefix="sms:"+source+":";
             boolean sms=allowed.stream().anyMatch(x->x.startsWith(prefix));

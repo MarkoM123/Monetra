@@ -11,7 +11,9 @@
 - [ ] Objaviti odobrenu politiku (EN/SR) kao aktivnu javnu HTTPS stranicu, dostupnu bez naloga i geografskih ograničenja, ne kao PDF. Npr. odvojena statička stranica na odobrenom hostu ili GitHub Pages nakon provere. Trenutni Pages workflow objavljuje build dist, pa Markdown u docs/ sam po sebi nije URL politike. Dodati link/prikaz u aplikaciju. Proveriti status 200, čitanje bez prijave, datum i identitet.
 - [ ] Popuniti App content zadatke i listing prema PLAY_DECLARATIONS.md i STORE_LISTING.md. Učitati samo stvarne screenshotove sa izmišljenim iznosima. Ostaviti Production i Closed testing isključene dok ih vlasnik ne zatraži.
 
-## B. Tehnički release blokatori — trenutno main
+## B. Tehnički release blokatori — main i status Play kandidata
+
+P0 promene za odvojeni AAB/API 36, uklanjanje updater-a, native consent, lokalnu politiku i ručne kurseve implementirane su na ovoj draft grani; još nisu potvrđene na kompajliranom Android paketu i telefonu. Javni URL i potpisivanje ostaju blokatori.
 | Prioritet | Nalaz | Obavezna akcija |
 | --- | --- | --- |
 | P0 | android/build.sh pravi samo APK; native manifest/SDK target 35 | Izraditi Play AAB kanal, cilj API 36 ili aktuelni zahtev, proveriti bundletool, migraciju i compatibility; CI generiše potpisan AAB |

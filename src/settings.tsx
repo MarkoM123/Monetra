@@ -18,7 +18,7 @@ export function Preferences() {
     <>
       <section>
         <h2>{l("Upravljanje", "Manage")}</h2>
-        {window.MonetraUpdates && (
+        {import.meta.env.VITE_MONETRA_PLAY !== "1" && window.MonetraUpdates && (
           <>
             <button onClick={() => window.MonetraUpdates?.check()}>
               Proveri ažuriranja
@@ -38,6 +38,11 @@ export function Preferences() {
               Izvezi dijagnostiku
             </button>
           </>
+        )}
+        {window.MonetraNative?.isPlay?.() && (
+          <button onClick={() => window.MonetraNative?.privacy?.(s.lang)}>
+            {l("Politika privatnosti", "Privacy policy")}
+          </button>
         )}
         <div className="actions">
           <button onClick={() => go("accounts")}>
@@ -80,7 +85,9 @@ export function Preferences() {
                     locale: v("locale"),
                     format: v("format"),
                     rates,
-                    provider: v("provider") as Settings["provider"],
+                    provider: window.MonetraNative
+                      ? "manual"
+                      : (v("provider") as Settings["provider"]),
                   } as Settings;
                   return d;
                 })
@@ -176,17 +183,32 @@ export function Preferences() {
           </div>
           <label>
             {l("Dobavljač kurseva (opciono)", "Rate provider (optional)")}
-            <select name="provider" defaultValue={s.provider || "manual"}>
+            <select
+              name="provider"
+              defaultValue={
+                window.MonetraNative ? "manual" : s.provider || "manual"
+              }
+            >
               <option value="manual">{l("Ručno", "Manual")}</option>
-              <option value="frankfurter">Frankfurter</option>
+              {!window.MonetraNative && (
+                <option value="frankfurter">Frankfurter</option>
+              )}
             </select>
           </label>
+          {window.MonetraNative && (
+            <small>
+              {l(
+                "U Android izdanju kursevi se unose ručno; mrežno preuzimanje nije dostupno.",
+                "On Android, enter rates manually; network lookup is unavailable.",
+              )}
+            </small>
+          )}
           <button className="primary">
             {l("Sačuvaj podešavanja", "Save settings")}
           </button>
         </form>
       </section>
-      {s.provider === "frankfurter" && (
+      {s.provider === "frankfurter" && !window.MonetraNative && (
         <section>
           <h2>{l("Istorijski kursevi", "Historical rates")}</h2>
           <input
@@ -216,8 +238,8 @@ export function Preferences() {
           </button>
           <small>
             {l(
-              "Android APK nema mrežnu dozvolu; koristite ručni unos. Preuzeti kurs ne menja stare transakcije.",
-              "Android APK has no network permission; use manual entry. Fetched rates never alter existing transactions.",
+              "Preuzeti kurs ne menja stare transakcije.",
+              "Fetched rates never alter existing transactions.",
             )}
           </small>
           {d.rateHistory.slice(-12).map((x) => (

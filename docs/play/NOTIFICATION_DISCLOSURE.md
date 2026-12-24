@@ -1,6 +1,6 @@
 # Prominent disclosure and consent – implementation specification
 
-**Status:** copy prepared; the existing main implementation has explanatory text but no verified explicit bilingual pre-grant consent gate. Implement and test before submission. Google expects meaningful disclosure before sensitive access, not merely a privacy policy link. Display it as a dedicated screen/dialog in the normal activation flow. A permission already granted in Android does not imply agreement to new processing.
+**Status:** The Play candidate implements a native bilingual pre-grant dialogue and versioned consent gate (`android/BankBridge.java`, `android/NotificationConsent.java`, `android/BankListener.java`). The wording below is the design specification; verify the actual native wording and all acceptance criteria on device before submission. Google expects meaningful disclosure before sensitive access, not merely a privacy policy link. Display it as a dedicated screen/dialog in the normal activation flow. A permission already granted in Android does not imply agreement to new processing.
 
 ## English copy
 

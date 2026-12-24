@@ -1,0 +1,154 @@
+name: Monetra Full - Google Play
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'public/**'
+      - 'docs/play/**'
+      - 'tools/**'
+      - 'tests/**'
+      - 'package*.json'
+      - 'sw.mjs'
+      - '.github/workflows/monetra-play.yml'
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Unique increasing Play versionCode (>=10001); never reuse a published code'
+        required: true
+        type: string
+        default: '10001'
+
+permissions:
+  contents: read
+concurrency:
+  group: monetra-play-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout exact revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=high
+      - run: npm run lint && npm test
+      - run: bash tools/test-notification-consent.sh
+      - run: python3 tools/render-play-privacy.py --check
+      - run: VITE_MONETRA_PLAY=1 npm run build
+      - run: python3 tools/security.py
+      - run: bash tools/prepare-play-sdk.sh
+      - name: Build and validate QA AAB with a disposable key (never upload to Play)
+        run: |
+          set -euo pipefail
+          export KEYSTORE="$RUNNER_TEMP/play-qa.p12"
+          passfile="$RUNNER_TEMP/play-qa-password"
+          umask 077
+          trap 'rm -f "$KEYSTORE" "$passfile"' EXIT
+          export STORE_PASSWORD=$(openssl rand -hex 24)
+          printf '%s' "$STORE_PASSWORD" > "$passfile"
+          echo "::add-mask::$STORE_PASSWORD"
+          keytool -genkeypair -alias monetra-play -keyalg RSA -keysize 3072 -validity 2 -dname CN=MonetraQA -storetype PKCS12 -keystore "$KEYSTORE" -storepass:env STORE_PASSWORD
+          VERSION_CODE=10000 VERSION_NAME=1.3-qa bash android/build-play.sh
+          # Confirm universal APK generation. No QA AAB or signing key is published.
+          java -jar "$BUNDLETOOL_JAR" build-apks --bundle=out-play/Monetra.aab --output="$RUNNER_TEMP/qa.apks" --mode=universal --ks="$KEYSTORE" --ks-key-alias=monetra-play --ks-pass="file:$passfile" --key-pass="file:$passfile"
+          unzip -p "$RUNNER_TEMP/qa.apks" universal.apk > "$RUNNER_TEMP/qa.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$RUNNER_TEMP/qa.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/qa.apk" > out-play/qa-badging.txt
+          grep -F "package: name='rs.monetra.personal'" out-play/qa-badging.txt
+          grep -F "targetSdkVersion:'36'" out-play/qa-badging.txt
+          rm -f out-play/Monetra.aab
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: play-qa-evidence-not-for-release
+          path: out-play/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: play-verified-web-assets
+          path: dist/
+          if-no-files-found: error
+
+  signed-candidate:
+    # Owner-operated only. Never access private upload credentials from PRs or unprotected branches.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected
+    needs: verify
+    runs-on: ubuntu-24.04
+    environment: play-upload-signing
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "${#GITHUB_SHA}" in
+            40) format=sha1 ;;
+            64) format=sha256 ;;
+            *) exit 1 ;;
+          esac
+          git init --object-format="$format" .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$auth"
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: play-verified-web-assets
+          path: dist
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash tools/prepare-play-sdk.sh
+      - name: Sign and validate Full AAB for manual Internal testing upload
+        env:
+          KEY_B64: ${{ secrets.MONETRA_PLAY_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.MONETRA_PLAY_STORE_PASSWORD }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEY_B64:?}" "${STORE_PASSWORD:?}"
+          [[ "$VERSION_CODE" =~ ^[1-9][0-9]{4,8}$ ]] && (( VERSION_CODE >= 10001 ))
+          export VERSION_NAME="1.3.$VERSION_CODE"
+          export KEYSTORE="$RUNNER_TEMP/monetra-play.p12"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$KEY_B64" | base64 -d > "$KEYSTORE"
+          unset KEY_B64
+          bash android/build-play.sh
+          printf '%s\n' "$GITHUB_SHA" "$VERSION_CODE" "$VERSION_NAME" "$(date -u +%FT%TZ)" > out-play/provenance.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Monetra-Full-Play-signed-candidate
+          path: out-play/
+          retention-days: 7
+          if-no-files-found: error

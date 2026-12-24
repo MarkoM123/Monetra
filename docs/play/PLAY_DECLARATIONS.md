@@ -20,7 +20,7 @@
 
 ## Permission inventory
 
-Current source `android/AndroidManifest.xml` requests INTERNET and REQUEST_INSTALL_PACKAGES, plus a NotificationListenerService guarded with BIND_NOTIFICATION_LISTENER_SERVICE. Launcher/SMS intent queries support source selection. No READ_SMS/RECEIVE_SMS/CALL_LOG/contacts/location/broad external storage permissions found in this manifest. Final Play build must remove the direct installer/receiver and bridge, assess remaining need for INTERNET and queries, and verify package/service declarations. Notification access is broad at OS level; source filtering is app-side. Do not describe the permission as restricted by Android exclusively to bank notifications.
+Direct source `android/AndroidManifest.xml` requests INTERNET and REQUEST_INSTALL_PACKAGES. Play candidate `android/play/AndroidManifest.xml` requests neither, and retains a NotificationListenerService guarded with BIND_NOTIFICATION_LISTENER_SERVICE. Launcher/SMS intent queries support source selection. No READ_SMS/RECEIVE_SMS/CALL_LOG/contacts/location/broad external storage permissions found in this manifest. The dedicated Play build excludes the direct installer/receiver and bridge; confirm the compiled bundle and package/service declarations with CI. Notification access is broad at OS level; source filtering is app-side. Do not describe the permission as restricted by Android exclusively to bank notifications.
 
 ## Data safety inventory — proposed local-only Play design
 
@@ -34,8 +34,8 @@ Current source `android/AndroidManifest.xml` requests INTERNET and REQUEST_INSTA
 | Device or other IDs, diagnostics/crash logs, interaction telemetry | No collection found in reviewed application integration; do not assume OS/Play telemetry is app collection | Confirm dependency and network inspection before assertion |
 | Contacts, location, microphone, camera, call history, browsing history | Not required by current manifest | Verify final manifest and runtime |
 | Support email/content | Only if user voluntarily contacts developer outside app | Support mailbox; confirm provider, applicable disclosure, retention and deletion process |
-| Exchange rate lookup | Current Android WebView blocks network loads; web provider exists with date/base/quotes | Play build must either disable inaccessible provider, or declare/test a new network integration accurately |
-| Direct update requests | Present in current direct build | Must be absent from Play build; Google Play handles distribution independently |
+| Exchange rate lookup | Current Android WebView blocks network loads; web provider exists with date/base/quotes | Play candidate disables the network provider; manual rates remain available. Confirm actual artifact |
+| Direct update requests | Present in current direct build | Excluded in the Play candidate; verify compiled DEX and UI. Google Play handles distribution independently |
 
 According to Google's Data safety definitions, merely local processing is not off-device collection. User-directed export/share may fall under the documented user-initiated transfer exception; verify the exact implementation and disclosure. **Proposed answers only after validation of no app or SDK off-device data collection or sharing:** no collection and no sharing. If a single SDK/network request collects covered data, declare its actual purposes, required/optional status, transit encryption and deletion. Do not assert that all data is encrypted in transit merely because no transfer is designed; answer the Console's conditional questions as shown. Server account deletion is not applicable to this local ledger, but users can erase local records and app data.
 
