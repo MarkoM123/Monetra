@@ -138,3 +138,28 @@ test("Separate balance-only alert follows push duplicate and clears on a backdat
   });
   assert.equal(overview(d)[0].alert, false);
 });
+test("Saved card conflict and same suffix across accounts require confirmation", () => {
+  for (const collision of [true, false]) {
+    const { d, a, b } = fixture(),
+      box = options(d);
+    box.auto = true;
+    if (collision) d.cards!.push({ ...d.cards![0], id: uid(), account: b.id });
+    const source = "sms:direct:Demo";
+    box.mappings.push({
+      source,
+      last: "1234",
+      account: collision ? a.id : b.id,
+    });
+    const e = ingest(d, {
+      id: uid(),
+      key: uid(),
+      time: Date.now(),
+      source,
+      text: "Karticom ****1234 iznos 3500 RSD Maxi trenutno raspolozivo 174000 RSD",
+    });
+    assert.equal(e?.state, "review");
+    assert.equal(e?.account, undefined);
+    assert.equal(d.transactions.length, 0);
+    assert.ok(overview(d).every((x) => !x.alert));
+  }
+});

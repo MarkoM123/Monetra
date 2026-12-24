@@ -2,7 +2,13 @@ import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
 import { Line, Transactions, useApp } from "./ui";
 import { balanceChecks } from "./reconcile";
-import { ingest, options, book, previewMessage } from "./inbox";
+import {
+  incompatibleCard,
+  ingest,
+  options,
+  book,
+  previewMessage,
+} from "./inbox";
 import { type Evidence, type Tx, uid } from "./model";
 import { type Raw } from "./detect";
 import { parseMoney } from "./finance";
@@ -69,6 +75,7 @@ export function Monitor() {
             if (
               !a ||
               !s.apps.includes(r.source) ||
+              incompatibleCard(d, r.last, r.account) ||
               !r.last ||
               a.archived ||
               a.currency !== "RSD" ||
@@ -215,6 +222,10 @@ function Review({ e }: { e: Evidence }) {
                   item.last &&
                   item.source !== "statement"
                 ) {
+                  if (incompatibleCard(data, item.last, a.id))
+                    throw Error(
+                      "Proverite vezu kartice i računa / Check card ownership",
+                    );
                   const matches = b.mappings.filter(
                     (r) => r.source === item.source && r.last === item.last,
                   );
@@ -808,6 +819,13 @@ export function Inbox() {
                     const source = String(f.get("source")),
                       last = String(f.get("last")),
                       account = String(f.get("account"));
+                    if (account && incompatibleCard(data, last, account))
+                      throw Error(
+                        l(
+                          "Četiri cifre pripadaju drugom računu. Proverite kartice ili potvrdite ručno.",
+                          "Card ending already belongs to a different account. Check cards or review manually.",
+                        ),
+                      );
                     box.mappings = box.mappings.filter(
                       (m) => m.source !== source || m.last !== last,
                     );

@@ -80,6 +80,13 @@ export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
   e.posted = t.id;
   e.state = automatic ? "automatic" : "confirmed";
 }
+/** A sender mapping must not silently contradict a saved card.
+ * Last-four collisions are insufficient evidence, even across issuers. */
+export function incompatibleCard(d: Data, last: string, account: string) {
+  return (
+    !!last && !!d.cards?.some((c) => c.last === last && c.account !== account)
+  );
+}
 export function ingest(d: Data, r: Raw, statementAccount?: string) {
   const sms = r.source.startsWith("sms:");
   if (
@@ -97,7 +104,10 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   const links = b.mappings.filter(
     (m) => m.source === r.source && m.last === (e.last || ""),
   );
-  const mapping = links.length === 1 ? links[0] : undefined;
+  const mapping =
+    links.length === 1 && !incompatibleCard(d, links[0].last, links[0].account)
+      ? links[0]
+      : undefined;
   e.account = statementAccount || mapping?.account;
   // Domestic shorthand is inferred only for a linked RSD card and an explicit amount.
   if (
