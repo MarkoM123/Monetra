@@ -1,0 +1,47 @@
+package rs.monetra.personal;
+
+import java.util.*;
+import java.util.regex.Pattern;
+
+/** Pure rules shared by the release's two capture paths and synthetic tests. */
+final class PlayCapturePolicy {
+    static final int VERSION = 2;
+    static final String SMS = "sms", PUSH = "push", SMS_PREFIX = "sms:direct:";
+    static final Set<String> BANKS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        "rs.yettelbank.app", "rs.asseco.android.ae.bps")));
+    private static final Pattern AUTH = Pattern.compile("(?isu)\\b(otp|pin|passcode|potvrdu|verifikacioni|aktivacioni|3ds|security|password|verification|verifikacija|jednokratn[a-z]*|cvv2?|cvc2?|lozinka|kod|code|token|šifra|sifra|lozinku|autentifikacij[a-z]*|authentication)\\b");
+    private static final Pattern TX = Pattern.compile("(?isu)(kartic|card|plać|placanj|payment|transakc|refund|uplata|isplata|odliv|priliv|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
+    private static final Pattern DIGIT = Pattern.compile("[0-9]");
+    private static final Pattern LONG_DIGITS = Pattern.compile("(?<![0-9])(?:[0-9][ .-]?){12,}(?![0-9])");
+    static boolean channel(String channel){return SMS.equals(channel)||PUSH.equals(channel);}
+    static boolean canMonitor(int consent,boolean permission,boolean enabled,boolean hasSources){
+        return consent==VERSION && permission && enabled && hasSources;
+    }
+    static boolean bankApp(String pkg){return pkg!=null && BANKS.contains(pkg);}
+    static String smsSource(String sender){
+        if(sender==null)return null;
+        String s=sender.trim();
+        if(s.isEmpty()||s.length()>80)return null;
+        for(int i=0;i<s.length();i++)
+            if(Character.isISOControl(s.charAt(i))||Character.getType(s.charAt(i))==Character.FORMAT)return null;
+        return SMS_PREFIX+s;
+    }
+    static boolean validSmsSource(String source){
+        return source!=null && source.startsWith(SMS_PREFIX) &&
+            source.equals(smsSource(source.substring(SMS_PREFIX.length())));
+    }
+    static boolean source(String channel,String source){
+        return SMS.equals(channel)?validSmsSource(source):PUSH.equals(channel)&&bankApp(source);
+    }
+    static boolean canReceiveSms(String action, boolean active){
+        return active && "android.provider.Telephony.SMS_RECEIVED".equals(action);
+    }
+    static boolean canReceivePush(String pkg,boolean active,Set<String> allowed,boolean secret,boolean summary,boolean messaging){
+        return active && bankApp(pkg) && allowed.contains(pkg) && !secret && !summary && !messaging;
+    }
+    static String sanitize(String text){
+        if(text==null||text.length()>4096||AUTH.matcher(text).find()||
+            !TX.matcher(text).find()||!DIGIT.matcher(text).find())return null;
+        return LONG_DIGITS.matcher(text).replaceAll("[redacted]");
+    }
+}

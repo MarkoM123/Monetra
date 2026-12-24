@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+temp=$(mktemp -d)
+trap 'rm -rf "$temp"' EXIT
+javac -d "$temp" android/NotificationConsent.java tests/NotificationConsentTest.java
+java -cp "$temp" rs.monetra.personal.NotificationConsentTest
+javac -d "$temp" android/play/PlayCapturePolicy.java tests/PlayCapturePolicyTest.java
+java -cp "$temp" rs.monetra.personal.PlayCapturePolicyTest

@@ -1,0 +1,63 @@
+"""Play web regression with a synthetic native bridge; does not simulate Android grants."""
+import os,pathlib
+from playwright.sync_api import sync_playwright,expect
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.getenv("CHROME") or None,args=["--no-sandbox"])
+    t=browser.new_page(viewport={"width":360,"height":800},device_scale_factor=3)
+    t.set_default_timeout(6000)
+    errors=[]
+    t.on("pageerror",lambda e:errors.append(str(e)))
+    t.add_init_script("""{
+      const s={play:true,sms:'direct',apps:[],days:7,on:false,connected:true,granted:false,smsGranted:false,pushGranted:false,smsConsented:false,pushConsented:false,smsOn:false,pushOn:false};
+      const refresh=()=>{s.granted=s.smsGranted||s.pushGranted;s.on=s.smsOn||s.pushOn;};
+      window.MonetraNative={isPlay:()=>true,privacy:()=>{},print:()=>{},save:()=>{}};
+      window.BankInbox={
+        status:()=>{refresh();return JSON.stringify(s)},
+        apps:()=>JSON.stringify({'rs.yettelbank.app':'Yettel Bank','rs.asseco.android.ae.bps':'BPŠ mBank'}),
+        settings:()=>{throw Error('legacy settings called')},
+        configure:()=>{throw Error('legacy configure called')},
+        settingsChannel:(c)=>{s[c+'Granted']=true;s[c+'Consented']=true;refresh()},
+        configurePlay:(sms,push,names,days)=>{
+          if(sms&&(!s.smsGranted||!s.smsConsented)||push&&(!s.pushGranted||!s.pushConsented))return false;
+          s.apps=JSON.parse(names);s.days=days;s.smsOn=sms&&s.apps.some(x=>x.startsWith('sms:direct:'));
+          s.pushOn=push&&s.apps.some(x=>!x.startsWith('sms:'));refresh();return true;
+        },
+        withdrawChannel:(c)=>{s[c+'On']=false;s[c+'Consented']=false;refresh()},
+        batch:()=>JSON.stringify(window.testSms&&s.smsOn&&!window.testAck?[{id:'synthetic1',source:'sms:direct:DemoBank',key:'test',time:Date.now(),text:'Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD'}]:[]),
+        ack:(id)=>{window.testAck=id;document.documentElement.dataset.ack=id}
+      };
+    }""")
+    t.goto(os.environ["TEST_URL"]+"#inbox")
+    start_sms=t.get_by_role("button",name="Uključi SMS",exact=True)
+    start_push=t.get_by_role("button",name="Uključi push",exact=True)
+    expect(start_sms).to_be_disabled()
+    expect(start_push).to_be_disabled()
+    t.locator("input[name=sender]").fill("DemoBank")
+    t.get_by_role("button",name="Dodaj SMS pošiljaoca",exact=True).click()
+    expect(start_sms).to_be_disabled()
+    t.get_by_role("button",name="Saglasnost i SMS dozvola",exact=False).click()
+    expect(start_sms).to_be_enabled()
+    start_sms.click()
+    expect(t.get_by_role("button",name="Zaustavi SMS",exact=True)).to_be_visible()
+    expect(start_push).to_be_disabled()
+    # Independent push selection and permission.
+    t.locator("select").filter(has=t.locator("option[value='rs.yettelbank.app']")).first.select_option("rs.yettelbank.app")
+    t.get_by_role("button",name="Saglasnost i pristup obaveštenjima",exact=False).click()
+    expect(start_push).to_be_enabled()
+    start_push.click()
+    expect(t.get_by_role("button",name="Zaustavi push",exact=True)).to_be_visible()
+    t.evaluate("window.testSms=true")
+    expect(t.locator("html")).to_have_attribute("data-ack","synthetic1",timeout=12000)
+    expect(t.locator("summary").filter(has_text="Maxi")).to_have_count(1)
+    if os.getenv("PREVIEW_DIR"):
+        folder=pathlib.Path(os.environ["PREVIEW_DIR"]);folder.mkdir(parents=True,exist_ok=True)
+        t.locator("summary").filter(has_text="Maxi").scroll_into_view_if_needed()
+        t.screenshot(path=str(folder/"06-sms-review-synthetic.png"),animations="disabled")
+    t.get_by_role("button",name="Zaustavi SMS",exact=True).click()
+    expect(start_sms).to_be_disabled()
+    expect(t.get_by_role("button",name="Zaustavi push",exact=True)).to_be_visible()
+    t.get_by_role("button",name="Zaustavi push",exact=True).click()
+    expect(start_push).to_be_disabled()
+    assert not errors,errors
+    print("Play synthetic bridge: independent consent/activation, SMS ingestion and withdrawal OK")
+    browser.close()

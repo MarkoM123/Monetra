@@ -1,0 +1,91 @@
+package rs.monetra.personal;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.*;
+import android.webkit.JavascriptInterface;
+import java.util.*;
+import org.json.*;
+
+/** Play release bridge. Independent affirmative opt-in, system grants and enable switches. */
+public final class BankBridge {
+    private final Activity a;
+    BankBridge(Activity activity){a=activity;}
+    @JavascriptInterface public void settingsChannel(String channel,String lang){
+        if(!PlayCapturePolicy.channel(channel))return;
+        a.runOnUiThread(()->{
+            boolean sr="sr".equals(lang),sms=PlayCapturePolicy.SMS.equals(channel);
+            String title=sms?(sr?"Dozvoliti nove bankarske SMS poruke?":"Allow new bank transaction SMS?"):
+                (sr?"Dozvoliti bankarske push notifikacije?":"Allow bank push notifications?");
+            String body=sms?
+                (sr?"Android dozvola za prijem SMS poruka (RECEIVE_SMS) aplikaciji dostavlja nove dolazne poruke i dok nije otvorena. Monetra ne čita istoriju, ne šalje SMS i ne postaje podrazumevana SMS aplikacija. Obrađuje samo buduće poruke izričito odabranih pošiljalaca banaka radi prepoznavanja iznosa, valute, trgovca, završnih cifara kartice i stanja. Ostali pošiljaoci se odbacuju pre čitanja teksta; filteri za kodove i nevezane poruke nisu nepogrešivi.":
+                "Android RECEIVE_SMS delivers newly incoming SMS messages even when Monetra is closed. Monetra does not read historical messages, send SMS or become your default SMS app. It processes only future messages from explicitly selected bank senders to identify amounts, currencies, merchants, card endings and balances. Other senders are discarded before reading the body; authentication and non-transaction filters are not perfect."):
+                (sr?"Android pristup obaveštenjima može omogućiti pristup svim obaveštenjima i dok Monetra nije otvorena. Monetra prihvata samo odabrane, unapred proverene bankarske aplikacije radi prepoznavanja transakcija. SMS aplikacije i obaveštenja tipa poruka se ne obrađuju ovim kanalom.":
+                "Android notification access may grant access to all notifications even when Monetra is closed. Monetra accepts only selected, reviewed bank applications to detect transactions. SMS apps and message-style notifications are not processed through this channel.");
+            body+=sr?"\n\nPrihvaćeni podaci se privremeno šifruju na uređaju i lokalno pregledaju ili opciono knjiže. Monetra nema server za ove podatke i ne šalje ih preko mreže. Praćenje je opciono: izaberi izvor i posebno ga uključi. Zaustavljanje ili detektovan opoziv dozvole briše neobrađeni red tog kanala; knjižene stavke ostaju. Ručno evidentiranje radi bez dozvole.":
+                "\n\nAccepted data is temporarily encrypted on-device and locally reviewed or optionally posted. Monetra has no server for this data and does not send it over the network. Tracking is optional: choose sources and separately turn it on. Stopping or detected permission revocation clears that channel's pending queue; posted entries remain. Manual entry works without access.";
+            new AlertDialog.Builder(a).setTitle(title).setMessage(body)
+                .setNeutralButton(sr?"Privatnost":"Privacy policy",(d,w)->((MainActivity)a).showPrivacy(lang))
+                .setNegativeButton(sr?"Ne sada":"Not now",null)
+                .setPositiveButton(sr?"Slažem se – nastavi":"I agree – continue",(d,w)->{
+                    synchronized(PlayCapture.class){
+                        SharedPreferences p=PlayCapture.prefs(a);PlayCapture.active(a,p,channel);
+                        if(!p.edit().putInt(channel+"_consent",PlayCapturePolicy.VERSION)
+                            .putBoolean(channel+"_hadGrant",PlayCapture.granted(a,channel)).commit())return;
+                    }
+                    if(sms){
+                        if(!PlayCapture.granted(a,channel))a.requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS},4201);
+                    }else a.startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                }).show();
+        });
+    }
+    @JavascriptInterface public void settings(String lang){settingsChannel(PlayCapturePolicy.PUSH,lang);}
+    @JavascriptInterface public void withdrawChannel(String channel){
+        if(!PlayCapturePolicy.channel(channel))return;
+        synchronized(PlayCapture.class){PlayCapture.withdraw(a,PlayCapture.prefs(a),channel);}
+    }
+    @JavascriptInterface public void withdraw(){withdrawChannel("sms");withdrawChannel("push");}
+    @JavascriptInterface public String apps()throws JSONException{
+        JSONObject result=new JSONObject();
+        for(String pkg:PlayCapturePolicy.BANKS){
+            try{
+                ApplicationInfo info=a.getPackageManager().getApplicationInfo(pkg,0);
+                if(info.enabled)result.put(pkg,a.getPackageManager().getApplicationLabel(info).toString());
+            }catch(PackageManager.NameNotFoundException e){/* Bank not installed; no unrelated app discovery. */}
+        }
+        return result.toString();
+    }
+    @JavascriptInterface public String status()throws JSONException{
+        synchronized(PlayCapture.class){
+            SharedPreferences p=PlayCapture.prefs(a);
+            boolean sms=PlayCapture.active(a,p,"sms"),push=PlayCapture.active(a,p,"push");
+            boolean smsGranted=PlayCapture.granted(a,"sms"),pushGranted=PlayCapture.granted(a,"push");
+            return new JSONObject().put("play",true).put("sms","direct").put("apps",new JSONArray(PlayCapture.sources(p)))
+                .put("on",sms||push).put("granted",smsGranted||pushGranted).put("connected",BankListener.connected)
+                .put("smsOn",sms).put("pushOn",push).put("smsGranted",smsGranted).put("pushGranted",pushGranted)
+                .put("smsConsented",PlayCapture.consented(p,"sms")).put("pushConsented",PlayCapture.consented(p,"push"))
+                .put("days",p.getInt("days",7)).put("error",p.getBoolean("error",false)).put("expired",p.getBoolean("expired",false)).toString();
+        }
+    }
+    @JavascriptInterface public boolean configure(boolean on,String names,int days){return false;} // Legacy route never enables Play capture.
+    @JavascriptInterface public boolean configurePlay(boolean smsOn,boolean pushOn,String names,int days)throws Exception{
+        if(names==null||names.length()>8192||!(days==1||days==7||days==30))return false;
+        JSONArray list=new JSONArray(names);if(list.length()>32)return false;
+        Set<String> set=new HashSet<>();
+        JSONObject installed=new JSONObject(apps());
+        for(int i=0;i<list.length();i++){
+            String source=list.getString(i);
+            if(!PlayCapturePolicy.validSmsSource(source)&&!(PlayCapturePolicy.bankApp(source)&&installed.has(source)))return false;
+            set.add(source);
+        }
+        synchronized(PlayCapture.class){return PlayCapture.configure(a,PlayCapture.prefs(a),smsOn,pushOn,set,days);}
+    }
+    @JavascriptInterface public String batch()throws Exception{
+        synchronized(PlayCapture.class){return PlayCapture.read(a,null).toString();}
+    }
+    @JavascriptInterface public void ack(String id)throws Exception{
+        if(id!=null&&("*".equals(id)||id.matches("[a-zA-Z0-9+/]{43}=")))
+            synchronized(PlayCapture.class){PlayCapture.read(a,id);}
+    }
+}

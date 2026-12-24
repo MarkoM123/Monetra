@@ -1,4 +1,4 @@
-import { readdirSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 const files = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const files = [
   "./512.png",
   "./mask.png",
   "./app.webmanifest",
+  "./privacy.html",
   ...readdirSync("dist/assets").map((x) => "./assets/" + x),
 ];
 writeFileSync(
@@ -20,3 +21,11 @@ return await cache.match(e.request)|| (e.request.mode==='navigate'?await cache.m
 })())})
 `,
 );
+
+if (process.env.VITE_MONETRA_PLAY === "1") {
+  const index = readFileSync("dist/index.html", "utf8");
+  const play = index.replace("connect-src 'self' https://api.frankfurter.dev", "connect-src 'none'");
+  if (play === index) throw new Error("Play CSP not applied");
+  writeFileSync("dist/index.html", play);
+  writeFileSync("dist/play-channel.txt", "monetra-play\n");
+}

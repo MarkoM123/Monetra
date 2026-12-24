@@ -91,14 +91,38 @@ public final class MainActivity extends Activity {
                 return true;
             }
         });
-        web.addJavascriptInterface(new Updates.Menu(this),"MonetraUpdates");
+        Distribution.attach(this, web);
         web.addJavascriptInterface(new Vault(), "LedgerVault");
         web.addJavascriptInterface(new BankBridge(this), "BankInbox");
         web.addJavascriptInterface(new Documents(), "MonetraNative");
         web.loadUrl(HOME);
     }
 
+    void showPrivacy(String language) {
+        if (!Distribution.isPlay()) return;
+        final boolean sr = "sr".equals(language);
+        runOnUiThread(() -> {
+                try (InputStream in = getAssets().open(sr ? "policy-sr.txt" : "policy-en.txt");
+                     ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                    byte[] buffer = new byte[4096];
+                    for (int n; (n = in.read(buffer)) != -1;) {
+                        if (bytes.size() + n > 100000) throw new IOException("Policy too large");
+                        bytes.write(buffer, 0, n);
+                    }
+                    new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle(sr ? "Politika privatnosti" : "Privacy policy")
+                        .setMessage(new String(bytes.toByteArray(), StandardCharsets.UTF_8))
+                        .setPositiveButton(android.R.string.ok, null).show();
+                } catch (IOException error) {
+                    Toast.makeText(MainActivity.this, sr ? "Politika nije dostupna" : "Policy unavailable", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
     public final class Documents {
+        @JavascriptInterface public boolean isPlay(){ return Distribution.isPlay(); }
+
+        @JavascriptInterface public void privacy(String language){showPrivacy(language);}
+
         @JavascriptInterface public void print() {
             runOnUiThread(() -> {
                 PrintManager manager = getSystemService(PrintManager.class);
@@ -146,7 +170,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onResume(){super.onResume(); Updates.resume(this);}
+    @Override protected void onResume(){super.onResume(); Distribution.resume(this);}
     @Override protected void onPause() {
         if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('monetra-background'))", null);
         super.onPause();
