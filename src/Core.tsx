@@ -414,6 +414,7 @@ function Alerts() {
   );
 }
 function Profile() {
+  const [pendingWidget, setPendingWidget] = useState<boolean | null>(null);
   const { go, l, save, s } = useApp();
   const entries = [
     ["setup", "Vođeno podešavanje", "Guided setup"],
@@ -443,12 +444,14 @@ function Profile() {
           <input
             type="checkbox"
             name="portfolioWidget"
-            checked={!!s.portfolioWidget}
+            checked={pendingWidget ?? !!s.portfolioWidget}
+            disabled={pendingWidget !== null}
             onChange={(e) => {
               const value = e.target.checked;
+              setPendingWidget(value);
               void save((data) => {
                 data.settings.portfolioWidget = value;
-              });
+              }).finally(() => setPendingWidget(null));
             }}
           />
           {l("Prikaži portfolio na početnoj", "Show portfolio on Home")}
