@@ -486,7 +486,8 @@ function BalanceReview() {
     </section>
   );
 }
-export function Inbox() {
+export function Inbox({ setup = false }: { setup?: boolean } = {}) {
+  const [panel, choosePanel] = useState("");
   const { d, save, s: preferences, l } = useApp(),
     b = d.inbox,
     [s, set] = useState(status),
@@ -529,10 +530,57 @@ export function Inbox() {
       );
     set(status());
   };
+
+  const quick = setup && s.play;
+  const visible = (name: string) => !quick || panel === name;
+  const choices = [
+    ["sms", l("SMS banke", "Bank SMS"), s.smsOn && s.smsGranted],
+    [
+      "push",
+      l("Obaveštenja banke", "Bank notifications"),
+      s.pushOn && s.pushGranted && s.connected,
+    ],
+    [
+      "alerts",
+      l("Upozorenja o razlikama", "Balance alerts"),
+      s.alerts && s.notifications,
+    ],
+    [
+      "links",
+      l("Poveži račun i karticu", "Link account and card"),
+      !!b?.mappings.length,
+    ],
+  ] as const;
   return (
     <>
-      <BalanceReview />
-      {bridge?.alerts && (
+      {quick && (
+        <section className="quickSetup">
+          <p>
+            {l(
+              "Izaberi šta želiš da uključiš. Svaka dozvola je posebna. Možeš nastaviti bez njih i vratiti se kroz Profil.",
+              "Choose what to enable. Permissions are separate. You can skip this and return through Profile.",
+            )}
+          </p>
+          {choices.map(([id, label, on]) => (
+            <button
+              type="button"
+              className="route"
+              key={id}
+              data-panel={id}
+              aria-expanded={panel === id}
+              onClick={() => choosePanel(panel === id ? "" : id)}
+            >
+              {label}
+              <span>
+                {on ? l("Aktivno", "Active") : l("Podesi", "Set up")}{" "}
+                {panel === id ? "−" : "+"}
+              </span>
+            </button>
+          ))}
+        </section>
+      )}
+      {!setup && <BalanceReview />}
+      {visible("alerts") && bridge?.alerts && (
         <section>
           <h2>{l("Lokalna upozorenja", "Local alerts")}</h2>
           <p>
@@ -588,432 +636,501 @@ export function Inbox() {
           </form>
         </section>
       )}
-      <section>
-        <h2>{l("Automatske transakcije", "Automatic transactions")}</h2>
-        {bridge ? (
-          <>
-            <p>
-              {s.play
-                ? l(
-                    "SMS i bankarski push se uključuju odvojeno. Obrađuju se samo buduće poruke izabranih pošiljalaca i odabrane bankarske aplikacije. Podaci ostaju na uređaju.",
-                    "Enable SMS and bank push separately. Only future messages from selected senders and selected bank apps are processed. Data stays on-device.",
-                  )
-                : l(
-                    "Android dozvoljava pristup svim obaveštenjima. Monetra obrađuje samo odabrane izvore uz tvoju saglasnost. Izdvojeni podaci ostaju u lokalnoj bazi i kopijama.",
-                    "Android allows access to all notifications. Monetra processes selected sources only with your consent. Extracted data remains in the local ledger and backups.",
+      {(!quick || (!!panel && panel !== "alerts")) && (
+        <section>
+          {!quick && (
+            <h2>{l("Automatske transakcije", "Automatic transactions")}</h2>
+          )}
+          {bridge ? (
+            <>
+              {!quick && (
+                <>
+                  {" "}
+                  <p>
+                    {s.play
+                      ? l(
+                          "SMS i bankarski push se uključuju odvojeno. Obrađuju se samo buduće poruke izabranih pošiljalaca i odabrane bankarske aplikacije. Podaci ostaju na uređaju.",
+                          "Enable SMS and bank push separately. Only future messages from selected senders and selected bank apps are processed. Data stays on-device.",
+                        )
+                      : l(
+                          "Android dozvoljava pristup svim obaveštenjima. Monetra obrađuje samo odabrane izvore uz tvoju saglasnost. Izdvojeni podaci ostaju u lokalnoj bazi i kopijama.",
+                          "Android allows access to all notifications. Monetra processes selected sources only with your consent. Extracted data remains in the local ledger and backups.",
+                        )}
+                  </p>
+                </>
+              )}
+              {visible("sms") && (
+                <>
+                  {" "}
+                  {s.play ? (
+                    <>
+                      <h3>{l("SMS transakcije", "SMS transactions")}</h3>
+                      <button
+                        onClick={() =>
+                          bridge.settingsChannel?.("sms", preferences.lang)
+                        }
+                      >
+                        {l(
+                          "Saglasnost i SMS dozvola",
+                          "Consent and SMS permission",
+                        )}{" "}
+                        · {s.smsGranted && s.smsConsented ? "✓" : "—"}
+                      </button>
+                      <small>
+                        {l(
+                          "Ne čita istoriju SMS-a. Ako Android ne ponudi dozvolu, proveri je u podešavanjima aplikacije; ne zaobilazi sistemsku zaštitu.",
+                          "No SMS history access. If Android does not offer permission, check app settings; do not bypass system protection.",
+                        )}
+                      </small>
+                    </>
+                  ) : (
+                    <button onClick={() => bridge.settings(preferences.lang)}>
+                      {l("Android dozvola", "Android permission")} ·{" "}
+                      {s.granted ? "✓" : "—"}
+                    </button>
                   )}
-            </p>
-            {s.play ? (
-              <>
-                <h3>{l("SMS transakcije", "SMS transactions")}</h3>
-                <button
-                  onClick={() =>
-                    bridge.settingsChannel?.("sms", preferences.lang)
-                  }
-                >
-                  {l("Saglasnost i SMS dozvola", "Consent and SMS permission")}{" "}
-                  · {s.smsGranted && s.smsConsented ? "✓" : "—"}
-                </button>
-                <small>
-                  {l(
-                    "Ne čita istoriju SMS-a. Ako Android ne ponudi dozvolu, proveri je u podešavanjima aplikacije; ne zaobilazi sistemsku zaštitu.",
-                    "No SMS history access. If Android does not offer permission, check app settings; do not bypass system protection.",
+                  {window.MonetraNative?.isPlay?.() && (
+                    <button
+                      onClick={() =>
+                        window.MonetraNative?.privacy?.(preferences.lang)
+                      }
+                    >
+                      {l("Politika privatnosti", "Privacy policy")}
+                    </button>
                   )}
-                </small>
-              </>
-            ) : (
-              <button onClick={() => bridge.settings(preferences.lang)}>
-                {l("Android dozvola", "Android permission")} ·{" "}
-                {s.granted ? "✓" : "—"}
-              </button>
-            )}
-            {window.MonetraNative?.isPlay?.() && (
-              <button
-                onClick={() =>
-                  window.MonetraNative?.privacy?.(preferences.lang)
-                }
-              >
-                {l("Politika privatnosti", "Privacy policy")}
-              </button>
-            )}
-            {s.sms && (
-              <form
-                onSubmit={(ev) => {
-                  ev.preventDefault();
-                  const form = ev.currentTarget;
-                  const sender = String(
-                    new FormData(form).get("sender") || "",
-                  ).trim();
-                  if (!sender) return;
-                  config({
-                    apps: [
-                      ...new Set([
-                        ...s.apps.filter((k) => k !== s.sms),
-                        "sms:" + s.sms + ":" + sender,
-                      ]),
-                    ],
-                  });
-                  form.reset();
-                }}
-              >
-                <h3>SMS banke</h3>
+                  {s.sms && (
+                    <form
+                      onSubmit={(ev) => {
+                        ev.preventDefault();
+                        const form = ev.currentTarget;
+                        const sender = String(
+                          new FormData(form).get("sender") || "",
+                        ).trim();
+                        if (!sender) return;
+                        config({
+                          apps: [
+                            ...new Set([
+                              ...s.apps.filter((k) => k !== s.sms),
+                              "sms:" + s.sms + ":" + sender,
+                            ]),
+                          ],
+                        });
+                        form.reset();
+                      }}
+                    >
+                      <h3>SMS banke</h3>
+                      <small>
+                        {s.play
+                          ? l(
+                              "Unesi tačan naziv ili broj pošiljaoca novih SMS poruka svoje banke. Naziv nije dokaz identiteta banke.",
+                              "Enter the exact name or number of your bank's new SMS sender. A sender label is not proof of identity.",
+                            )
+                          : "Izaberi samo svoju banku. Unesi tačan naziv pošiljaoca iz obaveštenja aplikacije " +
+                            (apps[s.sms] || s.sms) +
+                            ". Naziv ne potvrđuje identitet banke. Skriveni tekst se ne može obraditi."}
+                      </small>
+                      <label>
+                        Pošiljalac
+                        <input
+                          name="sender"
+                          maxLength={80}
+                          required
+                          placeholder="Naziv banke ili kratak broj"
+                        />
+                      </label>
+                      <button>Dodaj SMS pošiljaoca</button>
+                    </form>
+                  )}
+                  {s.play && (
+                    <>
+                      {" "}
+                      <button
+                        disabled={
+                          !s.smsOn &&
+                          (!s.smsGranted ||
+                            !s.smsConsented ||
+                            !s.apps.some((k) => k.startsWith("sms:direct:")))
+                        }
+                        onClick={() => {
+                          if (s.smsOn) {
+                            bridge.withdrawChannel?.("sms");
+                            set(status());
+                          } else config({ smsOn: true });
+                        }}
+                      >
+                        {s.smsOn
+                          ? l("Zaustavi SMS", "Stop SMS")
+                          : l("Uključi SMS", "Start SMS")}
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+              {visible("push") && (
+                <>
+                  {s.play && (
+                    <>
+                      {" "}
+                      <h3>
+                        {l(
+                          "Bankarske push notifikacije",
+                          "Bank push notifications",
+                        )}
+                      </h3>
+                      <button
+                        onClick={() =>
+                          bridge.settingsChannel?.("push", preferences.lang)
+                        }
+                      >
+                        {l(
+                          "Saglasnost i pristup obaveštenjima",
+                          "Consent and notification access",
+                        )}{" "}
+                        · {s.pushGranted && s.pushConsented ? "✓" : "—"}
+                      </button>
+                      <small>
+                        {l(
+                          "Dozvoljeni izvori su instalirane Yettel Bank i BPŠ mBank aplikacije. Prepoznavanje proverite primerom. Ako Android ograniči pristup, koristite ručni unos ili izvod.",
+                          "Only installed Yettel Bank and BPŠ mBank apps are listed. Test your format first. If Android restricts access, enter manually or import a statement.",
+                        )}
+                      </small>
+                    </>
+                  )}
+                  <select
+                    value=""
+                    onChange={(ev) =>
+                      config({ apps: [...s.apps, ev.target.value] })
+                    }
+                  >
+                    <option value="" disabled>
+                      Dodaj aplikaciju banke
+                    </option>
+                    {Object.keys(apps)
+                      .filter((k) => k !== s.sms && !s.apps.includes(k))
+                      .sort()
+                      .map((k) => (
+                        <option key={k} value={k}>
+                          {apps[k]} · {k}
+                        </option>
+                      ))}
+                  </select>
+                  {s.play && (
+                    <button
+                      disabled={
+                        !s.pushOn &&
+                        (!s.pushGranted ||
+                          !s.pushConsented ||
+                          !s.apps.some((k) => !k.startsWith("sms:")))
+                      }
+                      onClick={() => {
+                        if (s.pushOn) {
+                          bridge.withdrawChannel?.("push");
+                          set(status());
+                        } else config({ pushOn: true });
+                      }}
+                    >
+                      {s.pushOn
+                        ? l("Zaustavi push", "Stop push")
+                        : l("Uključi push", "Start push")}
+                    </button>
+                  )}
+                </>
+              )}
+              {s.apps
+                .filter(
+                  (k) =>
+                    !quick ||
+                    (panel === "sms" && k.startsWith("sms:")) ||
+                    (panel === "push" && !k.startsWith("sms:")),
+                )
+                .map((k) => (
+                  <button
+                    key={k}
+                    onClick={() =>
+                      config({ apps: s.apps.filter((x) => x !== k) })
+                    }
+                  >
+                    {sourceName(k)} ×
+                  </button>
+                ))}
+              {!quick && (
+                <>
+                  {" "}
+                  <label>
+                    Čuvaj red do (dana)
+                    <select
+                      value={s.days}
+                      onChange={(ev) => config({ days: +ev.target.value })}
+                    >
+                      {[1, 7, 30].map((n) => (
+                        <option key={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {!s.play && (
+                    <button
+                      disabled={
+                        !s.on &&
+                        (!s.apps.length || !s.granted || s.consented === false)
+                      }
+                      onClick={() => {
+                        if (s.on && bridge.withdraw) {
+                          bridge.withdraw();
+                          set(status());
+                        } else config({ on: !s.on });
+                      }}
+                    >
+                      {s.on
+                        ? l("Zaustavi praćenje", "Stop tracking")
+                        : l("Uključi praćenje", "Start tracking")}
+                    </button>
+                  )}
+                </>
+              )}
+              {visible("links") && (
+                <>
+                  {" "}
+                  <h3>Poveži karticu sa računom</h3>
+                  <p>
+                    Izaberi izvor, poslednje četiri cifre kartice i račun.
+                    Ponovi za svaku karticu. SMS bez prepoznate kartice ide na
+                    proveru. Knjiženje se obavlja kada otvoriš Monetru.
+                  </p>
+                  <form
+                    onSubmit={(ev) => {
+                      ev.preventDefault();
+                      const f = new FormData(ev.currentTarget);
+                      if (
+                        String(f.get("source")).startsWith("sms:") &&
+                        !f.get("last")
+                      ) {
+                        alert("Unesi poslednje četiri cifre kartice.");
+                        return;
+                      }
+                      void save((data) => {
+                        const box = options(data);
+                        box.auto = f.has("auto");
+                        box.threshold = Number(f.get("score"));
+                        if (f.get("source")) {
+                          const source = String(f.get("source")),
+                            last = String(f.get("last")),
+                            account = String(f.get("account"));
+                          if (account && incompatibleCard(data, last, account))
+                            throw Error(
+                              l(
+                                "Četiri cifre pripadaju drugom računu. Proverite kartice ili potvrdite ručno.",
+                                "Card ending already belongs to a different account. Check cards or review manually.",
+                              ),
+                            );
+                          box.mappings = box.mappings.filter(
+                            (m) => m.source !== source || m.last !== last,
+                          );
+                          if (account)
+                            box.mappings.push({ source, last, account });
+                        }
+                      });
+                    }}
+                  >
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="auto"
+                        defaultChecked={b?.auto}
+                      />
+                      Automatski knjiži pouzdane kupovine
+                    </label>
+                    <label>
+                      Minimalni rezultat
+                      <select name="score" defaultValue={b?.threshold || 100}>
+                        <option>100</option>
+                        <option>80</option>
+                      </select>
+                    </label>
+                    <select name="source">
+                      <option value="">Izvor za povezivanje</option>
+                      {s.apps.map((k) => (
+                        <option key={k} value={k}>
+                          {sourceName(k)}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      name="last"
+                      maxLength={4}
+                      pattern="[0-9]{4}"
+                      placeholder="Poslednje 4 ili prazno za poruke bez broja"
+                    />
+                    <select name="account">
+                      <option value="">Ukloni vezu</option>
+                      {d.accounts
+                        .filter((a) => !a.archived && a.type !== "cash")
+                        .map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                    </select>
+                    <button>Sačuvaj podešavanja</button>
+                  </form>
+                  {b?.mappings.map((m) => (
+                    <p key={m.source + m.last}>
+                      {sourceName(m.source)} · {m.last} →{" "}
+                      {d.accounts.find((a) => a.id === m.account)?.name}
+                    </p>
+                  ))}
+                </>
+              )}
+            </>
+          ) : (
+            <small>Praćenje obaveštenja zahteva Android APK.</small>
+          )}
+          {!setup && (
+            <>
+              {" "}
+              <details>
+                <summary>Testiraj poruku bez knjiženja</summary>
                 <small>
-                  {s.play
-                    ? l(
-                        "Unesi tačan naziv ili broj pošiljaoca novih SMS poruka svoje banke. Naziv nije dokaz identiteta banke.",
-                        "Enter the exact name or number of your bank's new SMS sender. A sender label is not proof of identity.",
-                      )
-                    : "Izaberi samo svoju banku. Unesi tačan naziv pošiljaoca iz obaveštenja aplikacije " +
-                      (apps[s.sms] || s.sms) +
-                      ". Naziv ne potvrđuje identitet banke. Skriveni tekst se ne može obraditi."}
+                  Koristi primer sa maskiranom karticom. Bez PIN-a, kodova i
+                  punih brojeva. Test ne menja stanje i ne čuva poruku.
                 </small>
-                <label>
-                  Pošiljalac
-                  <input
-                    name="sender"
-                    maxLength={80}
-                    required
-                    placeholder="Naziv banke ili kratak broj"
-                  />
-                </label>
-                <button>Dodaj SMS pošiljaoca</button>
-              </form>
-            )}
-            {s.play && (
-              <>
-                <button
-                  disabled={
-                    !s.smsOn &&
-                    (!s.smsGranted ||
-                      !s.smsConsented ||
-                      !s.apps.some((k) => k.startsWith("sms:direct:")))
-                  }
-                  onClick={() => {
-                    if (s.smsOn) {
-                      bridge.withdrawChannel?.("sms");
-                      set(status());
-                    } else config({ smsOn: true });
+                <form
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    const form = ev.currentTarget,
+                      f = new FormData(form);
+                    setPreview(
+                      previewMessage(
+                        d,
+                        String(f.get("testSource")),
+                        String(f.get("sample")),
+                      ),
+                    );
+                    form.reset();
                   }}
                 >
-                  {s.smsOn
-                    ? l("Zaustavi SMS", "Stop SMS")
-                    : l("Uključi SMS", "Start SMS")}
-                </button>
-                <h3>
-                  {l("Bankarske push notifikacije", "Bank push notifications")}
-                </h3>
+                  <select
+                    name="testSource"
+                    defaultValue={
+                      s.apps.find((k) => k.startsWith("sms:")) ||
+                      "sms:demo:demo"
+                    }
+                    aria-label="Izvor probne poruke"
+                  >
+                    {s.apps.map((k) => (
+                      <option key={k} value={k}>
+                        {sourceName(k)}
+                      </option>
+                    ))}
+                    <option value="sms:demo:demo">
+                      Primer bez povezanog računa
+                    </option>
+                  </select>
+                  <input
+                    type="text"
+                    required
+                    name="sample"
+                    autoComplete="off"
+                    maxLength={4096}
+                    placeholder="Karticom ****1234 iznos 338 RSD Maxi"
+                  />
+                  <button>Proveri poruku</button>
+                </form>
+                {preview === undefined && (
+                  <p>Poruka je preskočena zbog osetljivog sadržaja.</p>
+                )}
+                {preview && (
+                  <div role="status">
+                    <strong>
+                      {preview.state === "automatic"
+                        ? "Automatsko knjiženje"
+                        : preview.state === "duplicate"
+                          ? "Mogući duplikat"
+                          : preview.state === "ignored"
+                            ? "Preskočeno"
+                            : "Potrebna potvrda"}
+                    </strong>
+                    {preview.available && (
+                      <p>
+                        Raspoloživo po SMS-u · {preview.available.amount / 100}{" "}
+                        {preview.available.currency}
+                      </p>
+                    )}
+                    <p>
+                      {preview.amount ? preview.amount / 100 : "—"}{" "}
+                      {preview.currency || "· proveri valutu"} ·{" "}
+                      {preview.merchant || "Nepoznat trgovac"}
+                    </p>
+                    <p>
+                      {d.accounts.find((a) => a.id === preview.account)?.name ||
+                        "Račun nije povezan"}{" "}
+                      ·{" "}
+                      {d.cats.find((c) => c.id === preview.category)?.name ||
+                        "Bez kategorije"}
+                    </p>
+                  </div>
+                )}
+              </details>
+              {b?.rules.map((r, i) => (
                 <button
+                  key={i}
                   onClick={() =>
-                    bridge.settingsChannel?.("push", preferences.lang)
+                    save((data) => {
+                      options(data).rules.splice(i, 1);
+                    })
                   }
                 >
-                  {l(
-                    "Saglasnost i pristup obaveštenjima",
-                    "Consent and notification access",
-                  )}{" "}
-                  · {s.pushGranted && s.pushConsented ? "✓" : "—"}
+                  {r.alias} → {r.merchant} ×
                 </button>
-                <small>
-                  {l(
-                    "Dozvoljeni izvori su instalirane Yettel Bank i BPŠ mBank aplikacije. Prepoznavanje proverite primerom. Ako Android ograniči pristup, koristite ručni unos ili izvod.",
-                    "Only installed Yettel Bank and BPŠ mBank apps are listed. Test your format first. If Android restricts access, enter manually or import a statement.",
-                  )}
-                </small>
-              </>
-            )}
-            <select
-              value=""
-              onChange={(ev) => config({ apps: [...s.apps, ev.target.value] })}
-            >
-              <option value="" disabled>
-                Dodaj aplikaciju banke
-              </option>
-              {Object.keys(apps)
-                .filter((k) => k !== s.sms && !s.apps.includes(k))
-                .sort()
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {apps[k]} · {k}
-                  </option>
-                ))}
-            </select>
-            {s.play && (
-              <button
-                disabled={
-                  !s.pushOn &&
-                  (!s.pushGranted ||
-                    !s.pushConsented ||
-                    !s.apps.some((k) => !k.startsWith("sms:")))
-                }
-                onClick={() => {
-                  if (s.pushOn) {
-                    bridge.withdrawChannel?.("push");
-                    set(status());
-                  } else config({ pushOn: true });
-                }}
-              >
-                {s.pushOn
-                  ? l("Zaustavi push", "Stop push")
-                  : l("Uključi push", "Start push")}
-              </button>
-            )}
-            {s.apps.map((k) => (
-              <button
-                key={k}
-                onClick={() => config({ apps: s.apps.filter((x) => x !== k) })}
-              >
-                {sourceName(k)} ×
-              </button>
-            ))}
-            <label>
-              Čuvaj red do (dana)
-              <select
-                value={s.days}
-                onChange={(ev) => config({ days: +ev.target.value })}
-              >
-                {[1, 7, 30].map((n) => (
-                  <option key={n}>{n}</option>
-                ))}
-              </select>
-            </label>
-            {!s.play && (
-              <button
-                disabled={
-                  !s.on &&
-                  (!s.apps.length || !s.granted || s.consented === false)
-                }
-                onClick={() => {
-                  if (s.on && bridge.withdraw) {
-                    bridge.withdraw();
-                    set(status());
-                  } else config({ on: !s.on });
-                }}
-              >
-                {s.on
-                  ? l("Zaustavi praćenje", "Stop tracking")
-                  : l("Uključi praćenje", "Start tracking")}
-              </button>
-            )}
-            <h3>Poveži karticu sa računom</h3>
-            <p>
-              Izaberi izvor, poslednje četiri cifre kartice i račun. Ponovi za
-              svaku karticu. SMS bez prepoznate kartice ide na proveru.
-              Knjiženje se obavlja kada otvoriš Monetru.
-            </p>
-            <form
-              onSubmit={(ev) => {
-                ev.preventDefault();
-                const f = new FormData(ev.currentTarget);
-                if (
-                  String(f.get("source")).startsWith("sms:") &&
-                  !f.get("last")
-                ) {
-                  alert("Unesi poslednje četiri cifre kartice.");
-                  return;
-                }
-                void save((data) => {
-                  const box = options(data);
-                  box.auto = f.has("auto");
-                  box.threshold = Number(f.get("score"));
-                  if (f.get("source")) {
-                    const source = String(f.get("source")),
-                      last = String(f.get("last")),
-                      account = String(f.get("account"));
-                    if (account && incompatibleCard(data, last, account))
-                      throw Error(
-                        l(
-                          "Četiri cifre pripadaju drugom računu. Proverite kartice ili potvrdite ručno.",
-                          "Card ending already belongs to a different account. Check cards or review manually.",
-                        ),
-                      );
-                    box.mappings = box.mappings.filter(
-                      (m) => m.source !== source || m.last !== last,
-                    );
-                    if (account) box.mappings.push({ source, last, account });
-                  }
-                });
-              }}
-            >
-              <label>
-                <input type="checkbox" name="auto" defaultChecked={b?.auto} />
-                Automatski knjiži pouzdane kupovine
-              </label>
-              <label>
-                Minimalni rezultat
-                <select name="score" defaultValue={b?.threshold || 100}>
-                  <option>100</option>
-                  <option>80</option>
-                </select>
-              </label>
-              <select name="source">
-                <option value="">Izvor za povezivanje</option>
-                {s.apps.map((k) => (
-                  <option key={k} value={k}>
-                    {sourceName(k)}
-                  </option>
-                ))}
-              </select>
-              <input
-                name="last"
-                maxLength={4}
-                pattern="[0-9]{4}"
-                placeholder="Poslednje 4 ili prazno za poruke bez broja"
-              />
-              <select name="account">
-                <option value="">Ukloni vezu</option>
-                {d.accounts
-                  .filter((a) => !a.archived && a.type !== "cash")
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-              </select>
-              <button>Sačuvaj podešavanja</button>
-            </form>
-            {b?.mappings.map((m) => (
-              <p key={m.source + m.last}>
-                {sourceName(m.source)} · {m.last} →{" "}
-                {d.accounts.find((a) => a.id === m.account)?.name}
-              </p>
-            ))}
-          </>
-        ) : (
-          <small>Praćenje obaveštenja zahteva Android APK.</small>
-        )}
-        <details>
-          <summary>Testiraj poruku bez knjiženja</summary>
-          <small>
-            Koristi primer sa maskiranom karticom. Bez PIN-a, kodova i punih
-            brojeva. Test ne menja stanje i ne čuva poruku.
-          </small>
-          <form
-            onSubmit={(ev) => {
-              ev.preventDefault();
-              const form = ev.currentTarget,
-                f = new FormData(form);
-              setPreview(
-                previewMessage(
-                  d,
-                  String(f.get("testSource")),
-                  String(f.get("sample")),
-                ),
-              );
-              form.reset();
-            }}
-          >
-            <select
-              name="testSource"
-              defaultValue={
-                s.apps.find((k) => k.startsWith("sms:")) || "sms:demo:demo"
-              }
-              aria-label="Izvor probne poruke"
-            >
-              {s.apps.map((k) => (
+              ))}
+            </>
+          )}
+        </section>
+      )}
+      {!setup && (
+        <>
+          {" "}
+          <section>
+            {!s.play && <Statements />}
+            <h2>Pregled događaja</h2>
+            <select value={filter} onChange={(ev) => select(ev.target.value)}>
+              <option value="">Sve</option>
+              {[
+                "review",
+                "unknown",
+                "ignored",
+                "duplicate",
+                "automatic",
+                "confirmed",
+                "matched",
+              ].map((k) => (
                 <option key={k} value={k}>
-                  {sourceName(k)}
+                  {k}
                 </option>
               ))}
-              <option value="sms:demo:demo">Primer bez povezanog računa</option>
             </select>
-            <input
-              type="text"
-              required
-              name="sample"
-              autoComplete="off"
-              maxLength={4096}
-              placeholder="Karticom ****1234 iznos 338 RSD Maxi"
-            />
-            <button>Proveri poruku</button>
-          </form>
-          {preview === undefined && (
-            <p>Poruka je preskočena zbog osetljivog sadržaja.</p>
-          )}
-          {preview && (
-            <div role="status">
-              <strong>
-                {preview.state === "automatic"
-                  ? "Automatsko knjiženje"
-                  : preview.state === "duplicate"
-                    ? "Mogući duplikat"
-                    : preview.state === "ignored"
-                      ? "Preskočeno"
-                      : "Potrebna potvrda"}
-              </strong>
-              {preview.available && (
-                <p>
-                  Raspoloživo po SMS-u · {preview.available.amount / 100}{" "}
-                  {preview.available.currency}
-                </p>
-              )}
-              <p>
-                {preview.amount ? preview.amount / 100 : "—"}{" "}
-                {preview.currency || "· proveri valutu"} ·{" "}
-                {preview.merchant || "Nepoznat trgovac"}
-              </p>
-              <p>
-                {d.accounts.find((a) => a.id === preview.account)?.name ||
-                  "Račun nije povezan"}{" "}
-                ·{" "}
-                {d.cats.find((c) => c.id === preview.category)?.name ||
-                  "Bez kategorije"}
-              </p>
-            </div>
-          )}
-        </details>
-        {b?.rules.map((r, i) => (
-          <button
-            key={i}
-            onClick={() =>
-              save((data) => {
-                options(data).rules.splice(i, 1);
-              })
-            }
-          >
-            {r.alias} → {r.merchant} ×
-          </button>
-        ))}
-      </section>
-      <section>
-        {!s.play && <Statements />}
-        <h2>Pregled događaja</h2>
-        <select value={filter} onChange={(ev) => select(ev.target.value)}>
-          <option value="">Sve</option>
-          {[
-            "review",
-            "unknown",
-            "ignored",
-            "duplicate",
-            "automatic",
-            "confirmed",
-            "matched",
-          ].map((k) => (
-            <option key={k} value={k}>
-              {k}
-            </option>
-          ))}
-        </select>
-        {b?.events
-          .filter((e) => !filter || e.state === filter)
-          .map((e) => (
-            <Review key={e.id} e={e} />
-          ))}
-        <button
-          onClick={async () => {
-            if (
-              confirm(
-                "Obrisati red i sve događaje, uključujući veze sa izvodima? Knjiženja ostaju.",
-              ) &&
-              (await save((data) => {
-                options(data).events = [];
-              }))
-            )
-              bridge?.ack("*");
-          }}
-        >
-          Obriši događaje
-        </button>
-      </section>
+            {b?.events
+              .filter((e) => !filter || e.state === filter)
+              .map((e) => (
+                <Review key={e.id} e={e} />
+              ))}
+            <button
+              onClick={async () => {
+                if (
+                  confirm(
+                    "Obrisati red i sve događaje, uključujući veze sa izvodima? Knjiženja ostaju.",
+                  ) &&
+                  (await save((data) => {
+                    options(data).events = [];
+                  }))
+                )
+                  bridge?.ack("*");
+              }}
+            >
+              Obriši događaje
+            </button>
+          </section>
+        </>
+      )}
     </>
   );
 }

@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  t.screenshot(path='/tmp/home.png')
  click('button[data-flow=out]')
  expect(t.locator('main .item')).to_have_count(1)
- click('.item:has(i)')
+ click('.item:has(i):visible')
  t.fill('[name=amount]','50')
  click('footer .primary')
  click('nav button:last-child')
@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  target=profile+'/export.json'
  dl.value.save_as(target)
  click('nav button:first-child')
- click('.item:has(i)')
+ click('.item:has(i):visible')
  click('footer .out')
  expect(t.locator('.hero h1')).not_to_contain_text('1.200,00')
  click('nav button:last-child')

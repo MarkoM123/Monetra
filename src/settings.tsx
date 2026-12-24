@@ -48,9 +48,11 @@ export function Preferences() {
           <button onClick={() => go("accounts")}>
             {l("Računi", "Accounts")}
           </button>
-          <button onClick={() => go("portfolio")}>
-            {l("Portfolio", "Portfolio")}
-          </button>
+          {s.portfolioWidget && (
+            <button onClick={() => go("portfolio")}>
+              {l("Portfolio", "Portfolio")}
+            </button>
+          )}
           <button onClick={() => go("categories")}>
             {l("Kategorije", "Categories")}
           </button>
@@ -76,6 +78,7 @@ export function Preferences() {
               if (
                 await save((d) => {
                   d.settings = {
+                    ...d.settings,
                     currency: v("currency"),
                     first: +v("first"),
                     pay: +v("pay") || 1,
