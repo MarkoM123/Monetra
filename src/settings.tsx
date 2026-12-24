@@ -11,6 +11,7 @@ import { csv, download } from "./export";
 import { useApp } from "./ui";
 export function Preferences() {
   const { d, s, l, save, go, methods } = useApp();
+  const [preview, setPreview] = useState<string[]>([]);
   const [rateDate, setRateDate] = useState(today()),
     [busy, setBusy] = useState(false),
     [password, setPassword] = useState("");
@@ -312,7 +313,90 @@ export function Preferences() {
           <button onClick={() => download(csv(d, methods), "csv")}>
             ↓ CSV
           </button>
+          <button
+            onClick={() => {
+              if (
+                confirm(
+                  l(
+                    "Izvesti nešifrovan CSV sa ID oznakama transakcija?",
+                    "Export unencrypted CSV including transaction IDs?",
+                  ),
+                )
+              )
+                download(csv(d, methods, true), "csv");
+            }}
+          >
+            ↓ Memora CSV
+          </button>
         </div>
+        <label>
+          {l(
+            "Pregled Memora JSON v1 bez promene stanja i imovine",
+            "Preview Memora JSON v1 without changing balances or net worth",
+          )}
+          <input
+            type="file"
+            accept=".json,application/json"
+            onChange={async (event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (!file) return;
+              setPreview([]);
+              try {
+                if (file.size > 5000000) throw Error();
+                const data = JSON.parse(await file.text());
+                const date = /^\d{4}-\d{2}-\d{2}$/;
+                if (
+                  data.formatVersion !== 1 ||
+                  data.sourceApp !== "Memora" ||
+                  !date.test(data.from) ||
+                  !date.test(data.through) ||
+                  !Array.isArray(data.records) ||
+                  data.records.length > 10000
+                )
+                  throw Error();
+                const seen = new Set<string>();
+                const lines = [data.from + " – " + data.through];
+                for (const row of data.records) {
+                  if (
+                    typeof row.recordId !== "string" ||
+                    !/^[\w-]{24}$/.test(row.recordId) ||
+                    seen.has(row.recordId) ||
+                    !["AssetValuation", "PlannedExpense"].includes(row.entityType) ||
+                    !["EUR", "RSD", "USD", "GBP", "CHF"].includes(row.currency) ||
+                    !Number.isSafeInteger(row.amountMinor) ||
+                    row.amountMinor < 0 ||
+                    typeof row.name !== "string" ||
+                    row.name.length > 200 ||
+                    row.postTransaction !== false ||
+                    row.includeInNetWorth !== false
+                  )
+                    throw Error();
+                  seen.add(row.recordId);
+                  const label =
+                    row.entityType === "AssetValuation"
+                      ? l("Procena", "Valuation")
+                      : l("Plan", "Plan");
+                  lines.push(
+                    [label, row.name, (row.amountMinor / 100).toFixed(2), row.currency].join(" · "),
+                  );
+                }
+                setPreview(lines);
+              } catch {
+                alert(l("Neispravan Memora dokument", "Invalid Memora document"));
+              }
+            }}
+          />
+        </label>
+        {preview.length > 0 && (
+          <details open>
+            <summary>Memora · {preview.length - 1}</summary>
+            <button onClick={() => setPreview([])}>{l("Zatvori", "Close")}</button>
+            {preview.map((line, index) => (
+              <p key={index}>{line}</p>
+            ))}
+          </details>
+        )}
         <label>
           {l(
             "Lozinka za šifrovanu kopiju (12+ znakova)",
