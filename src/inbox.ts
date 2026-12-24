@@ -86,14 +86,13 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   const e: Evidence = { ...detect(r), state: "review" };
   const sms = r.source.startsWith("sms:");
   if (
-    sms &&
+    !statementAccount &&
     /\b(?:otp|pin|kod|code|password|passcode|lozinka|token|cvv|cvc|jednokratn\w*)\b/i.test(
       r.text,
     )
   )
     return;
   if (
-    sms &&
     !statementAccount &&
     !e.risk &&
     !["failed", "pending"].includes(e.type)
@@ -135,7 +134,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   const prior = b.events.find(
     (x) =>
       x.posted &&
-      ((x.source === e.source &&
+      (!e.account || !x.account || e.account===x.account) && ((x.source === e.source &&
         ((e.ref && e.ref === x.ref) ||
           (x.key === e.key &&
             x.amount === e.amount &&
