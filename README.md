@@ -1,3 +1,5 @@
+[Monetra 1.4 QA • Uputstvo i provera na telefonu](docs/core/GUIDE.md) · [Status i ograničenja](docs/core/STATUS.md)
+
 # Monetra
 > Android security preview on this branch supersedes historical build, storage and release instructions below. See [SECURITY.md](SECURITY.md).
 
