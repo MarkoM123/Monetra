@@ -19,11 +19,6 @@ on:
         required: true
         type: string
         default: '10001'
-      owner_export_reviewed:
-        description: 'Owner confirms applicable export compliance was reviewed; not an automatic legal certification'
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -125,7 +120,7 @@ jobs:
 
   signed-candidate:
     # Owner-operated only. Never access private upload credentials from PRs or unprotected branches.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && inputs.owner_export_reviewed == true
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected
     needs: verify
     runs-on: ubuntu-24.04
     environment: play-upload-signing

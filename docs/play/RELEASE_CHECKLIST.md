@@ -4,8 +4,8 @@
 
 ## A. Nalog i Play Console
 - [x] Personal developer account verifikovan; Create app dostupan, package rs.monetra.personal slobodan (24.12.2026). Aplikacija još nije kreirana.
-- [x] Upit BIS o enkripciji poslat uz izričito odobrenje vlasnika 24.12.2026; odgovor još nije stigao.
-- [ ] Vlasnik pregledao i potvrdio policy, Play App Signing i export deklaracije tek posle kvalifikovane klasifikacije (EXPORT_CLASSIFICATION.md).
+- [x] Upit BIS o enkripciji poslat uz izričito odobrenje vlasnika 24.12.2026; odgovor nije preduslov za izradu ili potpisivanje AAB-a.
+- [ ] Vlasnik pregledao i potvrdio policy, Play App Signing i export deklaracije nakon provere primenljivih obaveza (EXPORT_CLASSIFICATION.md).
 - [ ] Odobrenje Google-a za restricted RECEIVE_SMS: SMS-based money management (SMS_PERMISSION_REQUEST.md). Bez odobrenja nema SMS release-a i nema fallback-a na SMS notifikacije.
 - [ ] Create app: Monetra, App, Finance, predlog free, English (US), srpski prevod. Potvrditi izbor vlasnika.
 - [ ] Internal testing, kreirati listu testera (može samo vlasnik), bez javnog Production rollout-a. Poziv i Google nalog moraju odgovarati.
@@ -16,7 +16,7 @@
 
 ## B. Tehnički release blokatori — main i status Play kandidata
 
-P0 promene za AAB/API 36, uklanjanje updater-a, odvojene native consent/grant gate-ove, novosagrađeni sistemski RECEIVE_SMS receiver, bank-only push i politiku implementirane su na ovoj draft grani. Ponoviti build/CI i fizički test; javni URL, potpisivanje, SMS odobrenje i export pregled ostaju blokatori.
+P0 promene za AAB/API 36, uklanjanje updater-a, odvojene native consent/grant gate-ove, novosagrađeni sistemski RECEIVE_SMS receiver, bank-only push i politiku implementirane su na ovoj draft grani. Ponoviti build/CI i fizički test; javni URL, potpisivanje, SMS odobrenje i deklaracije proveriti za distribuciju. Odgovor BIS-a nije standardni zahtev konzole.
 | Prioritet | Nalaz | Obavezna akcija |
 | --- | --- | --- |
 | P0 | android/build.sh pravi samo APK; native manifest/SDK target 35 | Izraditi Play AAB kanal, cilj API 36 ili aktuelni zahtev, proveriti bundletool, migraciju i compatibility; CI generiše potpisan AAB |
@@ -60,7 +60,7 @@ Za svaki red upisati PASS/FAIL, datum, API/MagicOS, app version/versionCode/hash
 
 ## E. Objavljivanje i novi release
 
-Play Console: verifikacija završena; vlasnik potvrđuje deklaracije tek posle export pregleda i policy korekcije. Za sada upload/objavu pokrenuti u Console u vlasnikovoj sesiji; ne deliti Google lozinku, MFA ili ključeve. Eventualni kasniji owner-operated CI koristi Google Play Developer API samo u okviru sopstvenog projekta/organizacije, sa uskim dozvolama za test track, zaštićenim tajnama i ručnim odobrenjem. Google-ova API pravila ne dozvoljavaju davanje trećim stranama API pristupa za objavljivanje u ime vlasnika; ne davati API service-account ključ trećoj strani. Vlasnik može kreirati/odobriti release kroz Play Console. Povezivanje API-ja nije zamena za deklaracije i verifikaciju.
+Play Console: verifikacija završena; vlasnik potvrđuje deklaracije nakon provere primenljivih obaveza. Za sada upload/objavu pokrenuti u Console u vlasnikovoj sesiji; ne deliti Google lozinku, MFA ili ključeve. Eventualni kasniji owner-operated CI koristi Google Play Developer API samo u okviru sopstvenog projekta/organizacije, sa uskim dozvolama za test track, zaštićenim tajnama i ručnim odobrenjem. Google-ova API pravila ne dozvoljavaju davanje trećim stranama API pristupa za objavljivanje u ime vlasnika; ne davati API service-account ključ trećoj strani. Vlasnik može kreirati/odobriti release kroz Play Console. Povezivanje API-ja nije zamena za deklaracije i verifikaciju.
 1. U Play Console otvoriti Test and release > Testing > Internal testing > Create new release.
 2. Podesiti Play App Signing, uploadovati potpisani AAB i proveriti sve poruke. Odgovoriti eventualnim policy zahtevima tačno; ne isključivati zaštite telefona.
 3. Posle uspešnog review-a konfiguracije pokrenuti rollout **samo na Internal testing**. Kopirati tester opt-in link i otvoriti ga na Honor telefonu sa istim Google nalogom. Install / Update iz Play Store.

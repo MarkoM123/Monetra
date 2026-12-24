@@ -20,7 +20,7 @@ Uses standard OS/JCA and Web Crypto algorithms, not proprietary encryption, gene
 2. Determine the correct classification of application-specific local financial-data protection using BIS current Category 5 Part 2 guidance, including primary-function analysis and incorporated crypto. A plausible non-information-security primary function is not a determination. Assess whether 5D002, 5D992.c, EAR99 or another classification is applicable.
 3. If mass-market or published-source treatment applies, determine any required classification, notification or reporting and whether invite-only object code meets publicly available criteria. A public GitHub repository alone does not satisfy all conditions. Do not claim an exemption based solely on calling OS cryptography.
 4. Confirm applicable limitations to destinations/end users and whether any separate legal obligations apply in Serbia/target countries. Keep evidence and required submissions/approvals. Google Play approval does not determine export classification.
-5. Owner obtains reasoned written advice/required official determination and files any necessary notices via authorized official process. Only owner who has confirmed compliance may accept the Console declaration.
+5. Assess applicable obligations before making the Google Play declaration and complete any legally required steps. Seek guidance if uncertain. Google’s [app creation instructions](https://support.google.com/googleplay/android-developer/answer/9859152) require acknowledgment of US export laws. They do not list a BIS response as a standard attachment. This inquiry is advisory and does not gate building or signing.
 
 ## References (official)
 - Google Play export compliance: https://support.google.com/googleplay/android-developer/answer/113770
@@ -45,4 +45,4 @@ Before certifying compliance in Google Play, could you advise what facts and pro
 Kind regards,
 Marko Milinkovic
 
-**Status:** inquiry sent on 24 December 2026 to the BIS Office of Exporter Services with owner approval; reply pending. No regulatory determination, exemption, certification or filing has been made. Do not send real SMS data, keys or customer records. Written guidance/determination as applicable, any required filings and owner review remain pending.
+**Status:** inquiry sent on 24 December 2026 to the BIS Office of Exporter Services with owner approval; reply pending. No regulatory determination, exemption, certification or filing has been made. Do not send real SMS data, keys or customer records. The owner remains responsible for the declaration and any applicable filings.
