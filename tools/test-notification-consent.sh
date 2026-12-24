@@ -6,3 +6,5 @@ javac -d "$temp" android/NotificationConsent.java tests/NotificationConsentTest.
 java -cp "$temp" rs.monetra.personal.NotificationConsentTest
 javac -d "$temp" android/play/PlayCapturePolicy.java tests/PlayCapturePolicyTest.java
 java -cp "$temp" rs.monetra.personal.PlayCapturePolicyTest
+javac -d "$temp" android/play/BalanceSignal.java tests/BalanceSignalTest.java
+java -cp "$temp" rs.monetra.personal.BalanceSignalTest

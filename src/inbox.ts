@@ -81,9 +81,7 @@ export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
   e.state = automatic ? "automatic" : "confirmed";
 }
 export function ingest(d: Data, r: Raw, statementAccount?: string) {
-  const b = options(d);
-  if (b.events.some((e) => e.id === r.id)) return;
-  const e: Evidence = { ...detect(r), state: "review" };
+
   const sms = r.source.startsWith("sms:");
   if (
     !statementAccount &&
@@ -92,6 +90,9 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     )
   )
     return;
+  const b=options(d)
+  if(b.events.some(e=>e.id===r.id))return
+  const e:Evidence={...detect(r),state:"review"}
   if (
     !statementAccount &&
     !e.risk &&
@@ -189,6 +190,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
         id: uid(),
         type: "out",
         account: a.id,
+        cardId:(d.cards||[]).filter(c=>e.last&&c.last===e.last&&c.account===a.id).length===1?d.cards?.find(c=>c.last===e.last&&c.account===a.id)?.id:undefined,
         category: e.category!,
         amount: e.amount,
         currency: e.currency,

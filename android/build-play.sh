@@ -19,6 +19,7 @@ mkdir -p "$work"/{res/drawable-nodpi,res/xml,classes,base/dex,base/manifest}
 cp android/extraction.xml "$work/res/xml/"
 cp public/512.png "$work/res/drawable-nodpi/icon.png"
 cp -R dist "$work/assets"
+echo "Full · $(date -u +%FT%TZ) · ${GITHUB_SHA:-local}" > "$work/assets/build.txt"
 rm -f "$work/assets/release.der" "$work/assets/sw.js" "$work/assets/play-channel.txt"
 python3 tools/render-play-privacy.py --check --assets "$work/assets"
 "$tools/aapt2" compile --dir "$work/res" -o "$work/resources.zip"
