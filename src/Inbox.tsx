@@ -15,12 +15,17 @@ import { parseMoney } from "./finance";
 import { accountBalance, snapshot } from "./ledger";
 const smsGroups = [
   ["Yettel Bank", "YettelBank", "Yettel Bank", "YETTELBANK"],
+  ["Raiffeisen banka", "Raiffeisen"],
+  ["NLB Komercijalna", "NLB"],
   ["Poštanska štedionica", "POSTED", "PostEd", "Postanska", "POSTANSKA"],
 ];
 const bridge = window.BankInbox;
 type Status = {
   interval?: number;
   lastEvent?: number;
+  lastSms?: number;
+  debitAllowed?: boolean;
+  notifyDebit?: boolean;
   notifications?: boolean;
   alerts?: boolean;
   apps: string[];
@@ -54,7 +59,8 @@ export function Monitor() {
       busy = true;
       try {
         const target = bridge.review?.();
-        if (target && d.accounts.some((a) => a.id === target))
+        if (target === ":sms-review") go("inbox");
+        else if (target && d.accounts.some((a) => a.id === target))
           go("details", { account: target });
         const s = status();
         if (!s.alerts) projected = false;
@@ -139,7 +145,7 @@ export function Monitor() {
   );
 }
 function Review({ e }: { e: Evidence }) {
-  const { d, save, money } = useApp();
+  const { d, save, money, l } = useApp();
   const move = ["withdrawal", "repayment", "transfer", "cardTransfer"].includes(
     e.type,
   );
@@ -167,7 +173,7 @@ function Review({ e }: { e: Evidence }) {
             ? money(e.amount, e.currency)
             : e.amount / 100 + " (proveri valutu)"
           : "—"}{" "}
-        · {e.state}
+        · {e.state === "review" ? l("Za proveru", "Review") : e.state}
       </summary>
       <p>
         {e.source.startsWith("sms:")
@@ -302,7 +308,12 @@ function Review({ e }: { e: Evidence }) {
               required
               maxLength={80}
               placeholder="Opis"
-              defaultValue={e.merchant}
+              defaultValue={
+                e.merchant ||
+                (e.type === "debit"
+                  ? l("Odliv sa računa", "Account debit")
+                  : "")
+              }
             />
             <input
               name="amount"
@@ -350,7 +361,7 @@ function Review({ e }: { e: Evidence }) {
                   ))}
               </select>
             )}
-            {kind === "out" && (
+            {kind === "out" && e.type !== "debit" && (
               <label>
                 <input type="checkbox" name="remember" />
                 Zapamti trgovca i kategoriju
@@ -668,6 +679,39 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                   {s.play ? (
                     <>
                       <h3>{l("SMS transakcije", "SMS transactions")}</h3>
+                      <p>
+                        {!s.smsGranted
+                          ? l("Nedostaje SMS dozvola", "SMS permission missing")
+                          : !s.smsConsented
+                            ? l("Potrebna je saglasnost", "Consent required")
+                            : !s.apps.some((k) => k.startsWith("sms:direct:"))
+                              ? l("Izaberi pošiljaoca", "Select a sender")
+                              : s.smsOn
+                                ? l(
+                                    "SMS praćenje je uključeno",
+                                    "SMS monitoring is on",
+                                  )
+                                : l(
+                                    "Uključi SMS praćenje ispod",
+                                    "Start SMS monitoring below",
+                                  )}
+                      </p>
+                      {s.smsOn && (
+                        <small>
+                          {s.lastSms
+                            ? l(
+                                "Poslednji prihvaćen SMS · ",
+                                "Last accepted SMS · ",
+                              ) +
+                              new Date(s.lastSms).toLocaleString(
+                                preferences.locale,
+                              )
+                            : l(
+                                "Još nema prihvaćenih poruka. Proveri naziv pošiljaoca.",
+                                "No messages accepted yet. Check the sender name.",
+                              )}
+                        </small>
+                      )}
                       <button
                         onClick={() =>
                           bridge.settingsChannel?.("sms", preferences.lang)
@@ -705,8 +749,8 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                     <>
                       <p>
                         {l(
-                          "Izaberi banku. Pratimo samo prikazane nazive pošiljaoca. Naziv ne potvrđuje identitet banke.",
-                          "Choose a bank. Only listed sender names are monitored. Names do not prove identity.",
+                          "Izaberi samo oznaku koju vidiš u porukama banke. Naziv ne potvrđuje identitet. Za Raiffeisen i NLB proveri prepoznate iznose ručno.",
+                          "Choose only the sender shown in your bank messages. Names do not prove identity. Check Raiffeisen and NLB amounts manually.",
                         )}
                       </p>
                       {smsGroups.map(([bank, ...senders]) => {
@@ -727,7 +771,10 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                           >
                             {selected ? "✓ " : ""}
                             {bank}
-                            <small>{senders.join(" · ")}</small>
+                            <small>
+                              {senders.join(" · ")}
+                              {senders.includes("POSTED") ? " · posted" : ""}
+                            </small>
                           </button>
                         );
                       })}
@@ -800,6 +847,43 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                           ? l("Zaustavi SMS", "Stop SMS")
                           : l("Uključi SMS", "Start SMS")}
                       </button>
+                      {s.smsOn && bridge.debitAlerts && (
+                        <>
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={!!s.notifyDebit}
+                              onChange={(ev) => {
+                                const enabled = ev.target.checked;
+                                bridge.debitAlerts?.(enabled, preferences.lang);
+                                set({ ...s, notifyDebit: enabled });
+                              }}
+                            />
+                            {l(
+                              "Obavesti me o odlivu za proveru",
+                              "Notify me about account debits for review",
+                            )}
+                          </label>
+                          <small>
+                            {l(
+                              "Bez iznosa u obaveštenju. U Monetri izaberi trošak ili prenos.",
+                              "No amount in the notification. Choose expense or transfer in Monetra.",
+                            )}
+                          </small>
+                          {s.notifyDebit && !s.debitAllowed && (
+                            <button
+                              onClick={() =>
+                                bridge.debitAlerts?.(true, preferences.lang)
+                              }
+                            >
+                              {l(
+                                "Android blokira obaveštenja · proveri dozvolu",
+                                "Notifications blocked · check Android permission",
+                              )}
+                            </button>
+                          )}
+                        </>
+                      )}
                     </>
                   )}
                 </>

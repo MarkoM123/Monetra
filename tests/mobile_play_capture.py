@@ -23,7 +23,9 @@ with sync_playwright() as p:
           s.pushOn=push&&s.apps.some(x=>!x.startsWith('sms:'));refresh();return true;
         },
         withdrawChannel:(c)=>{s[c+'On']=false;s[c+'Consented']=false;refresh()},
-        batch:()=>JSON.stringify(window.testSms&&s.smsOn&&!window.testAck?[{id:'synthetic1',source:'sms:direct:YettelBank',key:'test',time:Date.now(),text:'Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD'}]:[]),
+        debitAlerts:(enabled)=>{s.notifyDebit=enabled;s.debitAllowed=true},
+        review:()=>{if(window.openDebit){window.openDebit=false;return ':sms-review'}return ''},
+        batch:()=>JSON.stringify(window.debit&&s.smsOn&&s.apps.includes('sms:direct:POSTED')&&window.testAck!=='bps1'?[{id:'bps1',key:'bps1',source:'sms:direct:POSTED',time:Date.now(),text:'Evidentiran je odliv sa racuna ............ u iznosu od 700 dinara'}]:window.testSms&&s.smsOn&&!window.testAck?[{id:'synthetic1',source:'sms:direct:YettelBank',key:'test',time:Date.now(),text:'Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD'}]:[]),
         ack:(id)=>{window.testAck=id;document.documentElement.dataset.ack=id}
       };
     }""")
@@ -35,6 +37,14 @@ with sync_playwright() as p:
     t.get_by_role("button",name="Yettel Bank",exact=False).click()
     expect(start_sms).to_be_disabled()
     t.get_by_role("button",name="Saglasnost i SMS dozvola",exact=False).click()
+    for name in ["NLB Komercijalna","Raiffeisen banka"]:
+        preset=t.get_by_role("button",name=name,exact=False)
+        expect(preset).to_have_attribute("aria-pressed","false")
+        preset.click()
+        expect(preset).to_have_attribute("aria-pressed","true")
+        preset.click()
+        expect(preset).to_have_attribute("aria-pressed","false")
+    t.get_by_role("button",name="Poštanska štedionica",exact=False).click()
     expect(start_sms).to_be_enabled()
     start_sms.click()
     expect(t.get_by_role("button",name="Zaustavi SMS",exact=True)).to_be_visible()
@@ -53,6 +63,17 @@ with sync_playwright() as p:
         folder=pathlib.Path(os.environ["PREVIEW_DIR"]);folder.mkdir(parents=True,exist_ok=True)
         t.locator("summary").filter(has_text="Maxi").scroll_into_view_if_needed()
         t.screenshot(path=str(folder/"06-sms-review-synthetic.png"),animations="disabled")
+    t.locator('[data-panel=sms]').click()
+    t.get_by_label("Obavesti me o odlivu za proveru").check()
+    expect(t.get_by_label("Obavesti me o odlivu za proveru")).to_be_checked()
+    t.evaluate("location.hash='home'")
+    expect(t.locator(".hero")).to_be_visible()
+    t.evaluate("window.debit=true;window.openDebit=true")
+    expect(t.locator("html")).to_have_attribute("data-ack","bps1",timeout=14000)
+    debit=t.locator("summary").filter(has_text="Odliv")
+    expect(debit).to_contain_text("700")
+    expect(debit).to_contain_text("RSD")
+    expect(debit).to_contain_text("Za proveru")
     t.locator('[data-panel=sms]').click()
     t.get_by_role("button",name="Zaustavi SMS",exact=True).click()
     expect(start_sms).to_be_disabled()
