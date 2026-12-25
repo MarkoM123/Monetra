@@ -223,10 +223,12 @@ export function Sheet({
   title,
   children,
   submit,
+  submitLabel,
   remove,
 }: {
   title: string;
   children: ReactNode;
+  submitLabel?: string;
   submit: (f: FormData) => void;
   remove?: () => void;
 }) {
@@ -268,7 +270,9 @@ export function Sheet({
               <Trash2 />
             </button>
           )}
-          <button className="primary">{l("Sačuvaj", "Save")}</button>
+          <button className="primary">
+            {submitLabel || l("Sačuvaj", "Save")}
+          </button>
         </footer>
       </form>
     </dialog>

@@ -27,7 +27,7 @@ function useFinish() {
   };
 }
 export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
-  const { d, s, m, l, methods, types } = useApp(),
+  const { d, s, m, l, methods, types, go, open } = useApp(),
     finish = useFinish();
   const old = tx || rule;
   const [type, set] = useState<Tx["type"]>(old?.type || initial || "out"),
@@ -38,6 +38,24 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
     ),
     [destination, setDest] = useState(old?.transfer?.to || ""),
     [repeat, toggle] = useState(kind === "rule");
+  if (!old && !d.accounts.some((a) => !a.archived))
+    return (
+      <Sheet
+        title={l("Prvi račun", "First account")}
+        submitLabel={l("Dodaj račun", "Add account")}
+        submit={() => {
+          open(null);
+          go("newAccount");
+        }}
+      >
+        <p>
+          {l(
+            "Prvo dodaj račun ili gotovinu da bi se znalo odakle novac dolazi ili odlazi.",
+            "Add an account or cash first to track where money comes from or goes.",
+          )}
+        </p>
+      </Sheet>
+    );
   const start =
     tx?.date ||
     observed?.date ||
@@ -224,11 +242,7 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
               ? d.accounts.find((a) => a.currency === curr && !a.archived)?.id
               : "")
           }
-          required={
-            (type === "move" && (!tx || !!tx.transfer)) ||
-            d.accounts.filter((a) => a.currency === curr && !a.archived)
-              .length > 1
-          }
+          required={!(tx?.type === "move" && !tx.transfer && type === "move")}
         >
           <option value="">{l("Izaberi račun", "Select account")}</option>
           {d.accounts

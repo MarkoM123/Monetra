@@ -153,7 +153,6 @@ function Setup() {
                 v = (k: string) => String(f.get(k) || "");
               if (
                 await save((data) => {
-                  const old = data.settings.currency;
                   Object.assign(data.settings, {
                     currency: v("currency") as Settings["currency"],
                     lang: v("lang"),
@@ -165,27 +164,6 @@ function Setup() {
                   if (s.lang !== v("lang"))
                     data.settings.locale =
                       v("lang") === "sr" ? "sr-RS" : "en-US";
-                  const a = data.accounts[0];
-                  if (
-                    old !== data.settings.currency &&
-                    data.accounts.length === 1 &&
-                    a.default &&
-                    a.name === "Glavni / " + old &&
-                    a.opened === "1000-01-01" &&
-                    !a.opening &&
-                    !a.checks &&
-                    !data.transactions.length &&
-                    !data.cards?.length &&
-                    !data.rules.length &&
-                    !data.assets.length &&
-                    !data.inbox &&
-                    !data.positions?.length &&
-                    !data.goals.length &&
-                    !data.budgets.length
-                  ) {
-                    a.currency = data.settings.currency;
-                    a.name = "Glavni / " + a.currency;
-                  }
                 })
               )
                 next(2);
@@ -326,7 +304,7 @@ function Actions({
   account?: string;
   event?: { time: number; date: string };
 }) {
-  const { open, l, go } = useApp();
+  const { open, l } = useApp();
   return (
     <div className="actions">
       {(["out", "in", "move"] as const).map((initial, i) => (
@@ -342,19 +320,6 @@ function Actions({
           )}
         </button>
       ))}
-      {!account && (
-        <>
-          <button onClick={() => go("newAccount")}>
-            {l("+ Račun", "+ Account")}
-          </button>
-          <button onClick={() => go("details")}>
-            {l("Proveri stanje", "Check balance")}
-          </button>
-          <button onClick={() => go("inbox")}>
-            {l("Za potvrdu", "Review")}
-          </button>
-        </>
-      )}
     </div>
   );
 }
@@ -680,7 +645,13 @@ function Home() {
             )}
           </div>
         ))}
-        <Actions />
+        {list.length ? (
+          <Actions />
+        ) : (
+          <button className="primary" onClick={() => go("newAccount")}>
+            {l("Dodaj prvi račun", "Add your first account")}
+          </button>
+        )}
         <details>
           <summary>
             {l("Po vrstama i valutama", "By group and currency")}
