@@ -87,11 +87,17 @@ final class PlayCapture {
     static String hash(String s)throws Exception{
         return Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8")),Base64.NO_WRAP);
     }
+    static void countSms(SharedPreferences p,String counter){
+        p.edit().putLong(counter,Math.min(999999999L,p.getLong(counter,0)+1)).apply();
+    }
     static void capture(Context c,String channel,String source,String transportKey,long sourceTime,String body)throws Exception{
         SharedPreferences p=prefs(c);
         if(!PlayCapturePolicy.source(channel,source)||!active(c,p,channel)||!sources(p).contains(source))return;
         String text=PlayCapturePolicy.sanitize(body);
-        if(text==null)return;
+        if(text==null){
+            if(PlayCapturePolicy.SMS.equals(channel))countSms(p,"smsFiltered");
+            return;
+        }
         String key=hash(channel+"|"+source+"|"+transportKey);
         String id=hash(key+"|"+sourceTime+"|"+text);
         long now=System.currentTimeMillis();
@@ -102,8 +108,8 @@ final class PlayCapture {
             db.execSQL("INSERT OR IGNORE INTO events VALUES(?,?,?,?,?,?)",new Object[]{id,now,channel,hash(source),cipher.getIV(),payload});
             if(android.database.DatabaseUtils.longForQuery(db,"SELECT changes()",null)==1){
                 if(PlayCapturePolicy.SMS.equals(channel)){
-                    p.edit().putLong("lastSms",now).apply();
-                    if(PlayCapturePolicy.accountDebit(text))LocalAlerts.debit(c);
+                    p.edit().putLong("lastSms",now).apply();countSms(p,"smsAccepted");
+                    if(PlayCapturePolicy.accountDebit(text)||source.equalsIgnoreCase("sms:direct:POSTED") && text.matches("(?isu)^pla[ćc]eno kart\\.br\\..*"))LocalAlerts.debit(c);
                 }
                 LocalAlerts.inspect(c,source,text,now,id);
             }

@@ -1,3 +1,4 @@
+import { balanceChecks } from "../src/reconcile";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emptyData, defaultAccount, accountBalance } from "../src/ledger";
@@ -174,4 +175,57 @@ test("BPŠ posted dinara debit becomes a review, never a card purchase", () => {
     assert.equal(ingest(d, row), undefined);
     assert.equal(schema.parse(d).transactions.length, 0);
   }
+});
+
+const postedSource = "sms:direct:POSTED";
+const postedCard =
+  "Placeno kart.br. 123456_0000 / 213 - MAXI 641 / NOVI BEOGRAD RS / RSD 329.96 / Raspolozivo: RSD 12,345.67";
+test("POSTED card format: masked/native and raw preview, mapping, category, balance and dedup", () => {
+  const { d, a, b } = setup();
+  a.opening = 1300000;
+  b.mappings.push({ source: postedSource, last: "0000", account: a.id });
+  const row = {
+    ...raw(postedCard.replace("123456_", "****")),
+    source: postedSource,
+  };
+  const e = ingest(d, row)!;
+  assert.equal(e.state, "automatic");
+  assert.equal(e.type, "card");
+  assert.equal(e.amount, 32996);
+  assert.equal(e.last, "0000");
+  assert.equal(e.merchant, "Maxi");
+  assert.equal(e.available?.amount, 1234567);
+  assert.equal(e.account, a.id);
+  assert.equal(accountBalance(d, a), 1267004);
+  assert.equal(ingest(d, row), undefined);
+  assert.equal(
+    ingest(d, { ...raw(postedCard), source: "rs.asseco.android.ae.bps" })
+      ?.state,
+    "duplicate",
+  );
+  assert.equal(d.transactions.length, 1);
+  assert.equal(balanceChecks(d)[0].difference, -32437);
+  assert.equal(balanceChecks(d)[0].alert, true);
+  assert.equal(schema.parse(d).transactions.length, 1);
+});
+test("POSTED card format requires confirmed account and safe unambiguous receipt", () => {
+  const { d, a, b } = setup();
+  assert.equal(
+    ingest(d, { ...raw(postedCard), source: postedSource })?.state,
+    "review",
+  );
+  b.mappings.push({ source: postedSource, last: "0000", account: a.id });
+  for (const body of [
+    postedCard.replace("MAXI", "OTP"),
+    postedCard.replace("MAXI", "BANKOMAT"),
+    postedCard.replace("329.96", "329.96 EUR 50"),
+    postedCard.replace("RSD 12,345.67", "EUR 12,345.67"),
+    "Odbijeno " + postedCard,
+  ]) {
+    assert.notEqual(
+      ingest(d, { ...raw(body), source: postedSource })?.state,
+      "automatic",
+    );
+  }
+  assert.equal(d.transactions.length, 0);
 });

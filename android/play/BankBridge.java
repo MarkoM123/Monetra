@@ -109,6 +109,7 @@ public final class BankBridge {
                 .put("on",sms||push).put("granted",smsGranted||pushGranted).put("connected",BankListener.connected)
                 .put("smsOn",sms).put("pushOn",push).put("smsGranted",smsGranted).put("pushGranted",pushGranted)
                 .put("smsConsented",PlayCapture.consented(p,"sms")).put("pushConsented",PlayCapture.consented(p,"push"))
+                .put("smsAccepted",p.getLong("smsAccepted",0)).put("smsFiltered",p.getLong("smsFiltered",0)).put("smsErrors",p.getLong("smsErrors",0))
                 .put("lastSms",p.getLong("lastSms",0)).put("notifyDebit",p.getBoolean("notifyDebit",false)).put("debitAllowed",LocalAlerts.debitAllowed(a))
                 .put("notifications",LocalAlerts.granted(a)).put("alerts",p.getBoolean("alerts",false)).put("interval",p.getInt("interval",60)).put("lastEvent",p.getLong("lastEvent",0))
                 .put("days",p.getInt("days",7)).put("error",p.getBoolean("error",false)).put("expired",p.getBoolean("expired",false)).toString();

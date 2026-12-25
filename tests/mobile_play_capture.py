@@ -8,7 +8,7 @@ with sync_playwright() as p:
     errors=[]
     t.on("pageerror",lambda e:errors.append(str(e)))
     t.add_init_script("""{
-      const s={play:true,sms:'direct',apps:[],days:7,on:false,connected:true,granted:false,smsGranted:false,pushGranted:false,smsConsented:false,pushConsented:false,smsOn:false,pushOn:false};
+      const s={smsAccepted:2,smsFiltered:1,smsErrors:0,play:true,sms:'direct',apps:[],days:7,on:false,connected:true,granted:false,smsGranted:false,pushGranted:false,smsConsented:false,pushConsented:false,smsOn:false,pushOn:false};
       const refresh=()=>{s.granted=s.smsGranted||s.pushGranted;s.on=s.smsOn||s.pushOn;};
       window.MonetraNative={isPlay:()=>true,privacy:()=>{},print:()=>{},save:()=>{}};
       window.BankInbox={
@@ -25,7 +25,7 @@ with sync_playwright() as p:
         withdrawChannel:(c)=>{s[c+'On']=false;s[c+'Consented']=false;refresh()},
         debitAlerts:(enabled)=>{s.notifyDebit=enabled;s.debitAllowed=true},
         review:()=>{if(window.openDebit){window.openDebit=false;return ':sms-review'}return ''},
-        batch:()=>JSON.stringify(window.debit&&s.smsOn&&s.apps.includes('sms:direct:POSTED')&&window.testAck!=='bps1'?[{id:'bps1',key:'bps1',source:'sms:direct:POSTED',time:Date.now(),text:'Evidentiran je odliv sa racuna ............ u iznosu od 700 dinara'}]:window.testSms&&s.smsOn&&!window.testAck?[{id:'synthetic1',source:'sms:direct:YettelBank',key:'test',time:Date.now(),text:'Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD'}]:[]),
+        batch:()=>JSON.stringify(window.postedCard&&s.smsOn&&s.apps.includes('sms:direct:POSTED')&&window.testAck!=='bps2'?[{id:'bps2',key:'bps2',source:'sms:direct:POSTED',time:Date.now(),text:'Placeno kart.br. ****0000 / 213 - MAXI 641 / NOVI BEOGRAD RS / RSD 329.96 / Raspolozivo: RSD 12,345.67'}]:window.debit&&s.smsOn&&s.apps.includes('sms:direct:POSTED')&&window.testAck!=='bps1'?[{id:'bps1',key:'bps1',source:'sms:direct:POSTED',time:Date.now(),text:'Evidentiran je odliv sa racuna ............ u iznosu od 700 dinara'}]:window.testSms&&s.smsOn&&!window.testAck?[{id:'synthetic1',source:'sms:direct:YettelBank',key:'test',time:Date.now(),text:'Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD'}]:[]),
         ack:(id)=>{window.testAck=id;document.documentElement.dataset.ack=id}
       };
     }""")
@@ -74,7 +74,12 @@ with sync_playwright() as p:
     expect(debit).to_contain_text("700")
     expect(debit).to_contain_text("RSD")
     expect(debit).to_contain_text("Za proveru")
+    t.evaluate("window.debit=false;window.postedCard=true")
+    expect(t.locator("html")).to_have_attribute("data-ack","bps2",timeout=14000)
+    expect(t.locator("summary").filter(has_text="Maxi")).to_have_count(2)
+    expect(t.locator("summary").filter(has_text="Maxi").first).to_contain_text("Za proveru")
     t.locator('[data-panel=sms]').click()
+    expect(t.get_by_text("Lokalna dijagnostika od nadogradnje",exact=False)).to_be_visible()
     t.get_by_role("button",name="Zaustavi SMS",exact=True).click()
     expect(start_sms).to_be_disabled()
     t.locator('[data-panel=push]').click()

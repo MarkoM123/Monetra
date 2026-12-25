@@ -76,6 +76,48 @@ export function detect({ text, time, ...event }: Raw) {
       .trim(),
     lower = s.toLowerCase();
   // A balance suffix is never a purchase amount. Status checks still inspect the whole message.
+  // BPŠ POSTED card receipt: exact fields, no arbitrary currency/amount guesses.
+  // Android masks the six-digit prefix before storage. Raw synthetic previews are accepted too.
+  const postedSource = /^sms:direct:posted$/i.test(event.source);
+  const bankPush = event.source === "rs.asseco.android.ae.bps";
+  const posted =
+    (postedSource || bankPush) &&
+    s.match(
+      /^pla[ćc]eno kart\.br\. (?:\d{6}_|\*{4})(\d{4})\s*[\/\n]+\s*\d{1,5} - ([^/\n]{1,80})\s*[\/\n]+\s*([^/\n]{1,80})\s*[\/\n]+\s*(RSD|EUR|USD|GBP|CHF) (\d+(?:[.,]\d+)*)\s*[\/\n]+\s*raspolo[žz]ivo:\s*(RSD|EUR|USD|GBP|CHF) (-?\d+(?:[.,]\d+)*)[.!]?$/i,
+    );
+  if (posted) {
+    const [, last, original, city, code, paid, balanceCode, balance] = posted;
+    const dt = new Date(time);
+    const date = new Date(time - dt.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 10);
+    const value = amount(paid);
+    const currency = currencies.find((c) => c === code.toUpperCase());
+    const merchant = canonical(original);
+    // Fail closed on malformed money, auth/status prose or unmasked identifiers in fields.
+    const risk =
+      !value ||
+      (amount(balance.replace(/^-/, "")) === undefined &&
+        !/^0(?:[.,]0{1,2})?$/.test(balance)) ||
+      code.toUpperCase() !== balanceCode.toUpperCase() ||
+      /\b(?:otp|pin|kod|code|token|lozinka|cvv|cvc|password|passcode|odbij\w*|storno|rezerv\w*|pending|refund|povra\w*|naknada|fee|bankomat|atm|transfer|prenos|limit|primer|example|nije)\b|https?:|\d{6,}|\[redacted\]|[?]/i.test(
+        original + " " + city,
+      );
+    return {
+      ...event,
+      time,
+      date,
+      type: "card",
+      amount: value,
+      currency,
+      merchant,
+      original: original.trim(),
+      last,
+      ref: undefined,
+      score: risk ? 60 : 100,
+      risk,
+    };
+  }
   const purchase = s
     .split(
       /\b(?:(?:trenutno|novo|preostalo)\s+)?(?:raspolo[žz]iv\w*|stanje|(?:available\s+)?balance)\b/i,
