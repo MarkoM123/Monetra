@@ -42,6 +42,10 @@ public final class PlayCapturePolicyTest {
         expect(PlayCapturePolicy.sanitize("Kupovina 1234 5678 9012 3456 payment 137 RSD").contains("[redacted]"),"PAN masking");
         expect(PlayCapturePolicy.sanitize("Vidimo se u 10")==null,"unrelated text");
         expect(PlayCapturePolicy.sanitize("RSD EUR 200")==null,"currency alone not enough");
+        String posted="Placeno kart.br. 123456_0000 / 213 - MAXI 641 / NOVI BEOGRAD RS / RSD 329.96 / Raspolozivo: RSD 12,345.67";
+        String sanitized=PlayCapturePolicy.sanitize(posted);
+        expect(sanitized!=null&&sanitized.contains("****0000")&&!sanitized.contains("123456"),"POSTED card captured and masked");
+        expect(PlayCapturePolicy.sanitize("OTP "+posted)==null,"POSTED OTP rejected");
         System.out.println("Play capture policy: "+checks+" checks passed");
     }
 }

@@ -10,7 +10,7 @@ final class PlayCapturePolicy {
     static final Set<String> BANKS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "rs.yettelbank.app", "rs.asseco.android.ae.bps")));
     private static final Pattern AUTH = Pattern.compile("(?isu)\\b(otp|pin|passcode|potvrdu|verifikacioni|aktivacioni|3ds|security|password|verification|verifikacija|jednokratn[a-z]*|cvv2?|cvc2?|lozinka|kod|code|token|šifra|sifra|lozinku|autentifikacij[a-z]*|authentication)\\b");
-    private static final Pattern TX = Pattern.compile("(?isu)(kartic|card|plać|placanj|payment|transakc|refund|uplata|isplata|odliv|priliv|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
+    private static final Pattern TX = Pattern.compile("(?isu)(kartic|card|plać|placeno|placanj|payment|transakc|refund|uplata|isplata|odliv|priliv|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
     private static final Pattern DIGIT = Pattern.compile("[0-9]");
     private static final Pattern LONG_DIGITS = Pattern.compile("(?<![0-9])(?:[0-9][ .-]?){12,}(?![0-9])");
     static boolean channel(String channel){return SMS.equals(channel)||PUSH.equals(channel);}
@@ -55,6 +55,8 @@ final class PlayCapturePolicy {
     static String sanitize(String text){
         if(text==null||text.length()>4096||AUTH.matcher(text).find()||
             !TX.matcher(text).find()||!DIGIT.matcher(text).find())return null;
-        return LONG_DIGITS.matcher(text).replaceAll("[redacted]");
+        // Keep only the final four digits from the BPŠ card identifier.
+        String masked=text.replaceAll("(?iu)(kart\\.br\\.\\s*)[0-9]{6}_([0-9]{4})\\b","$1****$2");
+        return LONG_DIGITS.matcher(masked).replaceAll("[redacted]");
     }
 }

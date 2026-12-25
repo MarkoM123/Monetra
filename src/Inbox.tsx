@@ -24,6 +24,9 @@ type Status = {
   interval?: number;
   lastEvent?: number;
   lastSms?: number;
+  smsAccepted?: number;
+  smsFiltered?: number;
+  smsErrors?: number;
   debitAllowed?: boolean;
   notifyDebit?: boolean;
   notifications?: boolean;
@@ -712,6 +715,18 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                               )}
                         </small>
                       )}
+                      {s.smsOn && typeof s.smsAccepted === "number" && (
+                        <small>
+                          {l(
+                            "Lokalna dijagnostika od nadogradnje",
+                            "On-device diagnostics since update",
+                          )}
+                          : {l("Prihvaćeno", "Accepted")} {s.smsAccepted} ·{" "}
+                          {l("Filtrirano", "Filtered")} {s.smsFiltered || 0} ·{" "}
+                          {l("Greške reda", "Capture errors")}{" "}
+                          {s.smsErrors || 0}
+                        </small>
+                      )}
                       <button
                         onClick={() =>
                           bridge.settingsChannel?.("sms", preferences.lang)
@@ -866,8 +881,8 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                           </label>
                           <small>
                             {l(
-                              "Bez iznosa u obaveštenju. U Monetri izaberi trošak ili prenos.",
-                              "No amount in the notification. Choose expense or transfer in Monetra.",
+                              "Bez iznosa u obaveštenju. U Monetri proveri odliv ili kartičnu kupovinu.",
+                              "No amount in the notification. Review the debit or card purchase in Monetra.",
                             )}
                           </small>
                           {s.notifyDebit && !s.debitAllowed && (

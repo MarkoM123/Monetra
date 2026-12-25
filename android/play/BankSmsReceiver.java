@@ -28,7 +28,7 @@ public final class BankSmsReceiver extends BroadcastReceiver {
                 long sent=parts[0].getTimestampMillis();
                 // The SMS timestamp contributes to event identity; the ledger uses local receive time.
                 PlayCapture.capture(c,PlayCapturePolicy.SMS,selected,String.valueOf(sent),sent,text.toString());
-            }catch(Exception e){p.edit().putBoolean("error",true).apply();}
+            }catch(Exception e){p.edit().putBoolean("error",true).apply();PlayCapture.countSms(p,"smsErrors");}
         }
     }
 }
