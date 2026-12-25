@@ -225,3 +225,24 @@ export function previewMessage(data: Data, source: string, text: string) {
   const id = uid();
   return ingest(copy, { id, key: id, source, time: Date.now(), text });
 }
+
+export function suggestedAccount(d: Data, e: Evidence) {
+  if (e.account) return e.account;
+  if (
+    !e.last ||
+    e.risk ||
+    e.source === "statement" ||
+    d.inbox?.mappings.some((m) => m.source === e.source && m.last === e.last)
+  )
+    return;
+  const cards = d.cards?.filter((c) => c.last === e.last);
+  if (cards?.length !== 1) return;
+  return d.accounts.find(
+    (a) =>
+      a.id === cards[0].account &&
+      !a.archived &&
+      a.type !== "cash" &&
+      a.opened <= e.date &&
+      (!e.currency || a.currency === e.currency),
+  )?.id;
+}
