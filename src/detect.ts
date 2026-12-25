@@ -110,20 +110,20 @@ export function detect({ text, time, ...event }: Raw) {
   // Yettel Bank's verified SMS formats, including a dated card receipt with two balances.
   const yettel =
     yettelSource(event.source) || event.source === "rs.yettelbank.app";
-  const cardReceipt =
-    yettel &&
-    s
-      .replace(/\s+/g, " ")
-      .match(
-        /^karticom (?:\d{4})?\*{4}(\d{4}),\s*iznos:\s*(\d+(?:[.,]\d+)*) (RSD|EUR),\s*(\d{2})\.(\d{2})\.(\d{4}),\s*\d{1,5} - (.{1,100}?)\s*\.\s*trenutno raspolo[žz]ivo:\s*(.*?)\s*[.!]?$/i,
-      );
-  const incoming =
-    yettel &&
-    s
-      .replace(/\s+/g, " ")
-      .match(
-        /^na tvoj teku[ćc]i ra[čc]un je upla[ćc]eno (\d+(?:[.,]\d+)*) (RSD|EUR)\.\s*trenutno raspolo[žz]ivo stanje je:\s*(.*?)\s*[.!]?$/i,
-      );
+  const cardReceipt = yettel
+    ? s
+        .replace(/\s+/g, " ")
+        .match(
+          /^karticom (?:\d{4})?\*{4}(\d{4}),\s*iznos:\s*(\d+(?:[.,]\d+)*) (RSD|EUR),\s*(\d{2})\.(\d{2})\.(\d{4}),\s*\d{1,5} - (.{1,100}?)\s*\.\s*trenutno raspolo[žz]ivo:\s*(.*?)\s*[.!]?$/i,
+        )
+    : null;
+  const incoming = yettel
+    ? s
+        .replace(/\s+/g, " ")
+        .match(
+          /^na tvoj teku[ćc]i ra[čc]un je upla[ćc]eno (\d+(?:[.,]\d+)*) (RSD|EUR)\.\s*trenutno raspolo[žz]ivo stanje je:\s*(.*?)\s*[.!]?$/i,
+        )
+    : null;
   if (cardReceipt || incoming) {
     const dt = new Date(time);
     const day = new Date(time - dt.getTimezoneOffset() * 60000)
