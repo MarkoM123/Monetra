@@ -32,3 +32,10 @@ Sačuvajte šifrovanu rezervnu kopiju. Kada izdanje postane dostupno, na istom G
 - [ ] Sa testnim bankarskim podacima ponoviti kupovinu od 3.500 SMS-om i push porukom. Očekuje se jedna kupovina i saldo prvog računa 174.500. Prijavljenih 172.000 otvara razliku 2.500. Proveriti dodir notifikacije, tačan račun, unos troška, zatvaranje upozorenja, zbir 378.500 i rashode 6.500.
 - [ ] Ponoviti sa zaključanim telefonom, ugašenim WebView, Battery Saver, posle ubijanja procesa i restarta. Proveriti sakrivanje sadržaja, razmak i duplikate. Posebno zabeležiti izostanak signala pri starom ili potrošenom sažetku.
 - [ ] Devizni prenos, nedostajući kurs, povraćaj, rezervacija, kašnjenje, kartice iste banke, dve jednake kupovine, dug i otplata, obnova šifrovane kopije i odbijanje pogrešne lozinke.
+
+## SMS • 1.3.10005
+
+- U Profilu otvorite automatiku i izaberite SMS banke. Proverite dozvolu, saglasnost i oznaku pošiljaoca. Ako je praćenje uključeno, videćete vreme poslednjeg prihvaćenog SMS-a ili obaveštenje da još nema poruka.
+- Ranije izabran profil Poštanske prepoznaje i oznaku `posted`. Odliv u dinarima bez opisa trgovca ide u Pregled događaja. Proverite račun i odaberite trošak ili prenos. Ako ste ga već ručno uneli, nemojte ga ponovo knjižiti.
+- Opciono uključite „Obavesti me o odlivu za proveru” i dozvolite Android obaveštenja. Za nove poruke oblika „Evidentiran je odliv sa računa…” obaveštenje otvara pregled bez prikaza iznosa. Stari SMS se ne učitavaju.
+- Oznake običnog SMS-a [NLB](https://www.nlb.rs/stanovnistvo/pomoc-i-alati/sigurnosne-preporuke/opste-bezbednosne-preporuke) i [Raiffeisen](https://preview.raiffeisenbank.rs/sr/news/2024/bezbednost/saveti-u-vezi-sa-prevarnim-porukama.html) se biraju posebno. Nisu potvrđeni svi formati prometa. Ne uključujte automatsko knjiženje dok ne proverite stvarne primere. Brojevi interaktivnih servisa nisu deo tih opcija.

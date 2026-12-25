@@ -26,6 +26,19 @@ final class PlayCapturePolicy {
             if(Character.isISOControl(s.charAt(i))||Character.getType(s.charAt(i))==Character.FORMAT)return null;
         return SMS_PREFIX+s;
     }
+    // Only the explicitly selected BPŠ preset permits ASCII case variants of POSTED.
+    // Preserve the exact configured key for queue reads, revocation and existing links.
+    static String selectedSms(String source,Set<String> selected){
+        if(!validSmsSource(source))return null;
+        if(selected.contains(source))return source;
+        if(source.matches("sms:direct:[pP][oO][sS][tT][eE][dD]") && selected.contains(SMS_PREFIX+"POSTED")
+            && selected.contains(SMS_PREFIX+"PostEd") && selected.contains(SMS_PREFIX+"Postanska")
+            && selected.contains(SMS_PREFIX+"POSTANSKA"))return SMS_PREFIX+"POSTED";
+        return null;
+    }
+    static boolean accountDebit(String text){
+        return text!=null && Pattern.compile("(?iu)\\bevidentiran\\s+je\\s+odliv\\s+sa\\s+ra[čc]una\\b").matcher(text).find();
+    }
     static boolean validSmsSource(String source){
         return source!=null && source.startsWith(SMS_PREFIX) &&
             source.equals(smsSource(source.substring(SMS_PREFIX.length())));

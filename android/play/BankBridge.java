@@ -56,6 +56,19 @@ public final class BankBridge {
         }
         return result.toString();
     }
+    @JavascriptInterface public void debitAlerts(boolean enabled,String language){
+        a.runOnUiThread(()->{
+            SharedPreferences p=PlayCapture.prefs(a);
+            if(enabled&&!PlayCapture.active(a,p,"sms"))return;
+            p.edit().putBoolean("notifyDebit",enabled).putBoolean("sr","sr".equals(language)).apply();
+            if(!enabled){LocalAlerts.cancelDebit(a);return;}
+            if(android.os.Build.VERSION.SDK_INT>=33&&a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+                a.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},341);
+            }else if(!LocalAlerts.debitAllowed(a)){
+                try{a.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,a.getPackageName()));}catch(Exception ignored){}
+            }
+        });
+    }
     @JavascriptInterface public void alerts(boolean enabled,int minutes,String language){
         a.runOnUiThread(()->{
             PlayCapture.prefs(a).edit().putBoolean("alerts",enabled).putBoolean("sr","sr".equals(language))
@@ -81,6 +94,7 @@ public final class BankBridge {
     @JavascriptInterface public void mismatch(String account,String event){try{LocalAlerts.notifyAccount(a,account,event);}catch(Exception ignored){}}
     @JavascriptInterface public String review(){
         Intent i=a.getIntent();
+        if(i!=null&&"rs.monetra.SMS_REVIEW".equals(i.getAction())){i.setAction(null);return ":sms-review";}
         if(i==null||!"rs.monetra.REVIEW".equals(i.getAction()))return "";
         String id=i.getStringExtra("account");
         i.setAction(null);
@@ -95,6 +109,7 @@ public final class BankBridge {
                 .put("on",sms||push).put("granted",smsGranted||pushGranted).put("connected",BankListener.connected)
                 .put("smsOn",sms).put("pushOn",push).put("smsGranted",smsGranted).put("pushGranted",pushGranted)
                 .put("smsConsented",PlayCapture.consented(p,"sms")).put("pushConsented",PlayCapture.consented(p,"push"))
+                .put("lastSms",p.getLong("lastSms",0)).put("notifyDebit",p.getBoolean("notifyDebit",false)).put("debitAllowed",LocalAlerts.debitAllowed(a))
                 .put("notifications",LocalAlerts.granted(a)).put("alerts",p.getBoolean("alerts",false)).put("interval",p.getInt("interval",60)).put("lastEvent",p.getLong("lastEvent",0))
                 .put("days",p.getInt("days",7)).put("error",p.getBoolean("error",false)).put("expired",p.getBoolean("expired",false)).toString();
         }
