@@ -1,3 +1,4 @@
+import { defaultAccount } from "../src/ledger";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,11 +11,11 @@ import {
 } from "../src/ledger";
 import { today, totals } from "../src/finance";
 import { uid, type Tx } from "../src/model";
-import { options, ingest } from "../src/inbox";
+import { suggestedAccount, options, ingest } from "../src/inbox";
 import { overview } from "../src/overview";
 function fixture() {
   const d = emptyData(),
-    a = d.accounts[0];
+    a = defaultAccount(d, d.settings.currency);
   a.currency = d.settings.currency = "RSD";
   a.opening = 18000000;
   const b = { ...a, id: uid(), default: false, opening: 15500000 },
@@ -162,4 +163,32 @@ test("Saved card conflict and same suffix across accounts require confirmation",
     assert.equal(d.transactions.length, 0);
     assert.ok(overview(d).every((x) => !x.alert));
   }
+});
+
+test("No implicit account on first run or after upgrade, retain used defaults", () => {
+  const d = emptyData();
+  assert.equal(d.accounts.length, 0);
+  const a = defaultAccount(d, "EUR");
+  assert.equal(migrate(d).accounts.length, 0);
+  a.opening = 120;
+  assert.equal(migrate(d).accounts[0].id, a.id);
+  a.opening = 0;
+  options(d).mappings.push({ source: "bank", last: "1234", account: a.id });
+  assert.equal(migrate(d).accounts[0].id, a.id);
+});
+test("A card suggests a review account only when unique, without posting", () => {
+  const { d, a, b } = fixture();
+  options(d).auto = true;
+  const e = ingest(d, {
+    source: "rs.yettelbank.app",
+    id: uid(),
+    key: uid(),
+    time: Date.now(),
+    text: "Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD",
+  })!;
+  assert.equal(suggestedAccount(d, e), a.id);
+  assert.equal(e.account, undefined);
+  assert.equal(d.transactions.length, 0);
+  d.cards!.push({ ...d.cards![0], id: uid(), account: b.id });
+  assert.equal(suggestedAccount(d, e), undefined);
 });

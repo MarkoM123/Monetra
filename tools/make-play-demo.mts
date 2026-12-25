@@ -1,5 +1,5 @@
 // Synthetic, temporary store preview dataset; never bundled and never uses user data.
-import { emptyData, snapshot } from "../src/ledger";
+import { emptyData, snapshot, defaultAccount } from "../src/ledger";
 import { today } from "../src/finance";
 import { schema, uid } from "../src/model";
 import { writeFileSync } from "node:fs";
@@ -7,7 +7,7 @@ const d = emptyData();
 const date = today(), month = date.slice(0,7), maxDay = Number(date.slice(8));
 const when = (day: number) => `${month}-${String(Math.min(day,maxDay)).padStart(2,"0")}`;
 d.settings = {...d.settings, lang: "en", locale: "en-US", format: "en-GB", theme: "dark"};
-const main = d.accounts[0]; main.name = "Everyday"; main.opened = when(1); main.opening = 55000;
+const main = defaultAccount(d, "EUR"); main.name = "Everyday"; main.opened = when(1); main.opening = 55000;
 const wallet = {...main,id:uid(),name:"Cash wallet",type:"cash" as const,opening:12000,default:false};
 const savings = {...main,id:uid(),name:"Savings",type:"savings" as const,opening:240000,default:false};
 d.accounts.push(wallet,savings);

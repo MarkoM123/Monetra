@@ -1,3 +1,4 @@
+import { defaultAccount } from "../src/ledger";
 import "fake-indexeddb/auto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,6 +15,7 @@ const r = {
 function setup() {
   const d = emptyData(),
     b = options(d);
+  defaultAccount(d, d.settings.currency);
   b.auto = true;
   b.mappings.push({ source: "bank", last: "1234", account: d.accounts[0].id });
   return d;
@@ -75,7 +77,7 @@ import { cashSummary } from "../src/ledger";
 import { totals, today } from "../src/finance";
 test("credit purchase followed by repayment counts once even for shared cards", () => {
   const d = setup(),
-    a = d.accounts[0],
+    a = defaultAccount(d, d.settings.currency),
     credit = { ...a, id: uid(), type: "credit" as const, default: false };
   a.opening = 5000;
   d.accounts.push(credit);
@@ -110,7 +112,7 @@ test("credit purchase followed by repayment counts once even for shared cards", 
 import { freeze, measure } from "../src/positions";
 test("date-specific FX, assets minus liabilities, immutable saved position", () => {
   const d = setup(),
-    a = d.accounts[0];
+    a = defaultAccount(d, d.settings.currency);
   a.opening = 400000;
   d.accounts.push({
     ...a,

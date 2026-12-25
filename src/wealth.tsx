@@ -133,26 +133,6 @@ export function Accounts({
                 if (
                   await save((data) => {
                     data.accounts = data.accounts.filter((x) => x.id !== a.id);
-                    const unused = data.accounts.find(
-                      (x) =>
-                        x.default &&
-                        x.currency === a.currency &&
-                        x.name === "Glavni / " + a.currency &&
-                        !x.opening &&
-                        x.opened === "1000-01-01" &&
-                        !x.checks?.length &&
-                        !data.transactions.length &&
-                        !data.rules.length &&
-                        !data.assets.length &&
-                        !data.cards?.length &&
-                        !data.inbox &&
-                        !data.positions?.length,
-                    );
-                    if (setup && !edit && unused && a.type === "checking") {
-                      a.id = unused.id;
-                      a.default = true;
-                      data.accounts = data.accounts.filter((x) => x !== unused);
-                    }
                     data.accounts.push(a);
                   })
                 )
@@ -595,18 +575,6 @@ export function Intelligence() {
   return (
     <section>
       <h2>{l("Finansijski pregled", "Financial intelligence")}</h2>
-      <Line a={l("Fiksni troškovi", "Fixed expenses")} b={money(r.fixed)} />
-      <Line
-        a={l("Promenljivi troškovi", "Variable expenses")}
-        b={money(r.variable)}
-      />
-      <Line a={l("Neophodni", "Essential")} b={money(r.essential)} />
-      <Line a={l("Diskrecioni", "Discretionary")} b={money(r.discretionary)} />
-      <Line a={l("Nerazvrstani", "Unclassified")} b={money(r.unclassified)} />
-      <Line
-        a={l("Dnevni limit do kraja perioda", "Daily allowance left")}
-        b={r.allowance === null ? "—" : money(r.allowance, r.budget!.currency)}
-      />
       <Line
         a={l("Procena rashoda", "Estimated expenses")}
         b={money(r.forecastExpense)}
@@ -615,30 +583,61 @@ export function Intelligence() {
         a={l("Procena neto štednje", "Estimated net savings")}
         b={money(r.forecastSavings)}
       />
-      <Line
-        a={l("Slobodna sredstva posle ciljeva", "Unallocated cash")}
-        b={money(c.available)}
-      />
-      <button onClick={() => go("accounts")}>{l("Računi", "Accounts")}</button>
-      {d.settings.portfolioWidget && (
-        <button onClick={() => go("portfolio")}>Portfolio</button>
-      )}
       <details>
-        <summary>{l("Predstojeća ponavljanja", "Upcoming payments")}</summary>
-        {r.upcoming.map((x) => (
-          <Line
-            key={x.rule.id + x.date}
-            a={date(x.date) + " " + x.rule.description}
-            b={money(x.value)}
-          />
-        ))}
-      </details>
-      <small>
-        {l(
-          "Procena koristi evidentirane transakcije i aktivna pravila, nije garancija. Stariji kursevi mogu biti procene; klasifikacija može biti ručna.",
-          "Estimates use recorded transactions and active schedules, not guarantees. Legacy rates may be estimates; classifications can be overridden.",
+        <summary>
+          {l(
+            "Detalji troškova i planirane obaveze",
+            "Expense details and planned payments",
+          )}
+        </summary>
+        <Line a={l("Fiksni troškovi", "Fixed expenses")} b={money(r.fixed)} />
+        <Line
+          a={l("Promenljivi troškovi", "Variable expenses")}
+          b={money(r.variable)}
+        />
+        <Line a={l("Neophodni", "Essential")} b={money(r.essential)} />
+        <Line
+          a={l("Diskrecioni", "Discretionary")}
+          b={money(r.discretionary)}
+        />
+        <Line a={l("Nerazvrstani", "Unclassified")} b={money(r.unclassified)} />
+        <Line
+          a={l("Dnevni limit do kraja perioda", "Daily allowance left")}
+          b={
+            r.allowance === null ? "—" : money(r.allowance, r.budget!.currency)
+          }
+        />
+        <Line
+          a={l("Slobodna sredstva posle ciljeva", "Unallocated cash")}
+          b={money(c.available)}
+        />
+        <button onClick={() => go("accounts")}>
+          {l("Računi", "Accounts")}
+        </button>
+        {d.settings.portfolioWidget && (
+          <button onClick={() => go("portfolio")}>Portfolio</button>
         )}
-      </small>
+        {r.upcoming.length > 0 && (
+          <details>
+            <summary>
+              {l("Predstojeća ponavljanja", "Upcoming payments")}
+            </summary>
+            {r.upcoming.map((x) => (
+              <Line
+                key={x.rule.id + x.date}
+                a={date(x.date) + " " + x.rule.description}
+                b={money(x.value)}
+              />
+            ))}
+          </details>
+        )}
+        <small>
+          {l(
+            "Procena koristi evidentirane transakcije i aktivna pravila, nije garancija. Stariji kursevi mogu biti procene; klasifikacija može biti ručna.",
+            "Estimates use recorded transactions and active schedules, not guarantees. Legacy rates may be estimates; classifications can be overridden.",
+          )}
+        </small>
+      </details>
     </section>
   );
 }

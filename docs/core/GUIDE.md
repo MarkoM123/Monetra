@@ -1,21 +1,16 @@
-# Monetra 1.4 QA • Uputstvo za Android
+# Monetra • Android Full
 
-Ovo je razvojna verzija iz PR #14. Glavni Play kanal i ranije instalacije ostaju nepromenjeni.
+## Nadogradnja
 
-## Instalacija i nadogradnja
-
-1. U postojećoj aplikaciji izvezite šifrovanu rezervnu kopiju i sačuvajte lozinku odvojeno. Na zasebnom testnom uređaju proverite vraćanje kopije sa izmišljenim podacima. Ne delite kopije, SMS poruke ni kodove sa testerima.
-2. Iz poslednjeg uspešnog posla Full Play za tačan commit preuzmite ZIP Monetra-Core-QA-disposable-signature. Raspakujte ga i u PowerShell-u proverite `Get-FileHash .\Full.apk -Algorithm SHA256` ili `Get-FileHash .\Lite.apk -Algorithm SHA256`. Uporedite sa SHA256SUMS iz istog paketa i proverite izvor na GitHub-u.
-3. QA potpis je privremen. Koristite samo zaseban testni uređaj ili emulator bez postojeće instalacije tog paketa. Otvorite APK na uređaju ako Android dozvoljava instalaciju. Ako je sistem blokira, prekinite. AAB nije instalacioni fajl. Ne šaljite QA AAB na Play.
-4. **Ne brišite postojeću aplikaciju.** Za pravu nadogradnju sačekajte odobreno izdanje sa većim versionCode kroz isti kanal i sa istim identitetom potpisa. Za Full iz interne grupe koristite Ažuriraj u Play prodavnici. Za Stable Lite potreban je originalni Lite ključ. Lite i Full čuvaju podatke odvojeno. Povratak na stari kod posle upisa novih polja nije testiran.
+Sačuvajte šifrovanu rezervnu kopiju. Kada izdanje postane dostupno, na istom Google Play nalogu otvorite Monetru i izaberite Ažuriraj. Nemojte brisati aplikaciju niti instalirati QA paket preko Play verzije.
 
 ## Prvo otvaranje
 
 - Izaberite jezik, valutu, temu i prvi dan obračuna. Dan plate je opcioni. Promena glavne valute ne menja valute postojećih računa. Prazan kurs ne znači nulu.
-- Dodajte račune. Prvi tekući račun može zameniti prazan početni račun iste valute. Ako već postoji promet, uredite postojeći račun. Ne unosite dvaput isti početni saldo. Sačuvajte svaki obrazac pre prelaska na sledeći korak.
+- Račune i gotovinu dodajte sami kroz Profil → Računi i gotovina. Na praznoj početnoj izaberite Dodaj prvi račun. Stari prazan sistemski račun bez veza se uklanja. Računi sa prometom ostaju.
 - Za gotovinu izaberite Gotovina. Za kreditnu karticu prvo otvorite kreditni račun i unesite postojeći dug sa minusom. Kartice su opcione. Na koraku Kartice izaberite „Dodaj ili pregledaj kartice“ ili preskočite ovaj korak. Više kartica može da koristi isti račun. Unosite samo poslednje četiri cifre. Limit ne povećava imovinu.
-- U Full verziji odvojeno uključite SMS i bankarska obaveštenja. Unesite tačan naziv pošiljaoca, prihvatite objašnjenje, dodelite dozvolu i uključite praćenje. Za push odaberite instaliranu bankarsku aplikaciju, dajte poseban pristup i uključite ga. Android može ograničiti ove dozvole. Ime pošiljaoca nije dokaz autentičnosti.
-- U istom koraku povežite izvor, poslednje četiri cifre i račun. Ponovite za svaki kanal. Proverite anonimni primer lokalno pre nego što uključite pouzdane kupovine. Potvrdite kategorije ručno dok ne proverite pravila. Lokalna upozorenja imaju posebno uključivanje i razmak u minutima. Za opoziv zaustavite kanal i opozovite odgovarajući pristup u Android podešavanjima. Sve je dostupno kasnije kroz Profil.
+- U profilu otvorite automatiku. Za SMS izaberite banku i proverite prikazane nazive. Ako se naziv razlikuje, otvorite Drugi pošiljalac. Naziv nije dokaz identiteta. Za push izaberite pronađenu aplikaciju Yettel Bank ili BPŠ mBank. Odobrite i uključite svaki izvor zasebno. Obrađuju se samo nove poruke.
+- Kod prve kupovine proverite predloženi račun. Predlog se pojavljuje ako se poslednje četiri cifre poklapaju sa samo jednom odgovarajućom karticom. Potvrdite i zapamtite vezu za svaki izvor. U Pravilima knjiženja možete uključiti automatsko knjiženje pouzdanih kupovina i ručno urediti veze. Za opoziv zaustavite kanal i opozovite dozvolu u Androidu.
 - Potvrdite pregled. Profil → Vođeno podešavanje ponovo otvara postupak. Lite nudi ručni unos i uvoz izvoda.
 
 ## Svakodnevna upotreba
@@ -24,8 +19,8 @@ Ovo je razvojna verzija iz PR #14. Glavni Play kanal i ranije instalacije ostaju
 - U odeljku „Potrošnja po danima“ dodirnite datum za pojedinačne troškove. Prenosi nisu uključeni. Mesečni pregled počinje od obračunskog perioda u kojem prvi put pokrenete ovu verziju. Stariji promet ostaje dostupan izborom meseca.
 - U Profilu uključite „Prikaži portfolio na početnoj“ ako pratite ulaganja. Isključivanje prikaza čuva sve podatke o ulaganjima.
 - Dodirnite račun za detalje. Za podizanje novca izaberite Prenos sa tekućeg računa na gotovinu. Za otplatu kreditne kartice prenesite sa tekućeg na kreditni račun. Proviziju unesite kao poseban trošak. Za novu uplatu ili trošak izaberite račun ili povezanu karticu.
-- Proveri stanje → unesite trenutno stanje i prag u valuti računa → Uporedi. Uporedite vreme, rezervacije i naknade. Kod upozorenja iz banke iz detalja unesite nedostajuću stavku samo ako zaista nedostaje. Ručnu proveru ponovite posle knjiženja. Povezivanje zapisa čuva vezu i ne menja saldo. Privremena razlika ostaje otvorena. Odbacivanje zahteva razlog. Korekcija uz potvrdu menja saldo i istoriju, bez prihoda ili rashoda.
-- Profil → Uvoz izvoda za očišćen CSV/XLSX, zatim pregled i potvrda. Analiza → Filteri analize za račun, grupu, karticu, kategoriju, vrstu, valutu ili izvor. Snimci neto imovine obuhvataju sve račune.
+- Dodirnite račun na početnoj → unesite trenutno stanje i prag u valuti računa → Uporedi. Uporedite vreme, rezervacije i naknade. Kod upozorenja iz banke iz detalja unesite nedostajuću stavku samo ako zaista nedostaje. Ručnu proveru ponovite posle knjiženja. Povezivanje zapisa čuva vezu i ne menja saldo. Privremena razlika ostaje otvorena. Odbacivanje zahteva razlog. Korekcija uz potvrdu menja saldo i istoriju, bez prihoda ili rashoda.
+- Profil → Uvoz izvoda za očišćen CSV/XLSX, zatim pregled i potvrda. Analiza → Filteri analize za račun, grupu, karticu, kategoriju, vrstu, valutu ili izvor. Snimci neto imovine obuhvataju sve račune. U Finansijskom pregledu otvorite Detalji troškova i planirane obaveze za razradu procena.
 - Profil → Podešavanja za PIN, kopije, jezik, temu i valutu. Verzija, varijanta, datum i Git SHA su na dnu profila u paketima ovog PR-a.
 
 ## Provera na telefonu • još nije izvršena

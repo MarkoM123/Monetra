@@ -57,7 +57,40 @@ export function defaultAccount(
 }
 // Legacy accounts are separated by currency. Historical moves lacked endpoints and remain neutral.
 export function normalize(d: Data, legacy = false): Data {
-  defaultAccount(d, d.settings.currency);
+  // Only untouched placeholders from older releases. Never infer ownership from name alone.
+  const used = new Set<string | undefined | null>();
+  for (const t of [...d.transactions, ...d.rules]) {
+    used.add(t.account);
+    used.add(t.transfer?.to);
+  }
+  for (const a of d.assets) {
+    used.add(a.account);
+    for (const sale of a.sales) used.add(sale.account);
+  }
+  for (const x of [
+    ...(d.cards || []),
+    ...(d.inbox?.events || []),
+    ...(d.inbox?.mappings || []),
+  ])
+    used.add(x.account);
+  d.accounts = d.accounts.filter(
+    (a) =>
+      !(
+        a.default &&
+        !a.archived &&
+        a.type === "checking" &&
+        a.opened === "1000-01-01" &&
+        !a.opening &&
+        !a.checks?.length &&
+        !a.institution &&
+        !a.icon &&
+        !a.color &&
+        a.included === undefined &&
+        a.tolerance === undefined &&
+        a.name === "Glavni / " + a.currency &&
+        !used.has(a.id)
+      ),
+  );
   for (const t of [...d.transactions, ...d.rules])
     if (t.type !== "move" && !t.account)
       t.account = defaultAccount(d, t.currency).id;

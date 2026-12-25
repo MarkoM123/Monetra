@@ -23,25 +23,25 @@ with sync_playwright() as p:
           s.pushOn=push&&s.apps.some(x=>!x.startsWith('sms:'));refresh();return true;
         },
         withdrawChannel:(c)=>{s[c+'On']=false;s[c+'Consented']=false;refresh()},
-        batch:()=>JSON.stringify(window.testSms&&s.smsOn&&!window.testAck?[{id:'synthetic1',source:'sms:direct:DemoBank',key:'test',time:Date.now(),text:'Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD'}]:[]),
+        batch:()=>JSON.stringify(window.testSms&&s.smsOn&&!window.testAck?[{id:'synthetic1',source:'sms:direct:YettelBank',key:'test',time:Date.now(),text:'Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD'}]:[]),
         ack:(id)=>{window.testAck=id;document.documentElement.dataset.ack=id}
       };
     }""")
     t.goto(os.environ["TEST_URL"]+"#inbox")
+    t.locator('[data-panel=sms]').click()
     start_sms=t.get_by_role("button",name="Uključi SMS",exact=True)
     start_push=t.get_by_role("button",name="Uključi push",exact=True)
     expect(start_sms).to_be_disabled()
-    expect(start_push).to_be_disabled()
-    t.locator("input[name=sender]").fill("DemoBank")
-    t.get_by_role("button",name="Dodaj SMS pošiljaoca",exact=True).click()
+    t.get_by_role("button",name="Yettel Bank",exact=False).click()
     expect(start_sms).to_be_disabled()
     t.get_by_role("button",name="Saglasnost i SMS dozvola",exact=False).click()
     expect(start_sms).to_be_enabled()
     start_sms.click()
     expect(t.get_by_role("button",name="Zaustavi SMS",exact=True)).to_be_visible()
+    t.locator('[data-panel=push]').click()
     expect(start_push).to_be_disabled()
     # Independent push selection and permission.
-    t.locator("select").filter(has=t.locator("option[value='rs.yettelbank.app']")).first.select_option("rs.yettelbank.app")
+    t.get_by_role("button",name="Yettel Bank",exact=True).click()
     t.get_by_role("button",name="Saglasnost i pristup obaveštenjima",exact=False).click()
     expect(start_push).to_be_enabled()
     start_push.click()
@@ -53,8 +53,10 @@ with sync_playwright() as p:
         folder=pathlib.Path(os.environ["PREVIEW_DIR"]);folder.mkdir(parents=True,exist_ok=True)
         t.locator("summary").filter(has_text="Maxi").scroll_into_view_if_needed()
         t.screenshot(path=str(folder/"06-sms-review-synthetic.png"),animations="disabled")
+    t.locator('[data-panel=sms]').click()
     t.get_by_role("button",name="Zaustavi SMS",exact=True).click()
     expect(start_sms).to_be_disabled()
+    t.locator('[data-panel=push]').click()
     expect(t.get_by_role("button",name="Zaustavi push",exact=True)).to_be_visible()
     t.get_by_role("button",name="Zaustavi push",exact=True).click()
     expect(start_push).to_be_disabled()

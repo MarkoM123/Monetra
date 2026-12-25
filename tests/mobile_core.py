@@ -29,8 +29,8 @@ with sync_playwright() as p:
     def step():
         expect(t.locator('[data-next]')).to_have_css('background-color','rgb(8, 99, 79)')
         t.locator('[data-next]').click()
-    shot('09-welcome')
     expect(t.locator('h1')).to_have_text('Dobro došli')
+    shot('09-welcome')
     for theme in ('light','dark'):
         t.emulate_media(color_scheme=theme)
         expect(t.locator('[data-next]')).to_have_css('color','rgb(255, 255, 255)')
@@ -39,6 +39,7 @@ with sync_playwright() as p:
     t.select_option('#personal [name=theme]','light')
     t.select_option('#personal [name=currency]','RSD')
     step()
+    expect(t.locator('input[name=name]')).to_be_visible()
     shot('10-accounts-light')
     for i,(name,kind,amount) in enumerate([('Prva','checking','180000'),('Druga','checking','155000'),('Novčanik','cash','50000')]):
         if i:t.get_by_text('Novi račun',exact=False).click()
@@ -56,22 +57,24 @@ with sync_playwright() as p:
     t.get_by_text('Dodaj karticu',exact=True).click()
     expect(t.get_by_text('Moja Visa',exact=False).first).to_be_visible()
     step()
+    expect(t.locator('[data-panel=sms]')).to_be_visible()
     shot('11-automation-light')
     t.locator('[data-panel=sms]').click()
     expect(t.get_by_text('Saglasnost i SMS dozvola',exact=False)).to_be_visible()
-    t.fill('[name=sender]','DemoBank')
-    t.get_by_role('button',name='Dodaj SMS pošiljaoca',exact=True).click()
+    expect(t.locator('input[name=sender]')).to_be_hidden()
+    t.get_by_role('button',name='Yettel Bank',exact=False).click()
     t.get_by_role('button',name='Saglasnost i SMS dozvola').click()
     t.get_by_role('button',name='Uključi SMS',exact=True).click()
     t.locator('[data-panel=push]').click()
-    t.locator("select").filter(has=t.locator("option[value='rs.yettelbank.app']")).first.select_option("rs.yettelbank.app")
+    t.get_by_role("button",name="Yettel Bank",exact=True).click()
     t.get_by_role('button',name='Saglasnost i pristup obaveštenjima').click()
     t.get_by_role('button',name='Uključi push',exact=True).click()
     t.locator('[data-panel=alerts]').click()
     t.get_by_text("Uključi ili ažuriraj upozorenja").click()
     t.locator('[data-panel=links]').click()
+    t.get_by_text("Ručno povezivanje i prag pouzdanosti").click()
     config=t.locator('form:has(select[name=source])')
-    for i,source in enumerate(['sms:direct:DemoBank','rs.yettelbank.app']):
+    for i,source in enumerate(['sms:direct:YettelBank','rs.yettelbank.app']):
         config.locator('[name=source]').select_option(source)
         config.locator('[name=last]').fill('1234')
         config.locator('[name=account]').select_option(label='Prva')
@@ -83,6 +86,8 @@ with sync_playwright() as p:
     expect(t.locator('.balanceWheel')).to_contain_text('385.000')
     expect(t.locator('.portfolioWidget')).to_have_count(0)
     expect(t.locator('.acct')).to_have_count(3)
+    expect(t.locator('.acct').filter(has_text='Glavni /')).to_have_count(0)
+    expect(t.locator('.actions button')).to_have_count(3)
     expect(t.locator('.hero h1')).to_contain_text('385.000')
     expect(t.locator('.acct').filter(has_text='Prva')).to_contain_text('Moja Visa')
     t.screenshot(path=str(pathlib.Path(os.environ['PREVIEW_DIR'])/'07-setup-home.png'))
@@ -101,9 +106,9 @@ with sync_playwright() as p:
     expect(t.locator('.acct').filter(has_text='Novčanik')).to_contain_text('51.500')
     expect(t.locator('.hero h1')).to_contain_text('384.500')
     t.evaluate("""() => {const time=Date.now();const text='Karticom ****1234 iznos 3500 RSD Maxi trenutno raspolozivo 174500 RSD';
-      window.events=[{id:'e1',key:'e1',source:'sms:direct:DemoBank',time,text},
+      window.events=[{id:'e1',key:'e1',source:'sms:direct:YettelBank',time,text},
       {id:'e2',key:'e2',source:'rs.yettelbank.app',time:time+1,text},
-      {id:'e3',key:'e3',source:'sms:direct:DemoBank',time:time+2,text:'Kartica ****1234 raspolozivo stanje 172000 RSD'}]}""")
+      {id:'e3',key:'e3',source:'sms:direct:YettelBank',time:time+2,text:'Kartica ****1234 raspolozivo stanje 172000 RSD'}]}""")
     expect(t.locator('.hero h1')).to_contain_text('381.000',timeout=12000)
     expect(t.locator('.notice').filter(has_text='Prva')).to_contain_text('2.500')
     t.wait_for_function('!!window.promptAccount',timeout=12000)
@@ -147,6 +152,8 @@ with sync_playwright() as p:
     expect(widget).not_to_be_checked()
     t.locator('nav button').first.click()
     expect(t.locator('.acct')).to_have_count(3)
+    expect(t.locator('.acct').filter(has_text='Glavni /')).to_have_count(0)
+    expect(t.locator('.actions button')).to_have_count(3)
     expect(t.locator('.portfolioWidget')).to_have_count(0)
     assert not errors,errors
     b.close()

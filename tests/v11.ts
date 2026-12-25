@@ -1,3 +1,4 @@
+import { defaultAccount } from "../src/ledger";
 import "fake-indexeddb/auto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -26,7 +27,7 @@ import { db, commit, migrationBackup, restore } from "../src/db";
 import { encryptBackup, decryptBackup } from "../src/security";
 function fixture() {
   const d = normalize(initial()),
-    a = d.accounts[0],
+    a = defaultAccount(d, d.settings.currency),
     out = d.cats.find((x) => x.type === "out")!;
   const tx: Tx = {
     id: uid(),

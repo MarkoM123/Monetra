@@ -1,3 +1,4 @@
+import { defaultAccount } from "../src/ledger";
 import "fake-indexeddb/auto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -5,7 +6,7 @@ import { commit, db, migrationBackup } from "../src/db";
 test("v4 ledger handoff: rollback on bridge failure, durable checkpoint, fail closed", async () => {
   const a = await commit("");
   const old = await commit(a.revision, (d) => {
-    d.accounts[0].name = "private example";
+    defaultAccount(d, d.settings.currency).name = "private example";
   });
   const tokens = new Map<string, string>();
   const bridge = {
