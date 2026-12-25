@@ -10,7 +10,7 @@ final class PlayCapturePolicy {
     static final Set<String> BANKS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "rs.yettelbank.app", "rs.asseco.android.ae.bps")));
     private static final Pattern AUTH = Pattern.compile("(?isu)\\b(otp|pin|passcode|potvrdu|verifikacioni|aktivacioni|3ds|security|password|verification|verifikacija|jednokratn[a-z]*|cvv2?|cvc2?|lozinka|kod|code|token|šifra|sifra|lozinku|autentifikacij[a-z]*|authentication)\\b");
-    private static final Pattern TX = Pattern.compile("(?isu)(kartic|card|plać|placeno|placanj|payment|transakc|refund|uplata|isplata|odliv|priliv|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
+    private static final Pattern TX = Pattern.compile("(?isu)(kartic|card|plać|placeno|placanj|payment|transakc|refund|uplata|upla[ćc]eno|isplata|odliv|priliv|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
     private static final Pattern DIGIT = Pattern.compile("[0-9]");
     private static final Pattern LONG_DIGITS = Pattern.compile("(?<![0-9])(?:[0-9][ .-]?){12,}(?![0-9])");
     static boolean channel(String channel){return SMS.equals(channel)||PUSH.equals(channel);}
@@ -28,8 +28,15 @@ final class PlayCapturePolicy {
     }
     // Only the explicitly selected BPŠ preset permits ASCII case variants of POSTED.
     // Preserve the exact configured key for queue reads, revocation and existing links.
+    static boolean yettelSource(String source){
+        return Arrays.asList(SMS_PREFIX+"YettelBank",SMS_PREFIX+"Yettel Bank",SMS_PREFIX+"YETTELBANK",SMS_PREFIX+"Yettel.Bank").contains(source);
+    }
     static String selectedSms(String source,Set<String> selected){
         if(!validSmsSource(source))return null;
+        // Existing explicit Yettel preset includes all three legacy aliases.
+        // Recognize the confirmed dotted sender without silently enabling a different bank.
+        if(yettelSource(source) && selected.contains(SMS_PREFIX+"YettelBank")
+            && selected.contains(SMS_PREFIX+"Yettel Bank") && selected.contains(SMS_PREFIX+"YETTELBANK"))return SMS_PREFIX+"YettelBank";
         if(selected.contains(source))return source;
         if(source.matches("sms:direct:[pP][oO][sS][tT][eE][dD]") && selected.contains(SMS_PREFIX+"POSTED")
             && selected.contains(SMS_PREFIX+"PostEd") && selected.contains(SMS_PREFIX+"Postanska")
@@ -57,6 +64,7 @@ final class PlayCapturePolicy {
             !TX.matcher(text).find()||!DIGIT.matcher(text).find())return null;
         // Keep only the final four digits from the BPŠ card identifier.
         String masked=text.replaceAll("(?iu)(kart\\.br\\.\\s*)[0-9]{6}_([0-9]{4})\\b","$1****$2");
+        masked=masked.replaceAll("(?iu)(karticom\\s+)[0-9]{4}\\*{4}([0-9]{4})\\b","$1****$2");
         return LONG_DIGITS.matcher(masked).replaceAll("[redacted]");
     }
 }

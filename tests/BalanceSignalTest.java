@@ -8,6 +8,11 @@ public class BalanceSignalTest {
         BalanceSignal b=BalanceSignal.parse(posted);
         if(b==null||b.amount!=32996||b.bank!=1234567||!b.last.equals("0000")||!b.mismatch(1300000,0)||b.mismatch(1267563,0))throw new AssertionError("POSTED reconciliation");
         if(BalanceSignal.parse(posted.replace("MAXI","BANKOMAT"))!=null)throw new AssertionError("POSTED ATM");
+        String date=java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"));
+        String yettel="Karticom ****9876, iznos: 1,234.56 RSD, "+date+", 214 - TEMPO 001 BEOGRAD . Trenutno raspolozivo: 8.765,44 RSD 0,00 EUR .";
+        BalanceSignal y=BalanceSignal.parse(yettel);
+        if(y==null||y.amount!=123456||y.bank!=876544||!y.last.equals("9876")||y.mismatch(1000000,0)||!y.mismatch(990000,0))throw new AssertionError("Yettel mixed locale and dual currency");
+        if(BalanceSignal.parse(yettel.replace("0,00 EUR","5,0,0 EUR"))!=null)throw new AssertionError("Malformed second currency");
         for(String t:new String[]{"OTP "+p,"Odbijeno "+p,"Rezervisano "+p,p.replace("RSD","EUR"),p+p})
             if(BalanceSignal.parse(t)!=null)throw new AssertionError();
     }

@@ -10,7 +10,7 @@ import {
   book,
 } from "./inbox";
 import { type Evidence, type Tx, uid } from "./model";
-import { type Raw } from "./detect";
+import { sameBankSource, type Raw } from "./detect";
 import { parseMoney } from "./finance";
 import { accountBalance, snapshot } from "./ledger";
 const smsGroups = [
@@ -170,7 +170,14 @@ function Review({ e }: { e: Evidence }) {
   return (
     <details>
       <summary>
-        {e.date} · {e.merchant || (e.type === "debit" ? "Odliv" : e.type)} ·{" "}
+        {e.date} ·{" "}
+        {e.merchant ||
+          (e.type === "debit"
+            ? "Odliv"
+            : e.type === "deposit"
+              ? "Uplata"
+              : e.type)}{" "}
+        ·{" "}
         {e.amount
           ? e.currency
             ? money(e.amount, e.currency)
@@ -196,6 +203,14 @@ function Review({ e }: { e: Evidence }) {
           Veza · {target.date} {target.description}{" "}
           {money(target.amount, target.currency)}
         </p>
+      )}
+      {e.type === "deposit" && !e.posted && (
+        <small>
+          {l(
+            "Uplata na račun. Potvrdi da li je prihod ili prenos sa drugog sopstvenog računa.",
+            "Account deposit. Confirm whether it is income or a transfer from another own account.",
+          )}
+        </small>
       )}
       {e.type === "debit" && !e.posted && (
         <small>
@@ -240,7 +255,9 @@ function Review({ e }: { e: Evidence }) {
                       "Proverite vezu kartice i računa / Check card ownership",
                     );
                   const matches = b.mappings.filter(
-                    (r) => r.source === item.source && r.last === item.last,
+                    (r) =>
+                      sameBankSource(r.source, item.source) &&
+                      r.last === item.last,
                   );
                   if (matches.some((r) => r.account !== a.id))
                     throw Error(
@@ -789,6 +806,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                             <small>
                               {senders.join(" · ")}
                               {senders.includes("POSTED") ? " · posted" : ""}
+                              {bank === "Yettel Bank" ? " · Yettel.Bank" : ""}
                             </small>
                           </button>
                         );
@@ -875,14 +893,14 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                               }}
                             />
                             {l(
-                              "Obavesti me o odlivu za proveru",
-                              "Notify me about account debits for review",
+                              "Obavesti me o novim bankarskim porukama",
+                              "Notify me about new bank messages",
                             )}
                           </label>
                           <small>
                             {l(
-                              "Bez iznosa u obaveštenju. U Monetri proveri odliv ili kartičnu kupovinu.",
-                              "No amount in the notification. Review the debit or card purchase in Monetra.",
+                              "Bez iznosa u obaveštenju. U Monetri proveri uplatu, odliv ili kartičnu kupovinu.",
+                              "No amount in the notification. Review the deposit, debit or card purchase in Monetra.",
                             )}
                           </small>
                           {s.notifyDebit && !s.debitAllowed && (

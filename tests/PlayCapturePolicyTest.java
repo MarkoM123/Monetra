@@ -46,6 +46,15 @@ public final class PlayCapturePolicyTest {
         String sanitized=PlayCapturePolicy.sanitize(posted);
         expect(sanitized!=null&&sanitized.contains("****0000")&&!sanitized.contains("123456"),"POSTED card captured and masked");
         expect(PlayCapturePolicy.sanitize("OTP "+posted)==null,"POSTED OTP rejected");
+        Set<String> yettel=new HashSet<>(Arrays.asList("sms:direct:YettelBank","sms:direct:Yettel Bank","sms:direct:YETTELBANK"));
+        expect("sms:direct:YettelBank".equals(PlayCapturePolicy.selectedSms("sms:direct:Yettel.Bank",yettel)),"legacy selected Yettel preset receives dotted sender");
+        expect(PlayCapturePolicy.selectedSms("sms:direct:Yettel.Bank",Collections.emptySet())==null,"unselected Yettel rejected");
+        expect(PlayCapturePolicy.selectedSms("sms:direct:Yettel.Bank.fake",yettel)==null,"lookalike rejected");
+        expect("sms:direct:Yettel.Bank".equals(PlayCapturePolicy.selectedSms("sms:direct:Yettel.Bank",Collections.singleton("sms:direct:Yettel.Bank"))),"explicit dotted sender");
+        String masked=PlayCapturePolicy.sanitize("Karticom 1111****9876, iznos: 1,234.56 RSD, 01.01.2026, 214 - TEMPO 001 BEOGRAD . Trenutno raspolozivo: 8.765,44 RSD 0,00 EUR .");
+        expect(masked!=null&&masked.contains("****9876")&&!masked.contains("1111"),"Yettel suffix only");
+        expect(PlayCapturePolicy.sanitize("Na tvoj tekuci racun je uplaceno 2,500.00 RSD. Trenutno raspolozivo stanje je: 10,000.00 RSD.")!=null,"incoming payment captured");
+        expect(PlayCapturePolicy.sanitize("OTP Na tvoj tekuci racun je uplaceno 2500 RSD")==null,"Yettel auth blocked");
         System.out.println("Play capture policy: "+checks+" checks passed");
     }
 }

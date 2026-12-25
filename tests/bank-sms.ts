@@ -229,3 +229,75 @@ test("POSTED card format requires confirmed account and safe unambiguous receipt
   }
   assert.equal(d.transactions.length, 0);
 });
+
+const ySource = "sms:direct:Yettel.Bank";
+const yDeposit =
+  "Na tvoj tekuci racun je uplaceno 2,500.00 RSD. Trenutno raspolozivo stanje je: 10,000.00 RSD.";
+function yReceipt(time: number, card = "1111****9876") {
+  const dt = new Date(time);
+  const date = new Date(time - dt.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10)
+    .split("-")
+    .reverse()
+    .join(".");
+  return `Karticom ${card}, iznos: 1,234.56 RSD, ${date}, 214 - TEMPO 001 BEOGRAD . Trenutno raspolozivo: 8.765,44 RSD 0,00 EUR .`;
+}
+test("Yettel dotted sender: card, dated receipt, dual currencies and legacy mapping", () => {
+  const { d, a, b } = setup();
+  a.opening = 1000000;
+  b.mappings.push({
+    source: "sms:direct:YettelBank",
+    last: "9876",
+    account: a.id,
+  });
+  const r = { ...raw(), source: ySource };
+  r.text = yReceipt(r.time, "****9876");
+  const e = ingest(d, r)!;
+  assert.equal(e.state, "automatic");
+  assert.equal(e.last, "9876");
+  assert.equal(e.merchant, "Tempo");
+  assert.equal(e.amount, 123456);
+  assert.deepEqual(e.available, { currency: "RSD", amount: 876544 });
+  assert.equal(e.account, a.id);
+  assert.equal(accountBalance(d, a), 876544);
+  assert.equal(balanceChecks(d)[0].difference, 0);
+  assert.equal(ingest(d, r), undefined);
+  assert.equal(
+    ingest(d, { ...r, id: uid(), source: "rs.yettelbank.app" })?.state,
+    "duplicate",
+  );
+  assert.equal(d.transactions.length, 1);
+  assert.equal(schema.parse(d).transactions.length, 1);
+});
+test("Yettel incoming transfer recognized and reviewed without inventing income or account", () => {
+  const { d, b } = setup();
+  const e = ingest(d, { ...raw(yDeposit), source: ySource })!;
+  assert.equal(e.type, "deposit");
+  assert.equal(e.state, "review");
+  assert.equal(e.amount, 250000);
+  assert.equal(e.available?.amount, 1000000);
+  assert.equal(e.account, undefined);
+  assert.equal(d.transactions.length, 0);
+  assert.equal(b.events.length, 1);
+});
+test("Yettel ambiguous balances, unknown account, wrong date, and auth never auto-book", () => {
+  const { d, a, b } = setup();
+  const r = { ...raw(), source: ySource };
+  const body = yReceipt(r.time);
+  assert.equal(ingest(d, { ...r, text: body })?.state, "review");
+  b.mappings.push({ source: ySource, last: "9876", account: a.id });
+  for (const t of [
+    body.replace("0,00 EUR", "0,00 RSD"),
+    body.replace("8.765,44", "8.76.5"),
+    body.replace("TEMPO", "BANKOMAT"),
+    body.replace(/\d{2}\.\d{2}\.\d{4}/, "01.01.2000"),
+    "OTP " + body,
+  ]) {
+    assert.notEqual(
+      ingest(d, { ...r, id: uid(), text: t })?.state,
+      "automatic",
+    );
+  }
+  assert.equal(d.transactions.length, 0);
+});

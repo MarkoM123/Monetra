@@ -1,5 +1,11 @@
 import { readAvailable } from "./reconcile";
-import { merchantCategory, canonical, detect, type Raw } from "./detect";
+import {
+  merchantCategory,
+  canonical,
+  detect,
+  sameBankSource,
+  type Raw,
+} from "./detect";
 import { type Data, type Evidence, type Tx, uid } from "./model";
 import { snapshot } from "./ledger";
 import { today, days } from "./finance";
@@ -73,8 +79,9 @@ export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
     !automatic &&
     e.available &&
     !e.account &&
-    e.type === "debit" &&
-    t.type !== "in"
+    ((e.type === "debit" && t.type !== "in") ||
+      (e.type === "deposit" && t.type === "in")) &&
+    e.available.currency === t.currency
   )
     e.account = t.account;
   e.posted = t.id;
@@ -100,9 +107,9 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   if (b.events.some((e) => e.id === r.id)) return;
   const e: Evidence = { ...detect(r), state: "review" };
   if (!statementAccount && !e.risk && !["failed", "pending"].includes(e.type))
-    e.available = readAvailable(r.text);
+    e.available ??= readAvailable(r.text);
   const links = b.mappings.filter(
-    (m) => m.source === r.source && m.last === (e.last || ""),
+    (m) => sameBankSource(m.source, r.source) && m.last === (e.last || ""),
   );
   const mapping =
     links.length === 1 && !incompatibleCard(d, links[0].last, links[0].account)
@@ -232,7 +239,9 @@ export function suggestedAccount(d: Data, e: Evidence) {
     !e.last ||
     e.risk ||
     e.source === "statement" ||
-    d.inbox?.mappings.some((m) => m.source === e.source && m.last === e.last)
+    d.inbox?.mappings.some(
+      (m) => sameBankSource(m.source, e.source) && m.last === e.last,
+    )
   )
     return;
   const cards = d.cards?.filter((c) => c.last === e.last);
