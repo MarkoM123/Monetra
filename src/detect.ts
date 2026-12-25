@@ -111,7 +111,15 @@ export function detect({ text, time, ...event }: Raw) {
     ),
   ];
   const m = money.length === 1 ? money[0] : undefined;
-  const code = (m?.[1] || m?.[4])?.toUpperCase();
+  const dinarDebit =
+    debit &&
+    !money.length &&
+    !labeled?.[1] &&
+    /^din(?:ara)?$/i.test(labeled?.[3] || "") &&
+    !/[$€£]|\b(?:USD|GBP|EUR|CHF|HUF|BAM|TRY|CAD|AUD|JPY|CNY|PLN|RON|HRK)\b/i.test(
+      purchase,
+    );
+  const code = dinarDebit ? "RSD" : (m?.[1] || m?.[4])?.toUpperCase();
   const currency = currencies.find(
     (c) => c === (code === "€" ? "EUR" : code === "£" ? "GBP" : code),
   );
@@ -142,7 +150,7 @@ export function detect({ text, time, ...event }: Raw) {
       /(?:[*•x]{2,}\s*|ending in |karticom\s+(?:br(?:oj)?\.?\s*)?)(\d{4})\b/gi,
     ),
   ];
-  const last = endings.length === 1 ? endings[0][1] : undefined;
+  const last = !debit && endings.length === 1 ? endings[0][1] : undefined;
   const ref = s.match(
     /\b(?:ref(?:erence)?|referenca)[:# ]+([\w-]{3,40})/i,
   )?.[1];

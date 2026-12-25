@@ -6,6 +6,30 @@ import org.json.*;
 
 final class LocalAlerts {
     private static final String CHANNEL="balance-review";
+    private static final String DEBIT="sms-debit-review";
+    static boolean debitAllowed(Context c){
+        NotificationManager n=c.getSystemService(NotificationManager.class);
+        NotificationChannel channel=n.getNotificationChannel(DEBIT);
+        return n.areNotificationsEnabled() && (channel==null || channel.getImportance()!=NotificationManager.IMPORTANCE_NONE);
+    }
+    static void cancelDebit(Context c){c.getSystemService(NotificationManager.class).cancel(DEBIT,1);}
+    static void debit(Context c){
+        try{
+            SharedPreferences p=PlayCapture.prefs(c);
+            if(!p.getBoolean("notifyDebit",false)||!debitAllowed(c))return;
+            boolean sr=p.getBoolean("sr",true);
+            NotificationManager n=c.getSystemService(NotificationManager.class);
+            NotificationChannel channel=new NotificationChannel(DEBIT,sr?"Odlivi za proveru":"Debits to review",NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+            n.createNotificationChannel(channel);
+            Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.SMS_REVIEW")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent open=PendingIntent.getActivity(c,1,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            n.notify(DEBIT,1,new Notification.Builder(c,DEBIT).setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(open)
+                .setContentTitle("Monetra").setContentText(sr?"Nova poruka za proveru.":"New message to review.").build());
+        }catch(Exception ignored){/* A notification failure must never block queue delivery. */}
+    }
     static boolean granted(Context c){
         NotificationManager n=c.getSystemService(NotificationManager.class);
         NotificationChannel ch=n.getNotificationChannel(CHANNEL);

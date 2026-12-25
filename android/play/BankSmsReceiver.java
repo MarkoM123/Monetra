@@ -14,7 +14,8 @@ public final class BankSmsReceiver extends BroadcastReceiver {
                 SmsMessage[] parts=Telephony.Sms.Intents.getMessagesFromIntent(intent);
                 if(parts==null||parts.length==0||parts.length>20||parts[0]==null)return;
                 String source=PlayCapturePolicy.smsSource(parts[0].getOriginatingAddress());
-                if(source==null||!PlayCapture.sources(p).contains(source))return;
+                String selected=PlayCapturePolicy.selectedSms(source,PlayCapture.sources(p));
+                if(selected==null)return;
                 // Verify every part is from the exact configured sender before reading any body.
                 for(SmsMessage part:parts)
                     if(part==null||!source.equals(PlayCapturePolicy.smsSource(part.getOriginatingAddress())))return;
@@ -26,7 +27,7 @@ public final class BankSmsReceiver extends BroadcastReceiver {
                 }
                 long sent=parts[0].getTimestampMillis();
                 // The SMS timestamp contributes to event identity; the ledger uses local receive time.
-                PlayCapture.capture(c,PlayCapturePolicy.SMS,source,String.valueOf(sent),sent,text.toString());
+                PlayCapture.capture(c,PlayCapturePolicy.SMS,selected,String.valueOf(sent),sent,text.toString());
             }catch(Exception e){p.edit().putBoolean("error",true).apply();}
         }
     }

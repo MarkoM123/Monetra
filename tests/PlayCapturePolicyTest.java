@@ -10,6 +10,14 @@ public final class PlayCapturePolicyTest {
             for(boolean on:new boolean[]{false,true})
               for(boolean selected:new boolean[]{false,true})
                 expect(PlayCapturePolicy.canMonitor(version,grant,on,selected)==(version==PlayCapturePolicy.VERSION&&grant&&on&&selected),"consent gate");
+        Set<String> bps=new HashSet<>(Arrays.asList("sms:direct:POSTED","sms:direct:PostEd","sms:direct:Postanska","sms:direct:POSTANSKA"));
+        expect("sms:direct:POSTED".equals(PlayCapturePolicy.selectedSms("sms:direct:posted",bps)),"legacy BPŠ preset");
+        expect(PlayCapturePolicy.selectedSms("sms:direct:posted",Collections.emptySet())==null,"unselected bank");
+        expect(PlayCapturePolicy.selectedSms("sms:direct:posted",Collections.singleton("sms:direct:POSTED"))==null,"custom exact match");
+        expect(PlayCapturePolicy.selectedSms("sms:direct:posted1",bps)==null,"suffix not allowed");
+        expect(PlayCapturePolicy.selectedSms("sms:direct:pоsted",bps)==null,"non ASCII lookalike");
+        expect(PlayCapturePolicy.accountDebit(PlayCapturePolicy.sanitize("Evidentiran je odliv sa racuna ............ u iznosu od 700 dinara")),"posted account debit");
+        expect(!PlayCapturePolicy.accountDebit(PlayCapturePolicy.sanitize("PIN 1234 Evidentiran je odliv sa racuna u iznosu od 700 dinara")),"no sensitive notification");
         String sms=PlayCapturePolicy.smsSource(" YettelBank ");
         expect("sms:direct:YettelBank".equals(sms),"normalization");
         expect(PlayCapturePolicy.validSmsSource(sms),"exact selected sender");

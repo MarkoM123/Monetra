@@ -147,3 +147,31 @@ test("Play direct new SMS uses explicit new sender mapping, not old notification
   assert.notEqual(debit.state, "automatic");
   assert.equal(d.transactions.length, 1);
 });
+
+test("BPŠ posted dinara debit becomes a review, never a card purchase", () => {
+  for (const [body, amount] of [
+    [
+      "Evidentiran je odliv sa racuna ............ u iznosu od 700 dinara",
+      70000,
+    ],
+    [
+      "Evidentiran je odliv sa računa ****1234 u iznosu od 1.500,50 din. Raspoloživo stanje 2000 RSD",
+      150050,
+    ],
+    [
+      "Evidentiran je odliv sa racuna [redacted] u iznosu od 700 DINARA.",
+      70000,
+    ],
+  ] as const) {
+    const { d } = setup();
+    const row = { ...raw(body), source: "sms:direct:posted" };
+    const e = ingest(d, row)!;
+    assert.equal(e.type, "debit");
+    assert.equal(e.currency, "RSD");
+    assert.equal(e.amount, amount);
+    assert.equal(e.last, undefined);
+    assert.equal(e.state, "review");
+    assert.equal(ingest(d, row), undefined);
+    assert.equal(schema.parse(d).transactions.length, 0);
+  }
+});

@@ -10,6 +10,7 @@ interface Window {
 }
 interface Window {
   BankInbox?: {
+    debitAlerts?(enabled: boolean, lang: string): void;
     alerts?(enabled: boolean, minutes: number, lang: string): void;
     project?(rows: string): void;
     review?(): string;
