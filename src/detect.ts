@@ -48,6 +48,7 @@ const types = [
 const merchants: [RegExp, string, string][] = [
   [/^lidl\b/i, "Lidl", "Supermarket"],
   [/^maxi\b/i, "Maxi", "Supermarket"],
+  [/^tempo\b/i, "Tempo", "Supermarket"],
   [/^idea\b/i, "Idea", "Supermarket"],
   [/^univerexport\b/i, "Univerexport", "Supermarket"],
   [/^roda\b/i, "Roda", "Supermarket"],
@@ -69,12 +70,100 @@ export function canonical(s: string) {
   const v = s.trim().replace(/\s+/g, " ");
   return merchants.find(([r]) => r.test(v))?.[1] || v;
 }
+// Verified sender aliases only; no fuzzy matching of untrusted SMS senders.
+export function yettelSource(source: string) {
+  return ["YettelBank", "Yettel Bank", "YETTELBANK", "Yettel.Bank"].some(
+    (name) => source === "sms:direct:" + name,
+  );
+}
+export function sameBankSource(a: string, b: string) {
+  return a === b || (yettelSource(a) && yettelSource(b));
+}
+function yettelBalances(text: string, code: string) {
+  const fields = [...text.matchAll(/(-?\d+(?:[.,]\d+)*)\s+(RSD|EUR)\b/gi)];
+  if (
+    !fields.length ||
+    fields.length > 2 ||
+    text.replace(/-?\d+(?:[.,]\d+)*\s+(RSD|EUR)\b/gi, "").trim() ||
+    new Set(fields.map((f) => f[2].toUpperCase())).size !== fields.length
+  )
+    return;
+  const parsed = fields.map((f) => {
+    const number = f[1].replace(/^-/, "");
+    const n = /^0(?:[.,]0{1,2})?$/.test(number) ? 0 : amount(number);
+    return {
+      currency: f[2].toUpperCase() as "RSD" | "EUR",
+      amount: n === undefined ? undefined : f[1].startsWith("-") ? -n : n,
+    };
+  });
+  if (parsed.some((f) => f.amount === undefined)) return;
+  const match = parsed.find((f) => f.currency === code);
+  if (match && match.amount !== undefined)
+    return { currency: match.currency, amount: match.amount };
+}
 export function detect({ text, time, ...event }: Raw) {
   const s = text
       .normalize("NFKC")
       .replace(/[ \t]+/g, " ")
       .trim(),
     lower = s.toLowerCase();
+  // Yettel Bank's verified SMS formats, including a dated card receipt with two balances.
+  const yettel =
+    yettelSource(event.source) || event.source === "rs.yettelbank.app";
+  const cardReceipt =
+    yettel &&
+    s
+      .replace(/\s+/g, " ")
+      .match(
+        /^karticom (?:\d{4})?\*{4}(\d{4}),\s*iznos:\s*(\d+(?:[.,]\d+)*) (RSD|EUR),\s*(\d{2})\.(\d{2})\.(\d{4}),\s*\d{1,5} - (.{1,100}?)\s*\.\s*trenutno raspolo[žz]ivo:\s*(.*?)\s*[.!]?$/i,
+      );
+  const incoming =
+    yettel &&
+    s
+      .replace(/\s+/g, " ")
+      .match(
+        /^na tvoj teku[ćc]i ra[čc]un je upla[ćc]eno (\d+(?:[.,]\d+)*) (RSD|EUR)\.\s*trenutno raspolo[žz]ivo stanje je:\s*(.*?)\s*[.!]?$/i,
+      );
+  if (cardReceipt || incoming) {
+    const dt = new Date(time);
+    const day = new Date(time - dt.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 10);
+    const code = (cardReceipt ? cardReceipt[3] : incoming![2]).toUpperCase() as
+      "RSD" | "EUR";
+    const value = amount(cardReceipt ? cardReceipt[2] : incoming![1]);
+    const date = cardReceipt
+      ? [cardReceipt[6], cardReceipt[5], cardReceipt[4]].join("-")
+      : day;
+    const original = cardReceipt ? cardReceipt[7].trim() : "";
+    const available = yettelBalances(
+      cardReceipt ? cardReceipt[8] : incoming![3],
+      code,
+    );
+    const risk =
+      !value ||
+      !available ||
+      !validDate(date) ||
+      date !== day ||
+      /\b(?:otp|pin|kod|code|token|lozinka|cvv|cvc|password|passcode|odbij\w*|storno|rezerv\w*|pending|refund|povra\w*|naknada|fee|bankomat|atm|transfer|prenos|limit|primer|example|nije)\b|https?:|\d{6,}|\[redacted\]|[?]/i.test(
+        original,
+      );
+    return {
+      ...event,
+      time,
+      date: validDate(date) ? date : day,
+      type: cardReceipt ? "card" : "deposit",
+      amount: value,
+      currency: code,
+      merchant: cardReceipt ? canonical(original) : "Uplata na račun",
+      original,
+      last: cardReceipt ? cardReceipt[1] : undefined,
+      ref: undefined,
+      score: risk ? 60 : cardReceipt ? 100 : 60,
+      risk,
+      available: risk ? undefined : available,
+    };
+  }
   // A balance suffix is never a purchase amount. Status checks still inspect the whole message.
   // BPŠ POSTED card receipt: exact fields, no arbitrary currency/amount guesses.
   // Android masks the six-digit prefix before storage. Raw synthetic previews are accepted too.

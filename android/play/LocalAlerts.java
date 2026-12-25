@@ -77,7 +77,7 @@ final class LocalAlerts {
             JSONObject found=null;
             for(int j=0;j<rows.length();j++){
                 JSONObject row=rows.getJSONObject(j);
-                if(!row.getString("source").equals(source)||!row.getString("last").equals(s.last))continue;
+                if(!(row.getString("source").equals(source)||PlayCapturePolicy.yettelSource(source)&&PlayCapturePolicy.yettelSource(row.getString("source")))||!row.getString("last").equals(s.last))continue;
                 if(found!=null)return;
                 found=row;
             }

@@ -109,7 +109,7 @@ final class PlayCapture {
             if(android.database.DatabaseUtils.longForQuery(db,"SELECT changes()",null)==1){
                 if(PlayCapturePolicy.SMS.equals(channel)){
                     p.edit().putLong("lastSms",now).apply();countSms(p,"smsAccepted");
-                    if(PlayCapturePolicy.accountDebit(text)||source.equalsIgnoreCase("sms:direct:POSTED") && text.matches("(?isu)^pla[ćc]eno kart\\.br\\..*"))LocalAlerts.debit(c);
+                    if(PlayCapturePolicy.accountDebit(text)||PlayCapturePolicy.yettelSource(source) && text.matches("(?isu)^(karticom|na tvoj teku[ćc]i ra[čc]un je upla[ćc]eno).*")||source.equalsIgnoreCase("sms:direct:POSTED") && text.matches("(?isu)^pla[ćc]eno kart\\.br\\..*"))LocalAlerts.debit(c);
                 }
                 LocalAlerts.inspect(c,source,text,now,id);
             }
