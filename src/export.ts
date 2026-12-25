@@ -1,10 +1,12 @@
 import { nativeIOS, saveIOS } from "./platform";
 import type { Data } from "./model";
-export function csv(d: Data, methods: string[]) {
+export function csv(d: Data, methods: string[], includeTransactionId = false) {
   const cell = (s: string) =>
     '"' + (/^[\s]*[=+@-]/.test(s) ? "'" : "") + s.replaceAll('"', '""') + '"';
   return (
-    "\ufeffDate,Type,Category,Amount,Currency,Description,Payment,Tags,Notes,Account,Transfer destination,Received minor units,Rate date,Rate source,FX snapshot\r\n" +
+    "\ufeffDate,Type,Category,Amount,Currency,Description,Payment,Tags,Notes,Account,Transfer destination,Received minor units,Rate date,Rate source,FX snapshot" +
+    (includeTransactionId ? ",Transaction ID" : "") +
+    "\r\n" +
     d.transactions
       .map((t) => {
         const a = d.cats.find((a) => a.id === t.category);
@@ -26,6 +28,7 @@ export function csv(d: Data, methods: string[]) {
           t.fx?.date || "",
           t.fx?.source || "",
           t.fx ? JSON.stringify(t.fx.rates) : "",
+          ...(includeTransactionId ? [String(t.id)] : []),
         ]
           .map(cell)
           .join(",");
