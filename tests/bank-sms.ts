@@ -324,3 +324,45 @@ test("Intesa mixed currencies: preserve merchant, balance and actual ledger debi
   assert.equal(e.state, "review");
   assert.equal(d.transactions.length, 0);
 });
+
+test("POSTED sender aliases resolve a saved card rule without changing other sender identities", () => {
+  const { d, a, b } = setup();
+  b.mappings.push({ source: "sms:direct:PostEd", last: "0000", account: a.id });
+  const event = ingest(d, {
+    ...raw(postedCard.replace("123456_", "****")),
+    source: "sms:direct:posted",
+  })!;
+  assert.equal(event.state, "automatic");
+  assert.equal(event.account, a.id);
+  assert.equal(d.transactions.length, 1);
+  assert.equal(
+    ingest(d, { ...raw(postedCard), source: postedSource })?.state,
+    "duplicate",
+  );
+  assert.equal(d.transactions.length, 1);
+});
+test("BPŠ multiline account debit preserves grouped dinars, no card or automatic expense", () => {
+  for (const [debit, expected] of [
+    ["321,00", 32100],
+    ["123.456,00", 12345600],
+  ] as const) {
+    const { d, a, b } = setup();
+    b.mappings.push({ source: postedSource, last: "", account: a.id });
+    const body =
+      "Evidentiran je odliv sa racuna\n[redacted] u iznosu od " +
+      debit +
+      " RSD.\nRaspolozivo stanje:\n345.678,90 RSD.";
+    const event = ingest(d, { ...raw(body), source: "sms:direct:posted" })!;
+    assert.equal(event.account, a.id);
+    assert.equal(event.type, "debit");
+    assert.equal(event.amount, expected);
+    assert.equal(event.available?.amount, 34567890);
+    assert.equal(event.last, undefined);
+    assert.equal(event.state, "review");
+    assert.equal(d.transactions.length, 0);
+    assert.equal(
+      ingest(d, { ...raw("OTP " + body), source: postedSource }),
+      undefined,
+    );
+  }
+});

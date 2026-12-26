@@ -1,6 +1,7 @@
 interface Window {
   Capacitor?: { isNativePlatform?: () => boolean };
   MonetraNative?: {
+    screenshotMode?(lang: string): void;
     buildInfo?(): string;
     print(): void;
     isPlay?(): boolean;

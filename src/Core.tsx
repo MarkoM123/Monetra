@@ -488,6 +488,18 @@ function Profile() {
     <>
       <section>
         <h2>{l("Moj profil", "My profile")}</h2>
+        {window.MonetraNative?.screenshotMode && (
+          <button
+            type="button"
+            className="route"
+            onClick={() => window.MonetraNative?.screenshotMode?.(s.lang)}
+          >
+            {l(
+              "Snimci ekrana · uključi na 5 min ili isključi",
+              "Screenshots · allow for 5 min or turn off",
+            )}
+          </button>
+        )}
         <label className="widgetChoice">
           <input
             type="checkbox"

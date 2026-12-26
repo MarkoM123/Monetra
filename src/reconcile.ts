@@ -195,6 +195,9 @@ export function namedBankAccount(
         ? [
             "postanska",
             "postanskastedionica",
+            "stedionica",
+            "postanskarsd",
+            "postanskastedionicarsd",
             "bps",
             "bankapostanskastedionica",
           ]
