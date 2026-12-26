@@ -1,4 +1,4 @@
-import { amount } from "./detect";
+import { amount, sameBankSource, yettelSource } from "./detect";
 import { currencies, type Data, type Evidence } from "./model";
 import { accountBalance } from "./ledger";
 import { today } from "./finance";
@@ -14,14 +14,14 @@ export function readAvailable(text: string) {
   if (labels.length !== 1) return;
   const part = s.slice(labels[0].index! + labels[0][0].length);
   const match = part.match(
-    /^\s*(?:je\s*)?[:=]?\s*(?:(RSD|DIN|EUR|USD|CHF|GBP|€|£)\s*)?([+-]?)\s*(\d+(?:[.,]\d+)*)\s*(RSD|DIN|EUR|USD|CHF|GBP|€|£)?[.!]?\s*$/i,
+    /^\s*(?:je\s*)?[:=]?\s*(?:(RSD|DINARA|DIN|EUR|USD|CHF|GBP|€|£)\s*)?([+-]?)\s*(\d+(?:[.,]\d+)*)\s*(RSD|DINARA|DIN|EUR|USD|CHF|GBP|€|£)?[.!]?\s*$/i,
   );
   if (!match || !!match[1] === !!match[4]) return;
   const code = (match[1] || match[4]).toUpperCase();
   const currency = currencies.find(
     (c) =>
       c ===
-      (code === "DIN"
+      (["DIN", "DINARA"].includes(code)
         ? "RSD"
         : code === "€"
           ? "EUR"
@@ -48,7 +48,9 @@ export function balanceChecks(d: Data) {
     if (
       !e.available ||
       !e.account ||
-      (!e.last && !["confirmed", "matched"].includes(e.state)) ||
+      (!e.last &&
+        e.type !== "balance" &&
+        !["confirmed", "matched"].includes(e.state)) ||
       accounts.get(e.account)?.currency !== e.available.currency ||
       e.risk ||
       e.date > today() ||
@@ -114,5 +116,115 @@ export function balanceChecks(d: Data) {
           .slice(0, 10),
       },
     ];
+  });
+}
+
+/** Resolve a reported balance for display, not for automatic posting. Explicit source/card
+ * links take priority; a unique account for the verified bank and currency is a suggestion. */
+export function balanceAccount(d: Data, e: Evidence) {
+  if (!e.available || e.risk) return;
+  const eligible = d.accounts.filter(
+    (a) =>
+      !a.archived &&
+      ["checking", "savings", "foreign", "wallet"].includes(a.type) &&
+      a.currency === e.available!.currency &&
+      a.opened <= e.date,
+  );
+  if (e.account) return eligible.find((a) => a.id === e.account);
+  const links = (d.inbox?.mappings || []).filter((m) =>
+    sameBankSource(m.source, e.source),
+  );
+  const exact = links.filter((m) => m.last === (e.last || ""));
+  const unique = (ids: string[]) => {
+    const matches = eligible.filter((a) => ids.includes(a.id));
+    return matches.length === 1 ? matches[0] : undefined;
+  };
+  if (exact.length) {
+    const candidate = unique(exact.map((m) => m.account));
+    if (
+      e.last &&
+      d.cards?.some((c) => c.last === e.last && c.account !== candidate?.id)
+    )
+      return;
+    return candidate;
+  }
+  if (e.last) {
+    const cards = d.cards?.filter((c) => c.last === e.last) || [];
+    if (cards.length)
+      return cards.length === 1 ? unique([cards[0].account]) : undefined;
+    return;
+  }
+  const linked = unique(links.map((m) => m.account));
+  if (linked) return linked;
+  if (links.length) return;
+  return namedBankAccount(d, e.source, e.available.currency, e.date);
+}
+
+export function namedBankAccount(
+  d: Data,
+  source: string,
+  currency: Data["accounts"][number]["currency"],
+  date: string,
+) {
+  const norm = (v: string) =>
+    v
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+  const bank =
+    yettelSource(source) || source === "rs.yettelbank.app"
+      ? ["yettel", "yettelbank", "yettelbanka"]
+      : /^sms:direct:(?:posted|postanska)$/i.test(source) ||
+          source === "rs.asseco.android.ae.bps"
+        ? [
+            "postanska",
+            "postanskastedionica",
+            "bps",
+            "bankapostanskastedionica",
+          ]
+        : [];
+  const candidates = d.accounts.filter(
+    (a) =>
+      !a.archived &&
+      ["checking", "savings", "foreign", "wallet"].includes(a.type) &&
+      a.currency === currency &&
+      a.opened <= date &&
+      (bank.includes(norm(a.institution || "")) || bank.includes(norm(a.name))),
+  );
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
+/** A pending/duplicate receipt's stated balance is visible immediately, but cannot
+ * authorize a correction. It may include a transaction that has not been booked. */
+export function pendingBalanceChecks(d: Data) {
+  const latest = new Map<
+    string,
+    { event: Evidence; account: Data["accounts"][number] }
+  >();
+  for (const e of d.inbox?.events || []) {
+    if (
+      e.posted ||
+      !e.available ||
+      e.risk ||
+      e.date > today() ||
+      ["failed", "pending"].includes(e.type) ||
+      e.source === "statement"
+    )
+      continue;
+    if (
+      !["review", "duplicate", "unknown"].includes(e.state) &&
+      e.type !== "balance"
+    )
+      continue;
+    const account = balanceAccount(d, e);
+    if (!account) continue;
+    if ((latest.get(account.id)?.event.time ?? -1) < e.time)
+      latest.set(account.id, { event: e, account });
+  }
+  return [...latest.values()].map(({ event, account }) => {
+    const ledger = accountBalance(d, account);
+    const bank = event.available!.amount;
+    return { event, account, bank, ledger, difference: bank - ledger };
   });
 }

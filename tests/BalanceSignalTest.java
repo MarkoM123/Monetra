@@ -13,6 +13,12 @@ public class BalanceSignalTest {
         BalanceSignal y=BalanceSignal.parse(yettel);
         if(y==null||y.amount!=123456||y.bank!=876544||!y.last.equals("9876")||y.mismatch(1000000,0)||!y.mismatch(990000,0))throw new AssertionError("Yettel mixed locale and dual currency");
         if(BalanceSignal.parse(yettel.replace("0,00 EUR","5,0,0 EUR"))!=null)throw new AssertionError("Malformed second currency");
+        BalanceSignal incoming=BalanceSignal.parse("Na tvoj tekuci racun je uplaceno 2,000.00 RSD. Trenutno raspolozivo stanje je: 11,800.00 RSD.");
+        if(incoming==null||!incoming.last.isEmpty()||incoming.amount!=-200000||incoming.bank!=1180000||!incoming.mismatch(1000000,0)||incoming.mismatch(980000,0))throw new AssertionError("Incoming without card");
+        BalanceSignal debit=BalanceSignal.parse("Evidentiran je odliv sa racuna ............ u iznosu od 1500 dinara. Raspolozivo stanje 8.200,00 RSD");
+        if(debit==null||!debit.last.isEmpty()||debit.amount!=150000||debit.bank!=820000||!debit.mismatch(1000000,0))throw new AssertionError("Outgoing without card");
+        BalanceSignal only=BalanceSignal.parse("Trenutno raspolozivo stanje je: 8.200,00 RSD");
+        if(only==null||only.amount!=0||only.bank!=820000||!only.mismatch(1000000,0))throw new AssertionError("Balance-only");
         for(String t:new String[]{"OTP "+p,"Odbijeno "+p,"Rezervisano "+p,p.replace("RSD","EUR"),p+p})
             if(BalanceSignal.parse(t)!=null)throw new AssertionError();
     }

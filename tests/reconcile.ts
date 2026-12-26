@@ -9,7 +9,12 @@ import {
 } from "../src/ledger";
 import { uid } from "../src/model";
 import { book, ingest, options, previewMessage } from "../src/inbox";
-import { readAvailable, balanceChecks } from "../src/reconcile";
+import {
+  readAvailable,
+  balanceChecks,
+  pendingBalanceChecks,
+} from "../src/reconcile";
+import { overview } from "../src/overview";
 import { totals } from "../src/finance";
 const source = "sms:messages:Demo";
 const time = new Date().setHours(10, 0, 0, 0);
@@ -173,4 +178,73 @@ test("Confirmed incoming own-account transfer reconciles the destination, not th
   assert.equal(c.ledger, 700000);
   assert.equal(c.difference, -20000);
   assert.equal(c.alert, true);
+});
+
+test("Incoming Yettel transfer without card shows bank and ledger before confirmation; confirmed transfer resolves", () => {
+  const { d, a } = setup();
+  a.name = "Yettel";
+  a.opening = 1000000;
+  const receiver = "sms:direct:YettelBank";
+  const event = ingest(d, {
+    ...raw(
+      "Na tvoj tekuci racun je uplaceno 2,000.00 RSD. Trenutno raspolozivo stanje je: 11,800.00 RSD.",
+    ),
+    source: receiver,
+  })!;
+  assert.equal(event.state, "review");
+  assert.equal(d.transactions.length, 0);
+  const pending = pendingBalanceChecks(d)[0];
+  assert.equal(pending.account.id, a.id);
+  assert.deepEqual(
+    [pending.bank, pending.ledger, pending.difference],
+    [1180000, 1000000, 180000],
+  );
+  assert.equal(balanceChecks(d).length, 0);
+  const shown = overview(d).find((x) => x.a.id === a.id)!;
+  assert.equal(shown.bank, 1180000);
+  assert.equal(shown.difference, 180000);
+  assert.equal(shown.pending, true);
+  assert.equal(shown.alert, false);
+  const other = {
+    ...a,
+    id: uid(),
+    name: "Other",
+    opening: 500000,
+    default: false,
+  };
+  d.accounts.push(other);
+  book(d, event, {
+    id: uid(),
+    type: "move",
+    account: other.id,
+    amount: 200000,
+    currency: "RSD",
+    date: event.date,
+    created: Date.now(),
+    category: null,
+    description: "Own transfer",
+    method: 3,
+    tags: "",
+    notes: "",
+    auto: null,
+    fx: snapshot(d, event.date),
+    transfer: { to: a.id, received: 200000 },
+  });
+  assert.equal(pendingBalanceChecks(d).length, 0);
+  assert.equal(balanceChecks(d)[0].difference, -20000);
+});
+
+test("Unknown card and multiple bank accounts do not silently assign reported balance", () => {
+  const { d, a } = setup();
+  a.name = "Yettel";
+  d.accounts.push({ ...a, id: uid(), name: "Yettel Bank", default: false });
+  const e = ingest(d, {
+    ...raw(
+      "Na tvoj tekuci racun je uplaceno 1,000.00 RSD. Trenutno raspolozivo stanje je: 9,000.00 RSD.",
+    ),
+    source: "sms:direct:YettelBank",
+  })!;
+  assert.equal(e.available?.amount, 900000);
+  assert.equal(pendingBalanceChecks(d).length, 0);
+  assert.equal(d.transactions.length, 0);
 });

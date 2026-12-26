@@ -1,7 +1,12 @@
 import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
 import { Line, Transactions, useApp } from "./ui";
-import { balanceChecks } from "./reconcile";
+import {
+  balanceChecks,
+  pendingBalanceChecks,
+  balanceAccount,
+  namedBankAccount,
+} from "./reconcile";
 import {
   suggestedAccount,
   incompatibleCard,
@@ -12,7 +17,7 @@ import {
 } from "./inbox";
 import { type Evidence, type Tx, uid } from "./model";
 import { sameBankSource, type Raw } from "./detect";
-import { parseMoney } from "./finance";
+import { parseMoney, today } from "./finance";
 import { accountBalance, snapshot } from "./ledger";
 const smsGroups = [
   ["Yettel Bank", "YettelBank", "Yettel Bank", "YETTELBANK"],
@@ -30,6 +35,9 @@ type Status = {
   smsErrors?: number;
   debitAllowed?: boolean;
   notifyDebit?: boolean;
+  lastNotice?: number;
+  noticeState?: string;
+  lastBalanceSignal?: number;
   notifications?: boolean;
   alerts?: boolean;
   apps: string[];
@@ -88,9 +96,8 @@ export function Monitor() {
             const a = d.accounts.find((a) => a.id === r.account);
             if (
               !a ||
-              !s.apps.includes(r.source) ||
+              !s.apps.some((a) => sameBankSource(a, r.source)) ||
               incompatibleCard(d, r.last, r.account) ||
-              !r.last ||
               a.archived ||
               a.currency !== "RSD" ||
               !["checking", "foreign", "savings"].includes(a.type)
@@ -99,11 +106,30 @@ export function Monitor() {
             return [
               {
                 ...r,
+                source:
+                  s.apps.find((x) => sameBankSource(x, r.source)) || r.source,
                 balance: accountBalance(d, a),
                 tolerance: a.tolerance || 0,
               },
             ];
           });
+          for (const source of s.apps) {
+            if (
+              (d.inbox?.mappings || []).some((r) =>
+                sameBankSource(r.source, source),
+              )
+            )
+              continue;
+            const account = namedBankAccount(d, source, "RSD", today());
+            if (account)
+              projection.push({
+                source,
+                last: "",
+                account: account.id,
+                balance: accountBalance(d, account),
+                tolerance: account.tolerance || 0,
+              });
+          }
           bridge.project?.(JSON.stringify(projection));
           for (const c of balanceChecks(d))
             if (
@@ -133,21 +159,48 @@ export function Monitor() {
     const timer = setInterval(tick, 5000);
     return () => clearInterval(timer);
   }, [save]);
-  if (!bridge) return null;
   const alerts = balanceChecks(d).filter((c) => c.alert).length;
+  const [notice, setNotice] = useState(status);
+  useEffect(() => {
+    const t = setInterval(() => setNotice(status()), 1500);
+    return () => clearInterval(t);
+  }, []);
+  if (!bridge) return null;
+  const needsNotice =
+    !!bridge.enableReviewAlerts &&
+    notice.play &&
+    notice.on &&
+    (!notice.notifications ||
+      !notice.debitAllowed ||
+      !notice.alerts ||
+      !notice.notifyDebit);
+
   return (
-    <button onClick={() => go("inbox")}>
-      {alerts > 0 && (
-        <strong className="out">
-          {l("Proveri stanje", "Check balances")} ({alerts}) ·{" "}
-        </strong>
+    <>
+      {needsNotice && (
+        <button
+          className="primary"
+          onClick={() => bridge.enableReviewAlerts?.(d.settings.lang)}
+        >
+          {l(
+            "Uključi Android obaveštenja Monetre",
+            "Enable Monetra Android notifications",
+          )}
+        </button>
       )}
-      {label && label + " · "} {l("Automatika", "Automation")} (
-      {d.inbox?.events.filter((e) =>
-        ["review", "duplicate", "unknown"].includes(e.state),
-      ).length || 0}
-      )
-    </button>
+      <button onClick={() => go("inbox")}>
+        {alerts > 0 && (
+          <strong className="out">
+            {l("Proveri stanje", "Check balances")} ({alerts}) ·{" "}
+          </strong>
+        )}
+        {label && label + " · "} {l("Automatika", "Automation")} (
+        {d.inbox?.events.filter((e) =>
+          ["review", "duplicate", "unknown"].includes(e.state),
+        ).length || 0}
+        )
+      </button>
+    </>
   );
 }
 function Review({ e }: { e: Evidence }) {
@@ -258,29 +311,27 @@ function Review({ e }: { e: Evidence }) {
                   amount = parseMoney(v("amount")),
                   category = v("category"),
                   merchant = v("merchant").trim();
-                if (
-                  v("rememberAccount") &&
-                  item.last &&
-                  item.source !== "statement"
-                ) {
-                  if (incompatibleCard(data, item.last, a.id))
+                if (v("rememberAccount") && item.source !== "statement") {
+                  const linkAccount =
+                    kind === "move" && item.type === "deposit" ? v("to") : a.id;
+                  const last = item.last || "";
+                  if (incompatibleCard(data, last, linkAccount))
                     throw Error(
                       "Proverite vezu kartice i računa / Check card ownership",
                     );
                   const matches = b.mappings.filter(
                     (r) =>
-                      sameBankSource(r.source, item.source) &&
-                      r.last === item.last,
+                      sameBankSource(r.source, item.source) && r.last === last,
                   );
-                  if (matches.some((r) => r.account !== a.id))
+                  if (matches.some((r) => r.account !== linkAccount))
                     throw Error(
                       "Veza postoji · promenite je u podešavanjima / Mapping already exists",
                     );
                   if (!matches.length)
                     b.mappings.push({
                       source: item.source,
-                      last: item.last,
-                      account: a.id,
+                      last,
+                      account: linkAccount,
                     });
                 }
                 if (
@@ -409,7 +460,9 @@ function Review({ e }: { e: Evidence }) {
               <select
                 required
                 name="to"
-                defaultValue={e.type === "deposit" ? e.account || "" : ""}
+                defaultValue={
+                  e.type === "deposit" ? suggestedAccount(d, e) || "" : ""
+                }
               >
                 <option value="">Na račun iste valute</option>
                 {accounts}
@@ -437,10 +490,15 @@ function Review({ e }: { e: Evidence }) {
                 Zapamti trgovca i kategoriju
               </label>
             )}
-            {e.last && e.source !== "statement" && (
+            {e.source !== "statement" && (
               <label>
                 <input type="checkbox" name="rememberAccount" />
-                Zapamti izvor i ••{e.last} za ovaj račun
+                {e.last
+                  ? "Zapamti izvor i ••" + e.last + " za račun"
+                  : l(
+                      "Zapamti račun za poruke bez broja kartice",
+                      "Remember account for messages without card number",
+                    )}
               </label>
             )}
             <button>Potvrdi knjiženje</button>
@@ -484,10 +542,72 @@ function Review({ e }: { e: Evidence }) {
 function BalanceReview() {
   const { d, money, save, l, date } = useApp();
   const checks = balanceChecks(d);
-  if (!checks.length) return null;
+  const pending = pendingBalanceChecks(d).filter(
+    (p) =>
+      p.event.time >
+      (checks.find((c) => c.account.id === p.account.id)?.event.time ?? 0),
+  );
+  const unresolved = (d.inbox?.events || []).filter(
+    (e) =>
+      e.available &&
+      !e.posted &&
+      !e.risk &&
+      ["review", "unknown", "duplicate"].includes(e.state) &&
+      !balanceAccount(d, e),
+  );
+  if (!checks.length && !pending.length && !unresolved.length) return null;
   return (
     <section>
       <h2>{l("Provera stanja", "Balance check")}</h2>
+      {pending.map((p) => (
+        <div key={p.event.id}>
+          <h3>
+            {p.account.name} ·{" "}
+            {l("Čeka potvrdu transakcije", "Awaiting transaction confirmation")}
+          </h3>
+          <Line
+            a={l("Saldo iz poruke banke", "Bank message balance")}
+            b={money(p.bank, p.account.currency)}
+          />
+          <Line
+            a={l("Evidentirano u Monetri", "Recorded in Monetra")}
+            b={money(p.ledger, p.account.currency)}
+          />
+          <Line
+            a={l("Razlika pre potvrde", "Difference before confirmation")}
+            b={money(p.difference, p.account.currency)}
+          />
+          <small>
+            {l(
+              "Razlika može uključivati još neproknjiženu transakciju. Potvrdi je ili poveži sa postojećom stavkom.",
+              "The difference may include a transaction not yet booked. Confirm it or match an existing entry.",
+            )}
+          </small>
+          <small>
+            {l(
+              "Otvori odgovarajuću stavku u pregledu događaja ispod.",
+              "Open the corresponding event below.",
+            )}
+          </small>
+        </div>
+      ))}
+      {unresolved.slice(0, 10).map((e) => (
+        <div key={e.id}>
+          <p>
+            {l(
+              "Saldo banke za povezivanje sa računom",
+              "Bank balance needs an account",
+            )}
+            : {money(e.available!.amount, e.available!.currency)}
+          </p>
+          <small>
+            {l(
+              "Izaberi račun u odgovarajućem događaju ispod.",
+              "Select the account on the matching event below.",
+            )}
+          </small>
+        </div>
+      ))}
       {checks.map(
         ({ account, event, bank, ledger, difference, alert, recent }) => {
           const show = (n: number) => money(n, account.currency);
@@ -668,6 +788,47 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
       {visible("alerts") && bridge?.alerts && (
         <section>
           <h2>{l("Lokalna upozorenja", "Local alerts")}</h2>
+          {bridge.enableReviewAlerts && (
+            <button
+              className="primary"
+              onClick={() => bridge.enableReviewAlerts?.(preferences.lang)}
+            >
+              {l(
+                "Uključi oba upozorenja i proveri Android dozvolu",
+                "Enable both alerts and check Android permission",
+              )}
+            </button>
+          )}
+          {bridge.testNotification && (
+            <button onClick={() => bridge.testNotification?.(preferences.lang)}>
+              {l("Pošalji probno obaveštenje", "Send test notification")}
+            </button>
+          )}
+          {s.noticeState && (
+            <small>
+              {l("Poslednja isporuka", "Last delivery")}:{" "}
+              {s.noticeState === "sent"
+                ? l("Poslato Androidu", "Sent to Android")
+                : s.noticeState === "blocked"
+                  ? l(
+                      "Blokirano Android dozvolom ili kanalom",
+                      "Blocked by Android permission or channel",
+                    )
+                  : s.noticeState === "disabled"
+                    ? l("Isključeno", "Disabled")
+                    : l("Greška isporuke", "Delivery error")}{" "}
+              {s.lastNotice ? new Date(s.lastNotice).toLocaleString() : ""}
+            </small>
+          )}
+          {!!s.lastBalanceSignal && (
+            <small>
+              {l(
+                "Poslednji prepoznat saldo u poruci",
+                "Last recognized message balance",
+              )}
+              : {new Date(s.lastBalanceSignal).toLocaleString()}
+            </small>
+          )}
           <p>
             {l(
               "Upozorenje bez iznosa za moguću razliku stanja. Za pozadinsku proveru čuvamo zaštićeni sažetak povezanih RSD računa. Android može ograničiti pristup. Dozvole menjate u Podešavanjima aplikacije.",
@@ -1141,13 +1302,6 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                     onSubmit={(ev) => {
                       ev.preventDefault();
                       const f = new FormData(ev.currentTarget);
-                      if (
-                        String(f.get("source")).startsWith("sms:") &&
-                        !f.get("last")
-                      ) {
-                        alert("Unesi poslednje četiri cifre kartice.");
-                        return;
-                      }
                       void save((data) => {
                         const box = options(data);
                         box.auto = f.has("auto");

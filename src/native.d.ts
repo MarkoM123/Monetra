@@ -10,6 +10,8 @@ interface Window {
 }
 interface Window {
   BankInbox?: {
+    testNotification?(lang: string): void;
+    enableReviewAlerts?(lang: string): void;
     debitAlerts?(enabled: boolean, lang: string): void;
     alerts?(enabled: boolean, minutes: number, lang: string): void;
     project?(rows: string): void;

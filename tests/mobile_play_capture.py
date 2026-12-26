@@ -25,6 +25,8 @@ with sync_playwright() as p:
         withdrawChannel:(c)=>{s[c+'On']=false;s[c+'Consented']=false;refresh()},
         debitAlerts:(enabled)=>{s.notifyDebit=enabled;s.debitAllowed=true},
         alerts:(enabled)=>{s.alerts=enabled;s.notifications=true},
+        enableReviewAlerts:()=>{s.alerts=true;s.notifications=true;s.notifyDebit=true;s.debitAllowed=true},
+        testNotification:()=>{s.noticeState=s.debitAllowed?'sent':'blocked';s.lastNotice=Date.now()},
         review:()=>{if(window.openDebit){window.openDebit=false;return ':sms-review'}return ''},
         batch:()=>JSON.stringify(window.yettelDeposit&&s.smsOn&&s.apps.includes('sms:direct:YettelBank')&&window.testAck!=='ydeposit'?[{id:'ydeposit',key:'ydeposit',source:'sms:direct:YettelBank',time:Date.now(),text:'Na tvoj tekuci racun je uplaceno 2,500.00 RSD. Trenutno raspolozivo stanje je: 10,000.00 RSD.'}]:window.yettelCard&&s.smsOn&&s.apps.includes('sms:direct:YettelBank')&&window.testAck!=='ycard'?[{id:'ycard',key:'ycard',source:'sms:direct:YettelBank',time:Date.now(),text:'Karticom ****9876, iznos: 1,234.56 RSD, '+new Date().toLocaleDateString('en-GB').replaceAll('/','.')+', 214 - TEMPO 001 BEOGRAD . Trenutno raspolozivo: 8.765,44 RSD 0,00 EUR .'}]:window.postedCard&&s.smsOn&&s.apps.includes('sms:direct:POSTED')&&window.testAck!=='bps2'?[{id:'bps2',key:'bps2',source:'sms:direct:POSTED',time:Date.now(),text:'Placeno kart.br. ****0000 / 213 - MAXI 641 / NOVI BEOGRAD RS / RSD 329.96 / Raspolozivo: RSD 12,345.67'}]:window.debit&&s.smsOn&&s.apps.includes('sms:direct:POSTED')&&window.testAck!=='bps1'?[{id:'bps1',key:'bps1',source:'sms:direct:POSTED',time:Date.now(),text:'Evidentiran je odliv sa racuna ............ u iznosu od 700 dinara'}]:window.testSms&&s.smsOn&&!window.testAck?[{id:'synthetic1',source:'sms:direct:YettelBank',key:'test',time:Date.now(),text:'Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD'}]:[]),
         ack:(id)=>{window.testAck=id;document.documentElement.dataset.ack=id}
@@ -65,6 +67,9 @@ with sync_playwright() as p:
         t.locator("summary").filter(has_text="Maxi").scroll_into_view_if_needed()
         t.screenshot(path=str(folder/"06-sms-review-synthetic.png"),animations="disabled")
     t.locator('[data-panel=alerts]').click()
+    t.get_by_role("button",name="Uključi oba upozorenja i proveri Android dozvolu").click()
+    t.get_by_role("button",name="Pošalji probno obaveštenje").click()
+    expect(t.get_by_text("Poslednja isporuka: Poslato Androidu",exact=False)).to_be_visible()
     t.get_by_label("Obavesti me o transakcijama za proveru").check()
     expect(t.get_by_label("Obavesti me o transakcijama za proveru")).to_be_checked()
     t.evaluate("location.hash='home'")
@@ -82,6 +87,7 @@ with sync_playwright() as p:
     t.evaluate("window.postedCard=false;window.yettelDeposit=true")
     expect(t.locator("html")).to_have_attribute("data-ack","ydeposit",timeout=14000)
     expect(t.locator("summary").filter(has_text="Uplata")).to_contain_text("Za proveru")
+    expect(t.get_by_text("Saldo banke za povezivanje sa računom",exact=False).first).to_be_visible()
     t.evaluate("window.yettelDeposit=false;window.yettelCard=true")
     expect(t.locator("html")).to_have_attribute("data-ack","ycard",timeout=14000)
     expect(t.locator("summary").filter(has_text="Tempo")).to_contain_text("Za proveru")
