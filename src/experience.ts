@@ -60,8 +60,9 @@ export function notices(
     currency?: Tx["currency"];
   }[] = [];
   const l = (sr: string, en: string) => (d.settings.lang === "sr" ? sr : en);
+  const current = today();
   for (const t of d.transactions)
-    if (t.created >= cut && t.date <= today())
+    if (t.created >= cut && t.date <= current)
       result.push({
         id: "t:" + t.id,
         group: 1,
@@ -99,7 +100,7 @@ export function notices(
         target: "details",
         account: x.a.id,
       });
-  const ts = rows(d, m).filter((t) => t.date <= today());
+  const ts = rows(d, m).filter((t) => t.date <= current);
   for (const b of d.budgets.filter((x) => x.month === m)) {
     const n = spent(d, ts, b.category, b.currency) / b.amount;
     if (Number.isFinite(n) && n >= 0.9)
@@ -132,6 +133,25 @@ export function notices(
         target: "rules",
         value: r.amount,
         currency: r.currency,
+      });
+  for (const card of d.cards || [])
+    if (
+      card.kind === "credit" &&
+      card.due &&
+      days(current, card.due) >= 0 &&
+      days(current, card.due) <= 7
+    )
+      result.push({
+        id: "card:" + card.id + card.due,
+        group: 2,
+        time: 0,
+        title:
+          l("Dospeće kartice", "Card due") +
+          " · " +
+          card.name +
+          " · " +
+          card.due,
+        target: "cards",
       });
   if (["partial", "off"].includes(system))
     result.push({

@@ -10,6 +10,7 @@ with sync_playwright() as p:
     t.add_init_script("""{
       const s={play:true,sms:'direct',apps:[],days:7,on:false,connected:true,granted:false,notifications:true};
       window.MonetraNative={isPlay:()=>true,privacy:()=>{}};
+      Object.assign(s,JSON.parse(sessionStorage.nativeState||'{}'))
       window.events=[];
       window.BankInbox={
         status:()=>JSON.stringify(s),
@@ -106,6 +107,7 @@ with sync_playwright() as p:
     t.get_by_text("Označi sve kao pročitano").click()
     expect(t.locator('.news[data-new=true]')).to_have_count(0)
     t.locator(".news").filter(has=t.locator(".item")).locator('[aria-label="Obriši obaveštenje"]').click()
+    t.evaluate("sessionStorage.nativeState=window.BankInbox.status()")
     t.reload()
     expect(t.locator("h2").filter(has_text="Obaveštenja")).to_be_visible()
     expect(t.locator(".news .item")).to_have_count(0)
@@ -134,7 +136,8 @@ with sync_playwright() as p:
     t.locator('footer .primary').click()
     expect(t.locator('.hero h1')).to_contain_text('172.000')
     t.locator('nav button').first.click()
-    expect(t.locator('.notice')).to_have_count(0)
+    expect(t.locator('.notice').filter(has_text='Prva')).to_have_count(0)
+    expect(t.locator('.notice').filter(has_text='Za potvrdu')).to_have_count(1)
     expect(t.locator('.hero h1')).to_contain_text('378.500')
     expect(t.locator('.dailySpend summary')).to_contain_text('6.500')
     shot('12-spending-light')

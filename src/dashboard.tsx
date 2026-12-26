@@ -407,7 +407,8 @@ function Trend({ analytics }: { analytics: boolean }) {
                   v.has
                     ? id
                       ? money(v.expense)
-                      : money(v.net) + " · " + pct(v.rate)
+                      : money(v.net) +
+                        (v.rate === null ? "" : " · " + pct(v.rate))
                     : "—"
                 }
               />

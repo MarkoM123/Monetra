@@ -19,6 +19,8 @@ interface Window {
 }
 interface Window {
   BankInbox?: {
+    localNotice?(channel: string, key: string, lang: string): void;
+    notificationSettings?(lang: string): void;
     testNotification?(lang: string): void;
     enableReviewAlerts?(lang: string): void;
     debitAlerts?(enabled: boolean, lang: string): void;

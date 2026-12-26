@@ -1380,10 +1380,15 @@ function Analysis() {
             {filter(
               "source",
               l("Izvor", "Source"),
-              ["manual", "SMS", "push", "statement", "recurring"].map((k) => [
-                k,
-                k,
-              ]),
+              ["manual", "SMS", "push", "statement", "recurring"].map(
+                (k, i) => [
+                  k,
+                  l(
+                    ["Ručno", "SMS", "Obaveštenje", "Izvod", "Ponavljanje"][i],
+                    k,
+                  ),
+                ],
+              ),
             )}
           </div>
           <button onClick={() => set({})}>

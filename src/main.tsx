@@ -106,6 +106,21 @@ function App() {
     () => (state ? notices(state.data, system, retention) : []),
     [state, system, retention],
   );
+  useEffect(() => {
+    const bridge = window.BankInbox;
+    if (!bridge?.localNotice || page === "setup") return;
+    for (const x of all) {
+      const channel = x.id.startsWith("b:")
+        ? "budget"
+        : x.id.startsWith("r:") || x.id.startsWith("card:")
+          ? "reminder"
+          : x.id.startsWith("s:")
+            ? "service"
+            : "";
+      if (channel)
+        bridge.localNotice(channel, x.id, state?.data.settings.lang || "sr");
+    }
+  }, [all, page, state]);
   const items = all.filter((x) => flags[x.id] !== 2);
   function mark(ids: string[], n: number) {
     const next = { ...flags };
@@ -351,7 +366,7 @@ function App() {
               {i === 2 && (
                 <button
                   className="fab"
-                  aria-label={l("Dodaj","Add")}
+                  aria-label={l("Dodaj", "Add")}
                   onClick={() => add(true)}
                 >
                   <Plus size={28} />

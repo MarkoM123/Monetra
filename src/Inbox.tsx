@@ -72,7 +72,8 @@ export function Monitor() {
       busy = true;
       try {
         const target = bridge.review?.();
-        if (target === ":sms-review") go("inbox");
+        if (target === ":alerts") go("alerts");
+        else if (target === ":sms-review") go("inbox");
         else if (target && d.accounts.some((a) => a.id === target))
           go("details", { account: target });
         const s = status();
@@ -988,6 +989,16 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
               {l(
                 "Uključi oba upozorenja i proveri Android dozvolu",
                 "Enable both alerts and check Android permission",
+              )}
+            </button>
+          )}
+          {bridge.notificationSettings && (
+            <button
+              onClick={() => bridge.notificationSettings?.(preferences.lang)}
+            >
+              {l(
+                "Android · grupe obaveštenja",
+                "Android notification channels",
               )}
             </button>
           )}
