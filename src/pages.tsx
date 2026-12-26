@@ -1,3 +1,4 @@
+import { source } from "./overview";
 import { useState } from "react";
 import { ArrowUp, ArrowDown, Plus, PenLine } from "lucide-react";
 import {
@@ -12,6 +13,8 @@ import {
 } from "./ui";
 import {
   rows,
+  today,
+  days,
   shift,
   spent,
   forecast,
@@ -21,8 +24,11 @@ import {
 } from "./finance";
 import { uid, type Tx } from "./model";
 export function History({ filter }: { filter: Filter }) {
-  const { d, s, l, m, methods, types, money, date } = useApp();
-  const [f, set] = useState<Record<string, string>>({ ...filter }),
+  const { d, s, l, m, methods, types, money } = useApp();
+  const [f, set] = useState<Record<string, string>>({
+      group: "date",
+      ...filter,
+    }),
     [page, paginate] = useState(0);
   function field(k: string) {
     return {
@@ -36,10 +42,28 @@ export function History({ filter }: { filter: Filter }) {
   const name = (t: Tx) =>
     d.cats.find((a) => a.id === t.category)?.name || types.move;
   const group = (t: Tx) =>
-    f.group === "date" ? date(t.date) : f.group === "cat" ? name(t) : "";
+    f.group === "date"
+      ? (t.date === today()
+          ? l("Danas, ", "Today, ")
+          : days(t.date, today()) === 1
+            ? l("Juče, ", "Yesterday, ")
+            : "") +
+        new Date(t.date + "T12:00").toLocaleDateString(l("sr-Latn-RS", "en"), {
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        })
+      : f.group === "cat"
+        ? name(t)
+        : "";
   const list = (f.all ? d.transactions.slice() : rows(d, m))
     .filter(
       (t) =>
+        (!f.account ||
+          t.account === f.account ||
+          t.transfer?.to === f.account) &&
+        (!f.card || t.cardId === f.card) &&
+        (!f.source || source(d, t) === f.source) &&
         (!f.type || t.type === f.type) &&
         (!f.category || matches(d, t, f.category)) &&
         (!f.method || t.method === +f.method) &&
@@ -70,6 +94,13 @@ export function History({ filter }: { filter: Filter }) {
               : b.date.localeCompare(a.date)) ||
         b.created - a.created,
     );
+  const daily = new Map<string, number>();
+  for (const t of list)
+    if (t.type === "out")
+      daily.set(t.date, (daily.get(t.date) ?? 0) + convert(s, t));
+  const active = Object.keys(f).filter(
+    (k) => !["sort", "group", "q"].includes(k) && f[k],
+  ).length;
   const v = totals(s, list),
     last = Math.max(0, Math.ceil(list.length / 30) - 1),
     p = Math.min(page, last);
@@ -79,18 +110,42 @@ export function History({ filter }: { filter: Filter }) {
         {l("Transakcije", "Transactions")} · {list.length}
       </h2>
       <input
-        placeholder={l(
-          "Pretraži opis, kategoriju ili oznaku",
-          "Search description, category or tag",
-        )}
+        placeholder={l("Pretraži transakcije", "Search transactions")}
         {...field("q")}
       />
-      <select {...field("all")}>
-        <option value="">{l("Izabrani mesec", "Selected month")}</option>
-        <option value="1">{l("Svi meseci", "All months")}</option>
-      </select>
       <details open={!!filter.category || !!filter.type}>
-        <summary>{l("Filteri i sortiranje", "Filters and sorting")}</summary>
+        <summary>
+          {l("Filteri i sortiranje", "Filters and sorting")}
+          {active ? " · " + active : ""}
+        </summary>
+        <select {...field("all")}>
+          <option value="">{l("Izabrani mesec", "Selected month")}</option>
+          <option value="1">{l("Svi meseci", "All months")}</option>
+        </select>
+        <select {...field("account")}>
+          <option value="">{l("Svi računi", "All accounts")}</option>
+          {d.accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        <select {...field("card")}>
+          <option value="">{l("Sve kartice", "All cards")}</option>
+          {d.cards?.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        <select {...field("source")}>
+          <option value="">{l("Svi izvori", "All sources")}</option>
+          {["manual", "SMS", "push", "recurring", "statement"].map((v, i) => (
+            <option key={v} value={v}>
+              {l(["Ručno", "SMS", "Obaveštenje", "Ponavljanje", "Izvod"][i], v)}
+            </option>
+          ))}
+        </select>
         <select {...field("category")}>
           <option value="">{l("Sve kategorije", "All categories")}</option>
           {categories(d, "in", true)}
@@ -158,7 +213,12 @@ export function History({ filter }: { filter: Filter }) {
       {list.slice(p * 30, p * 30 + 30).map((t, i, a) => (
         <div key={t.id}>
           {f.group && (!i || group(t) !== group(a[i - 1])) && (
-            <h3>{group(t)}</h3>
+            <h3>
+              {group(t)}
+              {f.group === "date" && daily.has(t.date) && (
+                <small className="out">{money(daily.get(t.date)!)}</small>
+              )}
+            </h3>
           )}
           <Transactions list={[t]} />
         </div>
@@ -331,7 +391,7 @@ export function Rules() {
   return (
     <>
       <header>
-        <h2>{l("Ponavljanja", "Schedules")}</h2>
+        <h2>{l("Ponavljajuće transakcije", "Schedules")}</h2>
         <button className="primary" onClick={() => open({ kind: "rule" })}>
           + {l("Pravilo", "Rule")}
         </button>

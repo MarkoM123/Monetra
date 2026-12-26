@@ -1,13 +1,17 @@
 /// <reference types="vite/client" />
-import { Inbox, Monitor } from "./Inbox";
+import { Center } from "./Center";
+import { health, notices } from "./experience";
+import { Inbox, Monitor, status } from "./Inbox";
 import { Gate } from "./lock";
 import { createRoot } from "react-dom/client";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, useMemo } from "react";
 import {
   House,
   ArrowLeftRight,
   ChartColumn,
   Bell,
+  Eye,
+  EyeOff,
   UserRound,
   ChevronLeft,
   ChevronRight,
@@ -18,7 +22,7 @@ import {
 import { commit } from "./db";
 import { Context, format, type Save, type Editor, type Filter } from "./ui";
 import { Entry, OtherEditor } from "./editors";
-import { Core, count } from "./Core";
+import { Core } from "./Core";
 import { Budgets, Categories, History, Rules, Goals } from "./pages";
 import { Accounts, Portfolio } from "./wealth";
 import { Preferences } from "./settings";
@@ -47,6 +51,23 @@ const nav = [
 const read = () =>
   nav.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
 function App() {
+  const [quick, add] = useState(false),
+    [masked, mask] = useState(
+      () =>
+        localStorage.mask === "1" ||
+        (sessionStorage.autoHidden !== "1" && localStorage.maskStart === "1"),
+    ),
+    [system, change] = useState(() => health(status())),
+    [retention, retain] = useState(Number(localStorage.noticeDays) || 30),
+    [flags, update] = useState<Record<string, number>>(() =>
+      JSON.parse(localStorage.noticeFlags || "{}"),
+    );
+  useEffect(() => {
+    if (!window.BankInbox) return;
+    const t = setInterval(() => change(health(status())), 2000);
+    return () => clearInterval(t);
+  }, []);
+
   const [state, set] = useState<Awaited<ReturnType<typeof commit>>>(),
     [page, route] = useState(() =>
       window.MonetraNative && !location.hash && !localStorage.getItem("guided2")
@@ -74,22 +95,53 @@ function App() {
     const timer = setInterval(tick, 30000);
     window.onfocus = tick;
     window.onhashchange = () => {
+      add(false);
       route(read());
       open(null);
       scrollTo(0, 0);
     };
     return () => clearInterval(timer);
   }, []);
+  const all = useMemo(
+    () => (state ? notices(state.data, system, retention) : []),
+    [state, system, retention],
+  );
+  useEffect(() => {
+    const bridge = window.BankInbox;
+    if (!bridge?.localNotice || page === "setup") return;
+    for (const x of all) {
+      const channel = x.id.startsWith("b:")
+        ? "budget"
+        : x.id.startsWith("r:") || x.id.startsWith("card:")
+          ? "reminder"
+          : x.id.startsWith("s:")
+            ? "service"
+            : "";
+      if (channel)
+        bridge.localNotice(channel, x.id, state?.data.settings.lang || "sr");
+    }
+  }, [all, page, state]);
+  const items = all.filter((x) => flags[x.id] !== 2);
+  function mark(ids: string[], n: number) {
+    const next = { ...flags };
+    for (const id of ids) next[id] = n;
+    localStorage.noticeFlags = JSON.stringify(next);
+    update(next);
+  }
   if (!state || error) return <main>{error || "…"}</main>;
   const d = state.data,
     s = d.settings,
-    fmt = format(s),
+    fmt = format(s, masked),
     { l, month, date } = fmt,
     current = period(today(), s.first),
     m = selected || current;
+  localStorage.setItem("ui-lang", s.lang);
+  document.documentElement.dataset.masked = String(masked);
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.lang = l("sr-Latn", "en");
   const go = (p: string, f: Filter = {}) => {
+    if (p === "analytics" && page === "alerts" && !f.account)
+      select(shift(current, -1));
     if (f.account) sessionStorage.setItem("detail", f.account);
     filterBy(f);
     location.hash = p;
@@ -139,18 +191,35 @@ function App() {
                 Monetra
               </div>
             )}
+            {window.BankInbox && (
+              <button
+                data-health={system}
+                aria-label={l("Automatsko praćenje", "Automatic monitoring")}
+                onClick={() => go("inbox")}
+              >
+                <span />
+              </button>
+            )}
             <button
-              aria-label={l("Upozorenja", "Alerts")}
+              aria-label={
+                masked
+                  ? l("Prikaži iznose", "Show amounts")
+                  : l("Sakrij iznose", "Hide amounts")
+              }
+              onClick={() => {
+                localStorage.mask = masked ? "0" : "1";
+                sessionStorage.autoHidden = "1";
+                mask(!masked);
+              }}
+            >
+              {masked ? <EyeOff /> : <Eye />}
+            </button>
+            <button
+              aria-label={l("Obaveštenja", "Notifications")}
               onClick={() => go("alerts")}
             >
               <Bell />
-              {count(d, m) || ""}
-            </button>
-            <button
-              aria-label={l("Profil", "Profile")}
-              onClick={() => go("profile")}
-            >
-              <UserRound />
+              {items.filter((x) => !flags[x.id]).length || ""}
             </button>
           </header>
         )}
@@ -206,13 +275,23 @@ function App() {
             )}
           </>
         )}
-        {page === "inbox" ? (
+        {page === "alerts" ? (
+          <Center
+            items={items}
+            flags={flags}
+            mark={mark}
+            retain={(n) => {
+              localStorage.noticeDays = String(n);
+              retain(n);
+            }}
+          />
+        ) : page === "inbox" ? (
           <Inbox />
         ) : [
             "home",
             "analytics",
             "setup",
-            "alerts",
+
             "profile",
             "details",
             "cards",
@@ -242,26 +321,67 @@ function App() {
           <Preferences />
         )}
       </main>
-      {nav.indexOf(page) < 3 && (
-        <button
-          className="fab"
-          aria-label="Add"
-          onClick={() => open({ kind: "tx" })}
+      {quick && (
+        <dialog
+          className="quick"
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
+          }}
+          onCancel={() => add(false)}
         >
-          <Plus size={30} />
-        </button>
+          <header>
+            <h2>{l("Dodaj", "Add")}</h2>
+            <button onClick={() => add(false)}>×</button>
+          </header>
+          {(["out", "in", "move"] as const).map((initial, i) => (
+            <button
+              key={initial}
+              className={i === 0 ? "primary" : ""}
+              data-add={initial}
+              onClick={() => {
+                add(false);
+                open({
+                  kind: "tx",
+                  initial,
+                  account:
+                    initial === "out" && localStorage.cashFirst === "1"
+                      ? d.accounts.find((a) => !a.archived && a.type === "cash")
+                          ?.id
+                      : undefined,
+                });
+              }}
+            >
+              {l(
+                ["Dodaj trošak", "Dodaj prihod", "Prenos novca"][i],
+                ["Add expense", "Add income", "Transfer"][i],
+              )}
+            </button>
+          ))}
+        </dialog>
       )}
       {page !== "setup" && (
         <nav>
           {icons.map((Icon, i) => (
-            <button
-              key={i}
-              className={page === tabs[i] ? "active" : ""}
-              onClick={() => go(tabs[i])}
-            >
-              <Icon size={22} />
-              {labels[i]}
-            </button>
+            <Fragment key={i}>
+              {i === 2 && (
+                <button
+                  className="fab"
+                  aria-label={l("Dodaj", "Add")}
+                  onClick={() => add(true)}
+                >
+                  <Plus size={28} />
+                </button>
+              )}
+              <button
+                key={i}
+                style={{ order: i < 2 ? i : 1 + i }}
+                className={page === tabs[i] ? "active" : ""}
+                onClick={() => go(tabs[i])}
+              >
+                <Icon size={22} />
+                {labels[i]}
+              </button>
+            </Fragment>
           ))}
         </nav>
       )}

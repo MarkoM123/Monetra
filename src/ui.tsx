@@ -5,7 +5,17 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { X, Trash2 } from "lucide-react";
+import {
+  X,
+  Trash2,
+  Utensils,
+  ArrowLeftRight,
+  ShoppingCart,
+  Tag,
+  Fuel,
+  Car,
+  HeartPulse,
+} from "lucide-react";
 import {
   currencies,
   type Data,
@@ -33,15 +43,20 @@ export type Editor = {
 };
 export type Filter = { account?: string; category?: string; type?: string };
 export type Save = (edit: (data: Data) => void | Data) => Promise<boolean>;
-export function format(s: Settings) {
+export function format(s: Settings, masked = false) {
   const l = (sr: string, en: string) => (s.lang === "sr" ? sr : en);
   const money = (n: number, c = s.currency) =>
-    !Number.isFinite(n)
-      ? "—"
-      : new Intl.NumberFormat(s.locale, {
-          currency: c,
-          style: "currency",
-        }).format(n / 100);
+    masked
+      ? "•••••• " + c
+      : !Number.isFinite(n)
+        ? "—"
+        : new Intl.NumberFormat(s.lang === "sr" ? "sr-Latn-RS" : s.locale, {
+            currencyDisplay: "code",
+            minimumFractionDigits:
+              c === "RSD" && Number.isInteger(n / 100) ? 0 : 2,
+            currency: c,
+            style: "currency",
+          }).format(n / 100);
   const date = (v: string) =>
     s.format === "iso"
       ? v
@@ -162,10 +177,10 @@ export function Bar({
             "%",
           background: good
             ? "var(--green)"
-            : value > 100
+            : value >= 100
               ? "#ed3956"
-              : value > 90
-                ? "var(--red)"
+              : value >= 90
+                ? "#ef832d"
                 : value >= 70
                   ? "var(--amber)"
                   : "var(--accent)",
@@ -179,20 +194,53 @@ export function Transactions({ list }: { list: Tx[] }) {
   return list.length ? (
     list.map((t) => {
       const a = d.cats.find((x) => x.id === t.category);
+      const src = source(d, t);
+      const icon = a?.name.toLowerCase() || "";
+      const Icon =
+        t.type === "move"
+          ? ArrowLeftRight
+          : /hran|food/.test(icon)
+            ? Utensils
+            : /namir|grocer/.test(icon)
+              ? ShoppingCart
+              : /goriv|fuel/.test(icon)
+                ? Fuel
+                : /auto|car/.test(icon)
+                  ? Car
+                  : /zdrav|health/.test(icon)
+                    ? HeartPulse
+                    : Tag;
       return (
         <button
           className="item"
           key={t.id}
           onClick={() => open({ kind: "tx", tx: t })}
         >
-          <i style={{ background: a?.color + "22" }}>{a?.icon || "⇄"}</i>
+          <i style={{ background: a?.color + "22" }}>
+            <Icon size={19} />
+          </i>
           <span>
             {t.auto ? "↻ " : ""}
             {t.description || a?.name || types.move}
             <small>
-              {date(t.date)} · {a?.name || types.move} ·{" "}
+              {date(t.date)} ·{" "}
+              {t.description && a && a.name !== t.description
+                ? a.name + " · "
+                : ""}
               {d.accounts.find((a) => a.id === t.account)?.name || "—"} ·{" "}
-              {source(d, t)}
+              {t.transfer
+                ? "→ " +
+                  (d.accounts.find((a) => a.id === t.transfer?.to)?.name ||
+                    "") +
+                  " · "
+                : ""}
+              {src === "manual"
+                ? l("Ručno", "Manual")
+                : src === "recurring"
+                  ? l("Ponavljanje", "Recurring")
+                  : src === "statement"
+                    ? l("Izvod", "Statement")
+                    : src}
             </small>
           </span>
           <strong className={t.type}>

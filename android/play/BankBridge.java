@@ -36,7 +36,13 @@ public final class BankBridge {
                     }
                     if(sms){
                         if(!PlayCapture.granted(a,channel))a.requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS},4201);
-                    }else if(!PlayCapture.granted(a,channel))a.startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                    }else if(!PlayCapture.granted(a,channel)||!BankListener.connected){
+                        try{
+                            if(PlayCapture.granted(a,channel))android.service.notification.NotificationListenerService.requestRebind(new ComponentName(a,BankListener.class));
+                        }catch(RuntimeException ignored){}
+                        try{a.startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
+                        catch(RuntimeException ignored){android.widget.Toast.makeText(a,sr?"Podešavanje nije dostupno":"Settings unavailable",android.widget.Toast.LENGTH_LONG).show();}
+                    }
                 }).show();
         });
     }
@@ -104,8 +110,47 @@ public final class BankBridge {
         }
     }
     @JavascriptInterface public void mismatch(String account,String event){try{LocalAlerts.notifyAccount(a,account,event);}catch(Exception ignored){}}
+    private NotificationChannel channel(String id,boolean sr){
+        String title="budget".equals(id)?(sr?"Budžeti":"Budgets"):
+            "reminder".equals(id)?(sr?"Podsetnici":"Reminders"):(sr?"Sistemska obaveštenja":"Service notifications");
+        NotificationChannel ch=new NotificationChannel(id,title,NotificationManager.IMPORTANCE_DEFAULT);
+        ch.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+        return ch;
+    }
+    @JavascriptInterface public void notificationSettings(String lang){
+        a.runOnUiThread(()->{
+            try{
+                NotificationManager manager=a.getSystemService(NotificationManager.class);
+                for(String id:new String[]{"budget","reminder","service"})manager.createNotificationChannel(channel(id,"sr".equals(lang)));
+                a.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,a.getPackageName()));
+            }catch(RuntimeException ignored){android.widget.Toast.makeText(a,"Settings unavailable",android.widget.Toast.LENGTH_SHORT).show();}
+        });
+    }
+    @JavascriptInterface public void localNotice(String id,String key,String lang){
+        if(!Arrays.asList("budget","reminder","service").contains(id)||key==null||key.length()>150)return;
+        try{
+            SharedPreferences p=PlayCapture.prefs(a);
+            NotificationManager manager=a.getSystemService(NotificationManager.class);
+            if(!manager.areNotificationsEnabled()||!p.getBoolean("alerts",true))return;
+            boolean sr="sr".equals(lang);
+            String token="local."+PlayCapture.hash(key);
+            if(p.contains(token))return;
+            manager.createNotificationChannel(channel(id,sr));
+            if(manager.getNotificationChannel(id).getImportance()==NotificationManager.IMPORTANCE_NONE)return;
+            Intent i=new Intent(a,MainActivity.class).setAction("rs.monetra.CENTER")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent tap=PendingIntent.getActivity(a,3,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            String body="budget".equals(id)?(sr?"Proveri potrošnju u budžetu.":"Review your spending limit."):
+                "reminder".equals(id)?(sr?"Predstoji obaveza.":"A payment is due soon."):(sr?"Proveri automatsko praćenje.":"Check automatic tracking.");
+            manager.notify(id,3,new Notification.Builder(a,id).setSmallIcon(R.drawable.monetra_notice)
+                .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(tap)
+                .setContentTitle("Monetra").setContentText(body).build());
+            p.edit().putBoolean(token,true).apply();
+        }catch(Exception ignored){}
+    }
     @JavascriptInterface public String review(){
         Intent i=a.getIntent();
+        if(i!=null&&"rs.monetra.CENTER".equals(i.getAction())){i.setAction(null);return ":alerts";}
         if(i!=null&&"rs.monetra.SMS_REVIEW".equals(i.getAction())){i.setAction(null);return ":sms-review";}
         if(i==null||!"rs.monetra.REVIEW".equals(i.getAction()))return "";
         String id=i.getStringExtra("account");

@@ -29,6 +29,7 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  def click(s): t.locator(s).first.click()
  def entry(value,income=False):
   click('.fab')
+  click('[data-add=out]')
   if income:click('dialog .seg button:nth-child(2)')
   t.fill('[name=amount]',value)
   click('footer .primary')
@@ -93,7 +94,7 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  click('footer .primary')
  expect(t.locator('section')).to_contain_text('15%')
  click('nav button:last-child')
- click('button:has-text("Ponavljanja")')
+ click('button:has-text("Ponavljajuće transakcije")')
  click('main .primary')
  t.fill('[name=amount]','10')
  click('footer .primary')

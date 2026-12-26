@@ -94,6 +94,7 @@ public final class MainActivity extends Activity {
         Distribution.attach(this, web);
         web.addJavascriptInterface(new Vault(), "LedgerVault");
         web.addJavascriptInterface(new BankBridge(this), "BankInbox");
+        registerReceiver(screenOff,new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
         web.addJavascriptInterface(new Documents(), "MonetraNative");
         web.loadUrl(HOME);
     }
@@ -122,7 +123,64 @@ public final class MainActivity extends Activity {
     private final android.os.Handler captureTimer=new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean resumed;
     private final Runnable protectScreen=()->getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    private android.os.CancellationSignal auth;
+    private final android.content.BroadcastReceiver screenOff=new android.content.BroadcastReceiver(){
+        @Override public void onReceive(android.content.Context c,Intent i){
+            if(auth!=null)auth.cancel();
+            protectScreen.run();
+            web.evaluateJavascript("window.dispatchEvent(new Event('monetra-lock'))",null);
+        }
+    };
+    private void result(String nonce,boolean ok){
+        if(!isDestroyed())web.evaluateJavascript("window.monetraAuth?.('"+nonce+"',"+(ok&&resumed)+")",null);
+    }
     public final class Documents {
+        @JavascriptInterface public void protect(){runOnUiThread(protectScreen);}
+        @JavascriptInterface public boolean available(){
+            if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30)return false;
+            try{return getSystemService(android.hardware.biometrics.BiometricManager.class).canAuthenticate(15)==0;}
+            catch(Exception ignored){return false;}
+        }
+        @JavascriptInterface public void authenticate(String nonce,boolean enroll,boolean credential,String lang){
+            if(nonce==null||!nonce.matches("[a-f0-9]{32}"))return;
+            runOnUiThread(()->{
+                if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30||!resumed||auth!=null){result(nonce,false);return;}
+                try{
+                    boolean sr="sr".equals(lang);
+                    android.hardware.biometrics.BiometricPrompt.Builder builder=new android.hardware.biometrics.BiometricPrompt.Builder(MainActivity.this)
+                        .setTitle("Monetra").setAllowedAuthenticators(credential?android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL:android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);
+                    if(!credential)builder.setNegativeButton(sr?"Otkaži":"Cancel",getMainExecutor(),(d,i)->{auth=null;result(nonce,false);});
+                    android.hardware.biometrics.BiometricPrompt prompt=builder.build();
+                    android.hardware.biometrics.BiometricPrompt.AuthenticationCallback cb=new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
+                        @Override public void onAuthenticationError(int code,CharSequence msg){auth=null;result(nonce,false);}
+                        @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult r){
+                            auth=null;
+                            try{
+                                if(!credential)r.getCryptoObject().getCipher().doFinal(nonce.getBytes(StandardCharsets.UTF_8));
+                                result(nonce,true);
+                            }catch(Exception ignored){result(nonce,false);}
+                        }
+                    };
+                    auth=new android.os.CancellationSignal();
+                    if(credential){prompt.authenticate(auth,getMainExecutor(),cb);return;}
+                    String alias="monetra-screen-v1";
+                    java.security.KeyStore store=java.security.KeyStore.getInstance("AndroidKeyStore");
+                    store.load(null);
+                    if(enroll){
+                        javax.crypto.KeyGenerator gen=javax.crypto.KeyGenerator.getInstance("AES","AndroidKeyStore");
+                        gen.init(new android.security.keystore.KeyGenParameterSpec.Builder(alias,android.security.keystore.KeyProperties.PURPOSE_ENCRYPT)
+                            .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setUserAuthenticationRequired(true)
+                            .setUserAuthenticationParameters(0,android.security.keystore.KeyProperties.AUTH_BIOMETRIC_STRONG)
+                            .setInvalidatedByBiometricEnrollment(true).build());
+                        gen.generateKey();
+                    }
+                    javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                    cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,store.getKey(alias,null));
+                    prompt.authenticate(new android.hardware.biometrics.BiometricPrompt.CryptoObject(cipher),auth,getMainExecutor(),cb);
+                }catch(Exception ignored){auth=null;result(nonce,false);}
+            });
+        }
+
         @JavascriptInterface public void screenshotMode(String lang){
             runOnUiThread(()->{
                 if(!resumed || isFinishing() || isDestroyed())return;
@@ -202,7 +260,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onResume(){super.onResume(); resumed=true; Distribution.resume(this);}
+    @Override protected void onResume(){super.onResume(); resumed=true; if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('monetra-resume'))",null); Distribution.resume(this);}
     @Override protected void onPause() {
         resumed=false; captureTimer.removeCallbacks(protectScreen); protectScreen.run();
         if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('monetra-background'))", null);
@@ -217,6 +275,8 @@ public final class MainActivity extends Activity {
         });
     }
     @Override protected void onDestroy() {
+        try{unregisterReceiver(screenOff);}catch(IllegalArgumentException ignored){}
+        if(auth!=null)auth.cancel();
         web.destroy();
         super.onDestroy();
     }

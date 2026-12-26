@@ -26,6 +26,7 @@ with sync_playwright() as p:
     expect(t.get_by_role("heading",name="Wallet · EUR")).to_be_visible()
     route("home")
     t.locator(".fab").click()
+    t.locator("[data-add=move]").click()
     t.get_by_role("button",name="Prenos",exact=True).click()
     t.locator("input[name=amount]").fill("10")
     t.locator("select[name=account]").select_option(label="Bank")

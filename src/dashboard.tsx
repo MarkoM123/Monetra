@@ -117,10 +117,9 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
               </button>
             ))}
           </div>
-          <Line
-            a={l("Neto štednja", "Net savings")}
-            b={money(net) + " · " + pct(rate)}
-          />
+          {income > 0 && (
+            <Line a={l("Stopa štednje", "Savings rate")} b={pct(rate)} />
+          )}{" "}
         </section>
         <section>
           <header>
@@ -165,32 +164,35 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
         </section>
         <section>
           <h2>{l("Struktura rashoda", "Expense breakdown")}</h2>
-          <div className="ringbox">
-            <svg viewBox="0 0 120 120" className="ring">
-              <circle cx="60" cy="60" r="50" stroke="var(--line)" />
-              {expense > 0 &&
-                groups.map((g, i) => (
-                  <circle
-                    key={g.cat.id}
-                    cx="60"
-                    cy="60"
-                    r="50"
-                    stroke={g.cat.color}
-                    pathLength="100"
-                    strokeDasharray={(g.value / expense) * 100 + " 100"}
-                    strokeDashoffset={
-                      (-sum(groups.slice(0, i).map((x) => x.value)) / expense) *
-                      100
-                    }
-                    onClick={() => go("history", { category: g.cat.id })}
-                  />
-                ))}
-            </svg>
-            <div>
-              <small>{l("Ukupno", "Total")}</small>
-              <strong>{money(expense)}</strong>
+          {groups.length > 1 && (
+            <div className="ringbox">
+              <svg viewBox="0 0 120 120" className="ring">
+                <circle cx="60" cy="60" r="50" stroke="var(--line)" />
+                {expense > 0 &&
+                  groups.map((g, i) => (
+                    <circle
+                      key={g.cat.id}
+                      cx="60"
+                      cy="60"
+                      r="50"
+                      stroke={g.cat.color}
+                      pathLength="100"
+                      strokeDasharray={(g.value / expense) * 100 + " 100"}
+                      strokeDashoffset={
+                        (-sum(groups.slice(0, i).map((x) => x.value)) /
+                          expense) *
+                        100
+                      }
+                      onClick={() => go("history", { category: g.cat.id })}
+                    />
+                  ))}
+              </svg>
+              <div>
+                <small>{l("Ukupno", "Total")}</small>
+                <strong>{money(expense)}</strong>
+              </div>
             </div>
-          </div>
+          )}
           {!groups.length && (
             <p className="center">
               {l(
@@ -214,54 +216,57 @@ export function Dashboard({ analytics }: { analytics: boolean }) {
             </button>
           ))}
         </section>
+        <Daily key={m} ts={ts} />
         <Trend analytics={analytics} />
-        <section>
-          <h2>{l("Uvidi", "Insights")}</h2>
-          {groups.length ? (
-            <>
-              <Line
-                a={l("Najveća kategorija", "Top category")}
-                b={groups[0].cat.name}
-              />
-            </>
-          ) : (
-            <p>
-              {l(
-                "Uvidi će se pojaviti nakon unosa rashoda.",
-                "Record expenses to see insights.",
-              )}
-            </p>
-          )}
-          {analytics && (
-            <>
-              <Line
-                a={l("Najveći rashod", "Largest expense")}
-                b={
-                  largest
-                    ? date(largest.date) + " · " + money(convert(s, largest))
-                    : "—"
-                }
-              />
-              <Line a={l("Najskuplji dan", "Peak day")} b={peak(false)} />
-              <Line
-                a={l(
-                  "Najskuplja nedelja od početka perioda",
-                  "Peak week from period start",
+        {out.length > 1 && (
+          <section>
+            <h2>{l("Uvidi", "Insights")}</h2>
+            {groups.length ? (
+              <>
+                <Line
+                  a={l("Najveća kategorija", "Top category")}
+                  b={groups[0].cat.name}
+                />
+              </>
+            ) : (
+              <p>
+                {l(
+                  "Uvidi će se pojaviti nakon unosa rashoda.",
+                  "Record expenses to see insights.",
                 )}
-                b={peak(true)}
-              />
-              <Line
-                a={l("Automatski rashodi", "Recurring expenses")}
-                b={money(
-                  totals(
-                    s,
-                    out.filter((t) => t.auto),
-                  ).expense,
-                )}
-              />
-            </>
-          )}
-        </section>
+              </p>
+            )}
+            {analytics && (
+              <>
+                <Line
+                  a={l("Najveći rashod", "Largest expense")}
+                  b={
+                    largest
+                      ? date(largest.date) + " · " + money(convert(s, largest))
+                      : "—"
+                  }
+                />
+                <Line a={l("Najskuplji dan", "Peak day")} b={peak(false)} />
+                <Line
+                  a={l(
+                    "Najskuplja nedelja od početka perioda",
+                    "Peak week from period start",
+                  )}
+                  b={peak(true)}
+                />
+                <Line
+                  a={l("Automatski rashodi", "Recurring expenses")}
+                  b={money(
+                    totals(
+                      s,
+                      out.filter((t) => t.auto),
+                    ).expense,
+                  )}
+                />
+              </>
+            )}
+          </section>
+        )}
         {!analytics && (
           <section>
             <header>
@@ -402,7 +407,8 @@ function Trend({ analytics }: { analytics: boolean }) {
                   v.has
                     ? id
                       ? money(v.expense)
-                      : money(v.net) + " · " + pct(v.rate)
+                      : money(v.net) +
+                        (v.rate === null ? "" : " · " + pct(v.rate))
                     : "—"
                 }
               />
@@ -414,6 +420,65 @@ function Trend({ analytics }: { analytics: boolean }) {
             </div>
           ))}
         </details>
+      )}
+    </section>
+  );
+}
+
+function Daily({ ts }: { ts: Tx[] }) {
+  const { s, m, l, money, date } = useApp(),
+    [key, pick] = useState("");
+  const start = at(m, s.first);
+  const bars = Array.from(
+    { length: days(start, at(shift(m, 1), s.first)) },
+    (_, i) => {
+      const day = new Date(Date.parse(start) + 86400000 * i)
+        .toISOString()
+        .slice(0, 10);
+      return { day, list: [] as Tx[] };
+    },
+  );
+  for (const t of ts) bars[days(start, t.date)]?.list.push(t);
+  const values = bars.map((x) => ({ ...x, ...totals(s, x.list) }));
+  const peak = Math.max(1, ...values.flatMap((x) => [x.income, x.expense]));
+  const selected = values.find((x) => x.day === key);
+  if (!ts.some((t) => t.type !== "move")) return null;
+  return (
+    <section>
+      <h2>{l("Po danima", "Daily activity")}</h2>
+      <small>{money(peak)}</small>
+      <div className="dayplot">
+        {values.map((x, i) => (
+          <button
+            key={x.day}
+            aria-label={
+              date(x.day) + " · " + money(x.income) + " / " + money(x.expense)
+            }
+            aria-pressed={key === x.day}
+            onClick={() => pick(x.day)}
+          >
+            {[x.income, x.expense].map((n, j) => (
+              <b
+                key={j}
+                style={{ height: n ? Math.max(2, (100 * n) / peak) + "%" : 0 }}
+              />
+            ))}
+            <small>{i % 5 === 0 ? x.day.slice(-2) : ""}</small>
+          </button>
+        ))}
+      </div>
+      {selected && (
+        <>
+          <h3>
+            {date(key)} · {selected.list.length}
+          </h3>
+          <Line a={money(selected.income)} b={money(selected.expense)} />
+          <Transactions
+            list={selected.list
+              .slice()
+              .sort((a, b) => convert(s, b) - convert(s, a))}
+          />
+        </>
       )}
     </section>
   );

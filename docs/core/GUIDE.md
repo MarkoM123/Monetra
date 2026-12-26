@@ -67,3 +67,17 @@ U pravilima izaberi izvor i račun. Za poruke o uplati na račun ostavi polje ka
 Poruka „Evidentiran je odliv“ može biti prenos ili trošak. U pregledu bankarskih događaja izaberi „Trošak ili prenos“, proveri već upisan iznos i račun, odaberi kategoriju ili odredište prenosa i potvrdi. Ako je prenos već unet, poveži ga sa postojećom stavkom. Kartična poruka „Plaćeno kart.br.“ može se automatski knjižiti uz sačuvano pravilo za karticu, uključenu automatiku i prepoznatu kategoriju.
 
 U Android aplikaciji otvori Profil → Snimci ekrana i potvrdi dozvolu. Zaštita se vraća pri napuštanju aplikacije, ponovnim dodirom opcije ili nakon pet minuta. Dok je zaštita isključena moguće je i snimanje ili deljenje ekrana. Ne snimaj PIN ili stvarne bankarske podatke. Pre deljenja sakrij identifikatore i iznose.
+
+## Full 10012 · Interni test / Internal testing
+
+- Dugme + je u donjoj traci. Izaberi trošak, prihod ili prenos. Za prenos sa provizijom unesi i kategoriju provizije. Provizija ostaje poseban rashod, pa je naknadno izmeni zasebno.
+- Boja tačke otvara Automatiku. Siva označava ručni režim, zelena aktivne izabrane kanale, žuta delimičan problem i crvena prekid. Proveri Android pristup obaveštenjima ako SMS radi, a bankarske poruke kasne.
+- Zvono prikazuje stavke iz trenutne evidencije i aktivna upozorenja. Brisanje iz zvona ne briše promet i ne rešava razliku. Rok 7–365 dana važi za transakcije u zvonu. Oko prikriva iznose za pregled. Pre slanja snimka proveri i slobodan tekst, imena i polja za unos.
+- Profil → Podešavanja → Zaključavanje ekrana. Sačuvaj Monetra PIN od 6 do 12 cifara. Za dodavanje biometrije ponovo unesi PIN i potvrdi sistemski zahtev. Na Full Android 11+ sa jakom biometrijom to uključuje i otključavanje šablonom, lozinkom ili PIN-om uređaja. Posle promene otiska koristi Monetra PIN, isključi i ponovo uključi biometriju. Postojeći PIN zadržava trenutno zaključavanje dok ne izabereš drugi rok. Novi PIN podrazumeva 30 sekundi. Snimci su u Profil → Bezbednost i privatnost. Zaštita se vraća posle pet minuta ili izlaska iz aplikacije.
+- U Analizi dodirni stub za dnevnu listu. Procene se prikazuju tek od pet dana sa rashodima u rasponu od najmanje sedam dana. To je minimum za prikaz, bez garancije pouzdanosti.
+
+### Release notes
+
+SR · Nova početna, budžet i brzi unos iz donje trake. Zvono sa istorijom, skrivanje iznosa, opciona biometrija i jasnija provera automatike. Poboljšana obrada bankarskih poruka i prikaz grafikona.
+
+EN · Compact home, monthly budget and quick entry from the navigation bar. Activity inbox, amount masking, optional biometrics and clearer monitoring status. Improved bank message processing and charts.

@@ -10,7 +10,7 @@ final class PlayCapturePolicy {
     static final Set<String> BANKS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "rs.yettelbank.app", "rs.asseco.android.ae.bps", "hr.asseco.android.intesa.isbd.bib", "rs.Raiffeisen.mobile", "hr.asseco.android.jimba.mUCI.rs", "eu.newfrontier.iBanking.mobile.AIK.Retail", "hr.asseco.android.jimba.KomBank", "eu.newfrontier.iBanking.mobile.SOG.Retail")));
     private static final Pattern AUTH = Pattern.compile("(?isu)\\b(otp|pin|passcode|potvrdu|verifikacioni|aktivacioni|3ds|security|password|verification|verifikacija|jednokratn[a-z]*|cvv2?|cvc2?|lozinka|kod|code|token|šifra|sifra|lozinku|autentifikacij[a-z]*|authentication)\\b");
-    private static final Pattern TX = Pattern.compile("(?isu)(kartic|card|plać|placeno|placanj|payment|transakc|refund|uplata|upla[ćc]eno|isplata|odliv|priliv|raspolo[žz]ivo|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
+    private static final Pattern TX = Pattern.compile("(?isu)(provizij|naknad|storno|povra|bankomat|kartic|card|plać|placeno|placanj|payment|transakc|refund|uplata|upla[ćc]eno|isplata|odliv|priliv|raspolo[žz]ivo|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
     private static final Pattern DIGIT = Pattern.compile("[0-9]");
     private static final Pattern LONG_DIGITS = Pattern.compile("(?<![0-9])(?:[0-9][ .-]?){12,}(?![0-9])");
     static boolean channel(String channel){return SMS.equals(channel)||PUSH.equals(channel);}
@@ -59,8 +59,20 @@ final class PlayCapturePolicy {
     static boolean canReceivePush(String pkg,boolean active,Set<String> allowed,boolean secret,boolean summary,boolean messaging){
         return active && bankApp(pkg) && allowed.contains(pkg) && !secret && !summary && !messaging;
     }
+    private static String latin(String s){
+        String letters="абвгдђежзијклљмнњопрстћуфхцчџш";
+        String[] latin="a b v g d đ e ž z i j k l lj m n nj o p r s t ć u f h c č dž š".split(" ");
+        StringBuilder b=new StringBuilder();
+        for(char ch:s.toCharArray()){
+            int i=letters.indexOf(Character.toLowerCase(ch));
+            if(i<0)b.append(ch);else b.append(Character.isUpperCase(ch)?latin[i].toUpperCase(Locale.ROOT):latin[i]);
+        }
+        return b.toString();
+    }
     static String sanitize(String text){
-        if(text==null||text.length()>4096||AUTH.matcher(text).find()||
+        if(text==null||text.length()>4096)return null;
+        text=latin(text);
+        if(AUTH.matcher(text).find()||
             !TX.matcher(text).find()||!DIGIT.matcher(text).find())return null;
         // Keep only the final four digits from the BPŠ card identifier.
         String masked=text.replaceAll("(?iu)(kart\\.br\\.\\s*)[0-9]{6}_([0-9]{4})\\b","$1****$2");

@@ -1,3 +1,5 @@
+import { sufficient } from "./experience";
+import { rows as currentRows } from "./finance";
 import { Positions } from "./Positions";
 import { Cards } from "./Cards";
 import { useState } from "react";
@@ -575,14 +577,31 @@ export function Intelligence() {
   return (
     <section>
       <h2>{l("Finansijski pregled", "Financial intelligence")}</h2>
-      <Line
-        a={l("Procena rashoda", "Estimated expenses")}
-        b={money(r.forecastExpense)}
-      />
-      <Line
-        a={l("Procena neto štednje", "Estimated net savings")}
-        b={money(r.forecastSavings)}
-      />
+      {sufficient(currentRows(d, m)) && Number.isFinite(r.forecastExpense) ? (
+        <>
+          <Line
+            a={l("Procena rashoda", "Estimated expenses")}
+            b={money(r.forecastExpense)}
+          />
+          <Line
+            a={l("Procena neto štednje", "Estimated net savings")}
+            b={money(r.forecastSavings)}
+          />
+          <small>
+            {l(
+              "Na osnovu dosadašnje potrošnje i zakazanih obaveza.",
+              "Based on spending to date and scheduled payments.",
+            )}
+          </small>
+        </>
+      ) : (
+        <p>
+          {l(
+            "Još nema dovoljno podataka za pouzdanu procenu.",
+            "Not enough data for a reliable estimate yet.",
+          )}
+        </p>
+      )}
       <details>
         <summary>
           {l(

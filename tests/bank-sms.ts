@@ -366,3 +366,51 @@ test("BPŠ multiline account debit preserves grouped dinars, no card or automati
     );
   }
 });
+import { health, notices, sufficient } from "../src/experience";
+test("listener failure never reports healthy with active SMS", () => {
+  assert.equal(
+    health({
+      play: true,
+      smsOn: true,
+      smsGranted: true,
+      pushOn: true,
+      pushGranted: true,
+      on: true,
+      connected: false,
+      granted: true,
+      error: false,
+      expired: false,
+    }),
+    "partial",
+  );
+});
+test("two equal card charges with distinct balances; repeat delivery and bell", () => {
+  const { d, a, b } = setup();
+  b.mappings.push({ source: ySource, last: "9876", account: a.id });
+  const r = { ...raw(), source: ySource, time: Date.now() - 2000 };
+  r.text = yReceipt(r.time);
+  assert.equal(ingest(d, r)?.state, "automatic");
+  assert.equal(sufficient(d.transactions), false);
+  const second = {
+    ...r,
+    id: uid(),
+    time: r.time + 1000,
+    text: r.text.replace("8.765,44", "7.530,88"),
+  };
+  assert.equal(ingest(d, second)?.state, "automatic");
+  assert.equal(ingest(d, { ...second, id: uid() })?.state, "duplicate");
+  assert.equal(notices(d, "ok", 30).filter((x) => x.tx).length, 2);
+  assert.equal(d.transactions.length, 2);
+});
+test("POSTED Serbian grouped whole dinars", () => {
+  const { d } = setup();
+  const e = ingest(d, {
+    ...raw(
+      "Evidentiran je odliv sa racuna [redacted] u iznosu od 1.500 RSD. Raspolozivo stanje: 2.000 RSD.",
+    ),
+    source: postedSource,
+  });
+  assert.equal(e?.amount, 150000);
+  assert.equal(e?.available?.amount, 200000);
+  assert.equal(e?.state, "review");
+});

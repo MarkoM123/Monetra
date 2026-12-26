@@ -165,9 +165,33 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
       x.currency === e.currency &&
       x.opened <= e.date,
   );
+  // Require a second, distinct receipt with an exact balance step.
+  const previous = b.events
+    .filter((x) => x.account === e.account && x.available && x.time < e.time)
+    .sort((a, b) => b.time - a.time)[0];
+  const separate = !!(
+    a &&
+    e.type === "card" &&
+    e.amount &&
+    e.available &&
+    previous?.posted &&
+    previous.type === "card" &&
+    previous.last === e.last &&
+    e.last &&
+    previous.source === e.source &&
+    previous.merchant === e.merchant &&
+    previous.amount === e.amount &&
+    previous.available &&
+    previous.available.currency === e.currency &&
+    e.available.currency === e.currency &&
+    previous.available.amount - e.amount === e.available.amount &&
+    (!e.ref || previous.ref !== e.ref) &&
+    !b.events.some((x) => x.account === e.account && x.time >= e.time)
+  );
   const prior = b.events.find(
     (x) =>
       x.posted &&
+      !(separate && x.id === previous.id) &&
       (!e.account || !x.account || e.account === x.account) &&
       ((x.source === e.source &&
         ((e.ref && e.ref === x.ref) ||
@@ -183,6 +207,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   );
   const match = d.transactions.find(
     (t) =>
+      !(separate && t.id === previous.posted) &&
       t.amount === e.amount &&
       t.currency === e.currency &&
       Math.abs(days(t.date, e.date)) <= 5 &&

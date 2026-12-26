@@ -1,5 +1,15 @@
+import {
+  Landmark,
+  Wallet,
+  CreditCard,
+  PiggyBank,
+  ShieldCheck,
+  Settings as Gear,
+  CalendarDays,
+  FileText,
+} from "lucide-react";
 import { useState, useEffect } from "react";
-import { useApp, Context, Line, Currency, Transactions } from "./ui";
+import { useApp, Context, Bar, pct, Line, Currency, Transactions } from "./ui";
 import {
   type Settings,
   type Data,
@@ -13,14 +23,15 @@ import {
   availableAt,
   included,
   portfolio,
-  snapshot,
 } from "./ledger";
 import {
   totals,
   today,
   rows,
   parseMoney,
-  convert,
+  at,
+  shift,
+  period,
   spent,
   days,
   sum,
@@ -47,8 +58,9 @@ const typeName = (t: string, l: (sr: string, en: string) => string) =>
   );
 const full = !!window.BankInbox;
 const pending = (d: Data) =>
-  d.inbox?.events.filter((e) => ["review", "unknown"].includes(e.state))
-    .length || 0;
+  d.inbox?.events.filter((e) =>
+    ["review", "unknown", "duplicate"].includes(e.state),
+  ).length || 0;
 const over = (d: Data, m: string) =>
   d.budgets.filter(
     (b) =>
@@ -86,15 +98,31 @@ function Channel() {
   return full ? (
     <>
       <Line a="SMS" b={state(v.smsGranted, v.smsOn)} />
-      <Line a={l("Banka", "Bank alerts")} b={state(v.pushGranted, v.pushOn)} />
       <Line
-        a={l("Veza sa Androidom", "Android listener")}
+        a={l("Banka", "Bank alerts")}
+        b={
+          v.pushOn && !v.connected
+            ? l("Prekinuto", "Disconnected")
+            : state(v.pushGranted, v.pushOn)
+        }
+      />
+      <Line
+        a={l("Pristup obaveštenjima", "Android listener")}
         b={
           v.connected
             ? l("Povezano", "Connected")
             : l("Prekinuta", "Disconnected")
         }
       />
+      {v.pushOn && !v.connected && (
+        <button
+          onClick={() =>
+            window.BankInbox?.settingsChannel?.("push", l("sr", "en"))
+          }
+        >
+          {l("Poveži ponovo", "Reconnect")}
+        </button>
+      )}
       {!v.apps.length && (
         <small>{l("Nema odabranih izvora", "No sources selected")}</small>
       )}
@@ -481,58 +509,165 @@ function Profile() {
     ],
     ["budgets", "Budžeti", "Budgets"],
     ["goals", "Ciljevi", "Goals"],
-    ["rules", "Ponavljanja", "Schedules"],
+    ["rules", "Ponavljajuće transakcije", "Schedules"],
     ["categories", "Kategorije", "Categories"],
   ];
   return (
-    <>
-      <section>
-        <h2>{l("Moj profil", "My profile")}</h2>
-        {window.MonetraNative?.screenshotMode && (
-          <button
-            type="button"
-            className="route"
-            onClick={() => window.MonetraNative?.screenshotMode?.(s.lang)}
-          >
-            {l(
-              "Snimci ekrana · uključi na 5 min ili isključi",
-              "Screenshots · allow for 5 min or turn off",
-            )}
-          </button>
-        )}
-        <label className="widgetChoice">
-          <input
-            type="checkbox"
-            name="portfolioWidget"
-            checked={pendingWidget ?? !!s.portfolioWidget}
-            disabled={pendingWidget !== null}
-            onChange={(e) => {
-              const value = e.target.checked;
-              setPendingWidget(value);
-              void save((data) => {
-                data.settings.portfolioWidget = value;
-              }).finally(() => setPendingWidget(null));
-            }}
-          />
-          {l("Prikaži portfolio na početnoj", "Show portfolio on Home")}
-        </label>
-        {s.portfolioWidget && (
-          <button className="route" onClick={() => go("portfolio")}>
-            Portfolio ›
-          </button>
-        )}
-        <UserGuide />
-        {entries.map(([k, s, e]) => (
-          <button className="route" data-page={k} key={k} onClick={() => go(k)}>
-            {l(s, e)} <span>›</span>
-          </button>
-        ))}
-      </section>
-      <section>
-        <Channel />
-        <small>{window.MonetraNative?.buildInfo?.() || "Monetra · Web"}</small>
-      </section>
-    </>
+    <div className="profileMenu">
+      <h2>{l("Moj profil", "My profile")}</h2>
+      {[
+        [
+          l("Moje finansije", "My finances"),
+          ["accounts", "cards", "categories", "portfolio"],
+        ],
+        [l("Planiranje", "Planning"), ["budgets", "goals", "rules"]],
+        [l("Automatizacija", "Automation"), ["inbox", "statements"]],
+        [
+          l("Bezbednost, podaci i izgled", "Security, data and appearance"),
+          ["settings"],
+        ],
+        [l("Pomoć", "Help"), ["setup"]],
+      ].map(([title, keys]) => (
+        <section key={String(title)}>
+          <h3>{title}</h3>
+          {entries
+            .filter(([k]) => keys.includes(k))
+            .map(([k, s, e]) => {
+              const Icon =
+                (
+                  {
+                    accounts: Landmark,
+                    cards: CreditCard,
+                    settings: ShieldCheck,
+                    goals: PiggyBank,
+                    rules: CalendarDays,
+                    statements: FileText,
+                  } as Record<string, typeof Landmark>
+                )[k] || Gear;
+              return (
+                <button
+                  className="route"
+                  data-page={k}
+                  key={k}
+                  onClick={() => go(k)}
+                >
+                  <Icon size={19} />
+                  {l(s, e)} <span>›</span>
+                </button>
+              );
+            })}
+          {keys.includes("inbox") && (
+            <details>
+              <summary>{l("Provera rada", "Service health")}</summary>
+              <Channel />
+            </details>
+          )}
+          {keys.includes("settings") && (
+            <>
+              <details>
+                <summary>
+                  {l("Bezbednost i privatnost", "Security and privacy")}
+                </summary>
+                {window.MonetraNative?.screenshotMode && (
+                  <button
+                    type="button"
+                    className="route"
+                    onClick={() =>
+                      window.MonetraNative?.screenshotMode?.(s.lang)
+                    }
+                  >
+                    {l(
+                      "Snimci ekrana · uključi na 5 min ili isključi",
+                      "Screenshots · allow for 5 min or turn off",
+                    )}
+                  </button>
+                )}
+                <label className="widgetChoice">
+                  <input
+                    type="checkbox"
+                    defaultChecked={localStorage.maskStart === "1"}
+                    onChange={(e) => {
+                      localStorage.maskStart = e.target.checked ? "1" : "0";
+                    }}
+                  />
+                  {l("Sakrij iznose pri pokretanju", "Hide amounts on startup")}
+                </label>
+              </details>
+              <label className="widgetChoice">
+                <input
+                  type="checkbox"
+                  defaultChecked={localStorage.cashFirst === "1"}
+                  onChange={(e) => {
+                    localStorage.cashFirst = e.target.checked ? "1" : "0";
+                  }}
+                />
+                {l(
+                  "Prvo ponudi gotovinu za troškove",
+                  "Use cash first for expenses",
+                )}
+              </label>
+              <label className="widgetChoice">
+                <input
+                  type="checkbox"
+                  name="portfolioWidget"
+                  checked={pendingWidget ?? !!s.portfolioWidget}
+                  disabled={pendingWidget !== null}
+                  onChange={(e) => {
+                    const value = e.target.checked;
+                    setPendingWidget(value);
+                    void save((data) => {
+                      data.settings.portfolioWidget = value;
+                    }).finally(() => setPendingWidget(null));
+                  }}
+                />
+                {l("Prikaži portfolio na početnoj", "Show portfolio on Home")}
+              </label>
+              {s.portfolioWidget && (
+                <button className="route" onClick={() => go("portfolio")}>
+                  Portfolio ›
+                </button>
+              )}
+            </>
+          )}
+          {keys.includes("setup") && (
+            <>
+              <UserGuide />
+              <details>
+                <summary>{l("O aplikaciji", "About")}</summary>
+                <small>
+                  {window.MonetraNative?.buildInfo?.().split(" · ")[0] ||
+                    "Monetra · Web"}
+                </small>
+                <details>
+                  <summary>{l("Dijagnostika", "Diagnostics")}</summary>
+                  <small>{window.MonetraNative?.buildInfo?.()}</small>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(
+                          JSON.stringify({
+                            build: window.MonetraNative?.buildInfo?.(),
+                            connected: status().connected,
+                            queueError: status().error,
+                          }),
+                        );
+                        alert(l("Kopirano", "Copied"));
+                      } catch {
+                        alert(
+                          l("Kopiranje nije dostupno", "Clipboard unavailable"),
+                        );
+                      }
+                    }}
+                  >
+                    {l("Kopiraj status", "Copy status")}
+                  </button>
+                </details>
+              </details>
+            </>
+          )}
+        </section>
+      ))}
+    </div>
   );
 }
 function Home() {
@@ -544,32 +679,34 @@ function Home() {
   const [allDays, expand] = useState(false);
   const cash = availableAt(d);
   const list = overview(d);
-  const fx = snapshot(d, today());
-  const colors = [
-    "#30c99b",
-    "#609afc",
-    "#edaa42",
-    "#ac86ed",
-    "#e56885",
-    "#15a5ad",
-  ];
-  const slices = list
-    .filter((x) => included(x.a))
-    .map(({ a, balance }, i) => ({
-      id: a.id,
-      color: colors[i % colors.length],
-      value: convert(s, { amount: balance, currency: a.currency, fx }),
-    }));
-  const drawable =
-    cash > 0 && Number.isFinite(cash) && slices.every((x) => x.value >= 0);
-  let offset = 0;
-  const stops = drawable
-    ? slices.map((x) => {
-        const start = offset;
-        offset += (100 * x.value) / cash;
-        return x.color + " " + start + "% " + offset + "%";
-      })
-    : [];
+  const [edit, reorder] = useState(false),
+    [offer, dismiss] = useState(
+      () => !!window.MonetraNative?.available?.() && !localStorage.offered,
+    );
+  const b = d.budgets.find((x) => !x.category && x.month === m);
+  const used = b
+    ? spent(
+        d,
+        rows(d, m).filter((t) => t.date <= today()),
+        null,
+        b.currency,
+      )
+    : 0;
+  const left =
+    m === period(today(), s.first)
+      ? days(today(), at(shift(m, 1), s.first))
+      : 0;
+  const worth = cashSummary(d).netWorth;
+  function move(i: number, j: number) {
+    if (i < 0 || i === j || j < 0 || i >= list.length || j >= list.length)
+      return;
+    void save((data) => {
+      const ids = list.map((x) => x.a.id);
+      ids.splice(j, 0, ...ids.splice(i, 1));
+      for (const a of data.accounts)
+        if (ids.includes(a.id)) a.rank = ids.indexOf(a.id);
+    });
+  }
   const byDay = new Map<string, Data["transactions"]>();
   for (const t of rows(d, m))
     if (t.type === "out" && t.date <= today()) {
@@ -579,42 +716,64 @@ function Home() {
   const investments = s.portfolioWidget ? portfolio(d) : null;
   return (
     <>
-      <section className="hero">
-        <div
-          className="balanceWheel"
-          style={{
-            background: drawable
-              ? "conic-gradient(" + stops.join(",") + ")"
-              : "var(--line)",
-          }}
-        >
-          <div>
-            <small>{l("Ukupno raspoloživo", "Total available")}</small>
+      <Alerts />
+      {offer && (
+        <section>
+          <h2>{l("Zaštiti svoje finansije", "Protect your finances")}</h2>
+          <p>
+            {l(
+              "Prvo postavi Monetra PIN, zatim uključi biometriju.",
+              "Set a Monetra PIN first, then enable biometrics.",
+            )}
+          </p>
+          <button
+            onClick={() => {
+              localStorage.offered = "1";
+              go("settings");
+              setTimeout(
+                () => document.querySelector("[name=pin]")?.scrollIntoView(),
+                150,
+              );
+            }}
+          >
+            {l("PIN i biometrija", "PIN and biometrics")}
+          </button>
+          <button
+            onClick={() => {
+              localStorage.offered = "1";
+              dismiss(false);
+            }}
+          >
+            {l("Kasnije", "Later")}
+          </button>
+        </section>
+      )}
+      <section className="hero compact">
+        <details>
+          <summary>
+            <small>{l("Ukupno raspoloživo danas", "Available today")}</small>
             <h1>{money(cash)}</h1>
-          </div>
-        </div>
-        {drawable ? (
-          <div className="wheelKey">
-            {slices.map((x) => (
-              <button
-                key={x.id}
-                onClick={() => go("details", { account: x.id })}
-              >
-                <span style={{ background: x.color }} />
-                {list.find((v) => v.a.id === x.id)?.a.name}
-              </button>
+          </summary>
+          {list
+            .filter((x) => included(x.a))
+            .map((x) => (
+              <Line
+                key={x.a.id}
+                a={x.a.name}
+                b={money(x.balance, x.a.currency)}
+              />
             ))}
-          </div>
-        ) : (
-          slices.some((x) => x.value < 0) && (
-            <small>
-              {l(
-                "U zbir je uključeno negativno stanje. Udeli nisu prikazani.",
-                "Negative balance included. Shares unavailable.",
-              )}
-            </small>
-          )
-        )}
+          {worth !== cash && (
+            <Line a={l("Neto imovina", "Net worth")} b={money(worth)} />
+          )}
+        </details>
+        <small>
+          {l("Rezultat za", "Result for")}{" "}
+          {new Intl.DateTimeFormat(l("sr-Latn-RS", "en"), {
+            month: "long",
+            year: "numeric",
+          }).format(new Date(m + "-01T12:00"))}
+        </small>
         {!Number.isFinite(cash) && (
           <button onClick={() => go("settings")}>
             {l("Nedostaje kurs", "Missing exchange rate")}
@@ -634,64 +793,60 @@ function Home() {
             </button>
           ))}
         </div>
-        <Line a={l("Neto tok", "Net flow")} b={money(flow.net)} />
-        <Line
-          a={l("Neto imovina", "Net worth")}
-          b={money(cashSummary(d).netWorth)}
-        />
+        <Line a={l("Mesečni rezultat", "Monthly result")} b={money(flow.net)} />
       </section>
-      <section className="dailySpend">
-        <h2>{l("Potrošnja po danima", "Daily spending")}</h2>
-        {!byDay.size && (
+      {b ? (
+        <section>
+          <header>
+            <h2>{l("Mesečni budžet", "Monthly budget")}</h2>
+            <button onClick={() => go("budgets")}>
+              {l("Detalji", "Details")} ›
+            </button>
+          </header>
+          <Line
+            a={l("Preostalo", "Remaining")}
+            b={money(b.amount - used, b.currency)}
+          />
+          <Bar value={(100 * used) / b.amount} />
           <small>
-            {l(
-              "Još nema troškova za ovaj period.",
-              "No expenses in this period yet.",
-            )}
+            {money(used, b.currency)} / {money(b.amount, b.currency)} ·{" "}
+            {pct((100 * used) / b.amount)}{" "}
+            {left > 0 && " · " + left + l(" dana", " days")}
           </small>
-        )}
-        {[...byDay]
-          .sort(([a], [b]) => b.localeCompare(a))
-          .map(([day, items], i) => (
-            <details key={day} hidden={i >= 3 && !allDays}>
-              <summary>
-                {day === today() ? l("Danas · ", "Today · ") : ""}
-                {new Intl.DateTimeFormat(s.locale, {
-                  day: "numeric",
-                  month: "long",
-                  timeZone: "UTC",
-                }).format(new Date(day))}
-                <strong>{money(totals(s, items).expense)}</strong>
-              </summary>
-              <Transactions list={items} />
-            </details>
-          ))}
-        {byDay.size > 3 && (
-          <button onClick={() => expand(!allDays)}>
-            {allDays
-              ? l("Prikaži manje", "Show fewer")
-              : l("Svi dani", "All days")}
-          </button>
-        )}
-      </section>
-      {investments && (
-        <section className="portfolioWidget">
-          <button className="route" onClick={() => go("portfolio")}>
-            Portfolio{" "}
-            <strong>
-              {investments.holdings.length
-                ? money(investments.value)
-                : l("Dodaj ulaganje", "Add investment")}{" "}
-              ›
-            </strong>
-          </button>
         </section>
+      ) : (
+        <button className="route" onClick={() => go("budgets")}>
+          {l("Postavi budžet", "Set a budget")} ›
+        </button>
       )}
       <section>
-        <h2>{l("Moji računi", "My accounts")}</h2>
+        <header>
+          <h2>{l("Moji računi", "My accounts")}</h2>
+          <button onClick={() => reorder(!edit)}>
+            {edit ? l("Gotovo", "Done") : l("Uredi", "Edit")}
+          </button>
+        </header>
+        {edit && (
+          <button onClick={() => go("newAccount")}>
+            {l("Dodaj račun", "Add account")}
+          </button>
+        )}
         {list.map(
           ({ a, balance, alert, stamp, difference, bank, pending }, i) => (
-            <div key={a.id} className="acct">
+            <div
+              key={a.id}
+              className="acct"
+              draggable={edit}
+              onDragStart={(e) =>
+                e.dataTransfer.setData("text/plain", String(i))
+              }
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (edit)
+                  move(parseInt(e.dataTransfer.getData("text/plain")), i);
+              }}
+            >
               <button
                 style={{
                   borderInlineStart:
@@ -700,7 +855,16 @@ function Home() {
                 onClick={() => go("details", { account: a.id })}
               >
                 <Line
-                  a={(a.icon || "") + " " + a.name}
+                  a={
+                    <>
+                      {a.type === "cash" ? (
+                        <Wallet size={17} />
+                      ) : (
+                        <Landmark size={17} />
+                      )}{" "}
+                      {a.name}
+                    </>
+                  }
                   b={money(balance, a.currency)}
                 />
                 <small>
@@ -714,7 +878,7 @@ function Home() {
                     .filter(Boolean)
                     .join(" · ")}
                 </small>
-                {bank !== undefined && (
+                {bank !== undefined && (alert || pending) && (
                   <Line
                     a={l("Saldo prema banci", "Bank-reported balance")}
                     b={money(bank, a.currency)}
@@ -746,7 +910,12 @@ function Home() {
                 )}
                 <small>
                   {stamp
-                    ? new Date(stamp).toLocaleString(s.locale) +
+                    ? new Date(stamp).toLocaleString(l("sr-Latn-RS", "en"), {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      }) +
                       " · " +
                       (pending
                         ? l("Čeka potvrdu", "Awaiting confirmation")
@@ -755,20 +924,14 @@ function Home() {
                           : difference
                             ? l("Pregledano", "Reviewed")
                             : "✓")
-                    : l("Bez provere", "Unchecked")}
+                    : l("Ručno evidentiranje", "Manual")}
                   {!included(a) && l(" · van zbira", " · excluded")}
                 </small>
               </button>
-              {i > 0 && (
+              {edit && i > 0 && (
                 <button
                   aria-label={l("Pomeri gore", "Move up")}
-                  onClick={() =>
-                    save((data) => {
-                      const ids = list.map((x) => x.a.id);
-                      ids.splice(i - 1, 0, ...ids.splice(i, 1));
-                      for (const x of data.accounts) x.rank = ids.indexOf(x.id);
-                    })
-                  }
+                  onClick={() => move(i, i - 1)}
                 >
                   ↑
                 </button>
@@ -776,9 +939,7 @@ function Home() {
             </div>
           ),
         )}
-        {list.length ? (
-          <Actions />
-        ) : (
+        {!list.length && (
           <button className="primary" onClick={() => go("newAccount")}>
             {l("Dodaj prvi račun", "Add your first account")}
           </button>
@@ -803,9 +964,11 @@ function Home() {
           )}
         </details>
       </section>
-      <Alerts />
       <section>
-        <h2>{l("Poslednje transakcije", "Latest activity")}</h2>
+        <header>
+          <h2>{l("Poslednje transakcije", "Latest activity")}</h2>
+          <button onClick={() => go("history")}>{l("Sve", "All")} ›</button>
+        </header>
         <Transactions
           list={d.transactions
             .filter((t) => t.date <= today())
@@ -815,11 +978,58 @@ function Home() {
             .slice(0, 5)}
         />
       </section>
+      <section className="dailySpend">
+        <h2>{l("Potrošnja po danima", "Daily spending")}</h2>
+        {!byDay.size && (
+          <small>
+            {l(
+              "Još nema troškova za ovaj period.",
+              "No expenses in this period yet.",
+            )}
+          </small>
+        )}
+        {[...byDay]
+          .sort(([a], [b]) => b.localeCompare(a))
+          .map(([day, items], i) => (
+            <details key={day} hidden={i >= 3 && !allDays}>
+              <summary>
+                {day === today() ? l("Danas · ", "Today · ") : ""}
+                {new Intl.DateTimeFormat(l("sr-Latn-RS", "en"), {
+                  day: "numeric",
+                  month: "long",
+                  timeZone: "UTC",
+                }).format(new Date(day))}
+                <strong>{money(totals(s, items).expense)}</strong>
+              </summary>
+              <Transactions list={items} />
+            </details>
+          ))}
+        {byDay.size > 3 && (
+          <button onClick={() => expand(!allDays)}>
+            {allDays
+              ? l("Prikaži manje", "Show fewer")
+              : l("Svi dani", "All days")}
+          </button>
+        )}
+      </section>
+      {investments && (
+        <section className="portfolioWidget">
+          <button className="route" onClick={() => go("portfolio")}>
+            Portfolio{" "}
+            <strong>
+              {investments.holdings.length
+                ? money(investments.value)
+                : l("Dodaj ulaganje", "Add investment")}{" "}
+              ›
+            </strong>
+          </button>
+        </section>
+      )}
     </>
   );
 }
 function Detail({ id }: { id: string }) {
-  const { d, s, m, save, money, l, go } = useApp();
+  const { d, m, save, money, l, go } = useApp();
   const list = overview(d),
     x = list.find((x) => x.a.id === id) || list[0];
   if (!x) return <Accounts create />;
@@ -938,7 +1148,16 @@ function Detail({ id }: { id: string }) {
       </section>
       <section>
         <h2>{l("Provera stanja", "Balance check")}</h2>
-        <small>{stamp ? new Date(stamp).toLocaleString(s.locale) : "—"}</small>
+        <small>
+          {stamp
+            ? new Date(stamp).toLocaleString(l("sr-Latn-RS", "en"), {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : "—"}
+        </small>
         <Line a={l("Prijavljeno stanje", "Reported")} b={show(bank)} />
         <Line a="Monetra" b={show(ledger)} />
         <Line a={l("Razlika", "Difference")} b={show(difference)} />
@@ -1161,10 +1380,15 @@ function Analysis() {
             {filter(
               "source",
               l("Izvor", "Source"),
-              ["manual", "SMS", "push", "statement", "recurring"].map((k) => [
-                k,
-                k,
-              ]),
+              ["manual", "SMS", "push", "statement", "recurring"].map(
+                (k, i) => [
+                  k,
+                  l(
+                    ["Ručno", "SMS", "Obaveštenje", "Izvod", "Ponavljanje"][i],
+                    k,
+                  ),
+                ],
+              ),
             )}
           </div>
           <button onClick={() => set({})}>

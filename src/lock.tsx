@@ -1,5 +1,6 @@
 import { vault, seal, unseal } from "./vault";
 import { useEffect, useState, type ReactNode } from "react";
+import { Fingerprint } from "lucide-react";
 import { uid } from "./model";
 import { useApp } from "./ui";
 const key = "finance:screen:" + location.pathname;
@@ -49,31 +50,72 @@ async function check(pin: string) {
   localStorage.removeItem(key + ":until");
   return true;
 }
+const bio = key + ":bio",
+  timeout = key + ":delay";
+function promptUser(enroll = false, credential = false) {
+  return new Promise<boolean>((resolve) => {
+    const native = window.MonetraNative;
+    if (!native?.authenticate || window.monetraAuth) return resolve(false);
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) =>
+      x.toString(16).padStart(2, "0"),
+    ).join("");
+    const timer = setTimeout(() => window.monetraAuth?.(nonce, false), 60000);
+    window.monetraAuth = (n, ok) => {
+      if (n === nonce) {
+        clearTimeout(timer);
+        delete window.monetraAuth;
+        resolve(ok && !document.hidden);
+      }
+    };
+    native.authenticate(
+      nonce,
+      enroll,
+      credential,
+      localStorage.getItem("ui-lang") || "sr",
+    );
+  });
+}
 export function LockSettings() {
   const { l } = useApp(),
-    [enabled, set] = useState(locked);
+    [enabled, set] = useState(locked),
+    [active, toggle] = useState(!!localStorage.getItem(bio));
   return (
     <section>
       <h2>{l("Zaključavanje ekrana", "Screen lock")}</h2>
       <p>
         {l(
-          "PIN je lokalna zaštita prikaza. Ne šifruje bazu i nije deo kopije. Aplikacija se zaključava pri otvaranju i odlasku u pozadinu.",
-          "PIN protects the display only. It does not encrypt data and is excluded from backups. Locks on startup and backgrounding.",
+          "PIN je lokalna zaštita prikaza. Ne šifruje bazu i nije deo kopije. Aplikacija se zaključava pri otvaranju i nakon izabranog vremena u pozadini.",
+          "PIN protects the display only. It does not encrypt data and is excluded from backups. Locks on startup and after the selected background delay.",
         )}
       </p>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           const form = e.currentTarget,
-            f = new FormData(form),
+            f = new FormData(form, (e.nativeEvent as SubmitEvent).submitter),
             pin = String(f.get("pin"));
           if (enabled) {
             if (!(await check(pin)))
               return alert(l("Pogrešan PIN", "Incorrect PIN"));
+            if (f.get("action") === "bio") {
+              if (!active && !(await promptUser(true)))
+                return alert(
+                  l("Biometrija nije potvrđena", "Biometrics not verified"),
+                );
+              if (active) localStorage.removeItem(bio);
+              else localStorage.setItem(bio, "1");
+              toggle(!active);
+              form.reset();
+              return;
+            }
+            localStorage.removeItem(bio);
+            toggle(false);
+            localStorage.removeItem(timeout);
             localStorage.removeItem(key);
           } else {
             if (pin !== f.get("again"))
               return alert(l("PIN se ne poklapa", "PIN mismatch"));
+            localStorage.setItem(timeout, "30");
             const salt = uid();
             const record = salt + ":" + (await digest(pin, salt));
             localStorage.setItem(
@@ -95,12 +137,56 @@ export function LockSettings() {
         )}
         <Pin />
         {!enabled && <Pin repeat />}
-        <button disabled={!crypto.subtle}>
+        {enabled && window.MonetraNative?.available && (
+          <>
+            <small>
+              {l(
+                "Unesi Monetra PIN za promenu zaštite. Biometrija uključuje i otključavanje sistemskim PIN-om ili šablonom.",
+                "Enter Monetra PIN to change protection. Biometrics also allows device credentials.",
+              )}
+            </small>
+            {active || window.MonetraNative.available() ? (
+              <button name="action" value="bio">
+                <Fingerprint />
+                {active
+                  ? l("Isključi biometriju", "Disable biometrics")
+                  : l("Uključi biometriju", "Enable biometrics")}
+              </button>
+            ) : (
+              <p>
+                {l(
+                  "Potrebni su Android 11 i registrovana jaka biometrija.",
+                  "Requires Android 11 and enrolled strong biometrics.",
+                )}
+              </p>
+            )}
+          </>
+        )}
+        <button name="action" value="disable" disabled={!crypto.subtle}>
           {enabled
             ? l("Isključi PIN", "Disable PIN")
             : l("Uključi PIN", "Enable PIN")}
         </button>
       </form>
+      {enabled && (
+        <label>
+          {l("Zaključaj u pozadini", "Lock in background")}
+          <select
+            defaultValue={localStorage.getItem(timeout) || "0"}
+            onChange={(e) => localStorage.setItem(timeout, e.target.value)}
+          >
+            {[0, 30, 60, 300, 900].map((n) => (
+              <option key={n} value={n}>
+                {n === 0
+                  ? l("Odmah", "Immediately")
+                  : n === 30
+                    ? "30 s"
+                    : n / 60 + " min"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
     </section>
   );
 }
@@ -134,12 +220,34 @@ export function Gate({ children }: { children: ReactNode }) {
     reset();
     const inputs = ["keydown", "pointerdown", "scroll"];
     inputs.forEach((k) => window.addEventListener(k, reset));
-    function visibility() {
-      if (document.hidden) visibilityLock();
+    let away = 0;
+    function background() {
+      if (!locked() || away) return;
+      away = Date.now();
+      clearTimeout(timer);
+      const delay = Number(localStorage.getItem(timeout)) * 1000;
+      if (!delay) visibilityLock();
+      else timer = window.setTimeout(visibilityLock, delay);
     }
-    window.addEventListener("monetra-background", visibilityLock);
+    function resume() {
+      if (
+        away &&
+        Date.now() - away >= Number(localStorage.getItem(timeout)) * 1000
+      )
+        visibilityLock();
+      away = 0;
+      reset();
+    }
+    function visibility() {
+      if (document.hidden) background();
+      else resume();
+    }
+    window.addEventListener("monetra-lock", visibilityLock);
+    window.addEventListener("monetra-resume", resume);
+    window.addEventListener("monetra-background", background);
     function visibilityLock() {
       if (locked()) {
+        window.MonetraNative?.protect?.();
         document
           .querySelector("dialog[open]")
           ?.dispatchEvent(new Event("cancel"));
@@ -151,7 +259,9 @@ export function Gate({ children }: { children: ReactNode }) {
       clearTimeout(timer);
       inputs.forEach((k) => window.removeEventListener(k, reset));
       document.removeEventListener("visibilitychange", visibility);
-      window.removeEventListener("monetra-background", visibilityLock);
+      window.removeEventListener("monetra-background", background);
+      window.removeEventListener("monetra-lock", visibilityLock);
+      window.removeEventListener("monetra-resume", resume);
     };
   }, []);
   return (
@@ -164,7 +274,43 @@ export function Gate({ children }: { children: ReactNode }) {
       {show && (
         <main>
           <section>
-            <h2>Monetra</h2>
+            <h2>
+              <img width="36" alt="" src="./192.png" /> Monetra
+            </h2>
+            {localStorage.getItem(bio) &&
+              window.MonetraNative?.authenticate &&
+              [false, true].map((device) => (
+                <button
+                  key={String(device)}
+                  disabled={checking}
+                  onClick={async () => {
+                    setChecking(true);
+                    try {
+                      if (await promptUser(false, device)) {
+                        setEver(true);
+                        set(false);
+                        fail(false);
+                      } else
+                        alert(
+                          localStorage.getItem("ui-lang") === "en"
+                            ? "Not verified. Use Monetra PIN."
+                            : "Nije potvrđeno. Koristi Monetra PIN.",
+                        );
+                    } finally {
+                      setChecking(false);
+                    }
+                  }}
+                >
+                  <Fingerprint />
+                  {localStorage.getItem("ui-lang") === "en"
+                    ? device
+                      ? "Device lock"
+                      : "Unlock"
+                    : device
+                      ? "Zaključavanje uređaja"
+                      : "Otključaj"}
+                </button>
+              ))}
             <form
               onSubmit={async (e) => {
                 e.preventDefault();

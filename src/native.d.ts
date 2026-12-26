@@ -1,6 +1,14 @@
 interface Window {
   Capacitor?: { isNativePlatform?: () => boolean };
   MonetraNative?: {
+    protect?(): void;
+    available?(): boolean;
+    authenticate?(
+      nonce: string,
+      enroll: boolean,
+      credential: boolean,
+      lang: string,
+    ): void;
     screenshotMode?(lang: string): void;
     buildInfo?(): string;
     print(): void;
@@ -11,6 +19,8 @@ interface Window {
 }
 interface Window {
   BankInbox?: {
+    localNotice?(channel: string, key: string, lang: string): void;
+    notificationSettings?(lang: string): void;
     testNotification?(lang: string): void;
     enableReviewAlerts?(lang: string): void;
     debitAlerts?(enabled: boolean, lang: string): void;
@@ -43,4 +53,8 @@ interface Window {
 }
 interface Window {
   MonetraUpdates?: { check(): void; report(): string };
+}
+
+interface Window {
+  monetraAuth?: (nonce: string, ok: boolean) => void;
 }

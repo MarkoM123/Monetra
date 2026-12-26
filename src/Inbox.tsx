@@ -62,7 +62,7 @@ export const status = (): Status =>
   JSON.parse(bridge?.status() || '{"apps":[]}');
 export function Monitor() {
   const { d, save, go, l } = useApp(),
-    [label, set] = useState("");
+    [error, set] = useState(false);
   useEffect(() => {
     if (!bridge) return;
     let projected = false;
@@ -72,24 +72,13 @@ export function Monitor() {
       busy = true;
       try {
         const target = bridge.review?.();
-        if (target === ":sms-review") go("inbox");
+        if (target === ":alerts") go("alerts");
+        else if (target === ":sms-review") go("inbox");
         else if (target && d.accounts.some((a) => a.id === target))
           go("details", { account: target });
         const s = status();
         if (!s.alerts) projected = false;
-        set(
-          (s.on
-            ? (
-                s.play
-                  ? s.smsOn || (s.pushOn && s.connected)
-                  : s.granted && s.connected
-              )
-              ? "🟢 Praćenje"
-              : "⚠ Praćenje prekinuto"
-            : "") +
-            (s.error ? " ⚠ Greška reda" : "") +
-            (s.expired ? " ⚠ Istekli događaji" : ""),
-        );
+        set(false);
         if (!s.on || !s.granted) return;
         const rows: Raw[] = JSON.parse(bridge.batch());
         if (!rows.length && s.alerts && !projected) {
@@ -151,7 +140,7 @@ export function Monitor() {
           for (const r of rows) bridge.ack(r.id);
         }
       } catch {
-        set("⚠ Sinhronizacija");
+        set(true);
       } finally {
         busy = false;
       }
@@ -160,49 +149,11 @@ export function Monitor() {
     const timer = setInterval(tick, 5000);
     return () => clearInterval(timer);
   }, [save]);
-  const alerts = balanceChecks(d).filter((c) => c.alert).length;
-  const [notice, setNotice] = useState(status);
-  useEffect(() => {
-    const t = setInterval(() => setNotice(status()), 1500);
-    return () => clearInterval(t);
-  }, []);
-  if (!bridge) return null;
-  const needsNotice =
-    !!bridge.enableReviewAlerts &&
-    notice.play &&
-    notice.on &&
-    (!notice.notifications ||
-      !notice.debitAllowed ||
-      !notice.alerts ||
-      !notice.notifyDebit);
-
-  return (
-    <>
-      {needsNotice && (
-        <button
-          className="primary"
-          onClick={() => bridge.enableReviewAlerts?.(d.settings.lang)}
-        >
-          {l(
-            "Uključi Android obaveštenja Monetre",
-            "Enable Monetra Android notifications",
-          )}
-        </button>
-      )}
-      <button onClick={() => go("inbox")}>
-        {alerts > 0 && (
-          <strong className="out">
-            {l("Proveri stanje", "Check balances")} ({alerts}) ·{" "}
-          </strong>
-        )}
-        {label && label + " · "} {l("Automatika", "Automation")} (
-        {d.inbox?.events.filter((e) =>
-          ["review", "duplicate", "unknown"].includes(e.state),
-        ).length || 0}
-        )
-      </button>
-    </>
-  );
+  return error ? (
+    <button className="notice" onClick={() => go("inbox")}>
+      {l("Proveri sinhronizaciju", "Check synchronization")}
+    </button>
+  ) : null;
 }
 
 const eventStates = {
@@ -1038,6 +989,16 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
               {l(
                 "Uključi oba upozorenja i proveri Android dozvolu",
                 "Enable both alerts and check Android permission",
+              )}
+            </button>
+          )}
+          {bridge.notificationSettings && (
+            <button
+              onClick={() => bridge.notificationSettings?.(preferences.lang)}
+            >
+              {l(
+                "Android · grupe obaveštenja",
+                "Android notification channels",
               )}
             </button>
           )}
