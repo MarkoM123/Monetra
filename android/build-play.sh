@@ -25,7 +25,7 @@ echo "Full · $(date -u +%FT%TZ) · ${GITHUB_SHA:-local}" > "$work/assets/build.
 rm -f "$work/assets/release.der" "$work/assets/sw.js" "$work/assets/play-channel.txt"
 python3 tools/render-play-privacy.py --check --assets "$work/assets"
 "$tools/aapt2" compile --dir "$work/res" -o "$work/resources.zip"
-"$tools/aapt2" link --java "$work/gen" --proto-format -o "$work/proto.apk" -I "$platform" \
+"$tools/aapt2" link --custom-package rs.monetra.personal --java "$work/gen" --proto-format -o "$work/proto.apk" -I "$platform" \
   --manifest android/play/AndroidManifest.xml --version-code "$code" \
   --version-name "${VERSION_NAME:-1.3.$code}" -A "$work/assets" "$work/resources.zip"
 unzip -q "$work/proto.apk" -d "$work/base"
