@@ -5,6 +5,8 @@ public final class PlayCapturePolicyTest {
     static int checks;
     static void expect(boolean v,String name){if(!v)throw new AssertionError(name);checks++;}
     public static void main(String[] args){
+        expect(PlayCapturePolicy.sanitize("Уплата 120 РСД код 123456")==null,"Cyrillic auth");
+        expect("Uplata 120 RSD".equals(PlayCapturePolicy.sanitize("Уплата 120 РСД")),"Cyrillic deposit");
         for(int version:new int[]{0,1,2,3})
           for(boolean grant:new boolean[]{false,true})
             for(boolean on:new boolean[]{false,true})
