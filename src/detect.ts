@@ -106,7 +106,18 @@ function yettelBalances(text: string, code: string) {
     return { currency: match.currency, amount: match.amount };
 }
 export function detect({ text, time, ...event }: Raw) {
-  const s = text
+  const domestic =
+    /^sms:direct:posted$/i.test(event.source) ||
+    yettelSource(event.source) ||
+    ["rs.yettelbank.app", "rs.asseco.android.ae.bps"].includes(event.source);
+  const s = (
+      domestic
+        ? text.replace(
+            /(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(?=\s+RSD\b)/gi,
+            (x) => x.replaceAll(".", ""),
+          )
+        : text
+    )
       .normalize("NFKC")
       .replace(/[ \t]+/g, " ")
       .trim(),
@@ -260,7 +271,7 @@ export function detect({ text, time, ...event }: Raw) {
     s
       .replace(/\s+/g, " ")
       .match(
-        /^evidentiran je odliv sa ra[čc]una (?:\[redacted\]|\d{12,22}|[.*Xx]+) u iznosu od (\d+(?:[.,]\d+)*) RSD\.?\s*raspolo[žz]ivo stanje:\s*(-?\d+(?:[.,]\d+)*) RSD\.?$/i,
+        /^evidentiran je (?:odliv sa|priliv na) ra[čc]una (?:\[redacted\]|\d{12,22}|[.*Xx]+) u iznosu od (\d+(?:[.,]\d+)*) RSD\.?\s*raspolo[žz]ivo stanje:\s*(-?\d+(?:[.,]\d+)*) RSD\.?$/i,
       );
   if (outflow) {
     const value = amount(outflow[1]),
@@ -273,7 +284,7 @@ export function detect({ text, time, ...event }: Raw) {
       date: new Date(time - dt.getTimezoneOffset() * 60000)
         .toISOString()
         .slice(0, 10),
-      type: "debit",
+      type: /priliv na/i.test(s) ? "deposit" : "debit",
       currency: "RSD" as const,
       amount: value,
       merchant: "",

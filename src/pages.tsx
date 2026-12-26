@@ -1,3 +1,4 @@
+import { source } from "./overview";
 import { useState } from "react";
 import { ArrowUp, ArrowDown, Plus, PenLine } from "lucide-react";
 import {
@@ -22,7 +23,10 @@ import {
 import { uid, type Tx } from "./model";
 export function History({ filter }: { filter: Filter }) {
   const { d, s, l, m, methods, types, money, date } = useApp();
-  const [f, set] = useState<Record<string, string>>({ ...filter }),
+  const [f, set] = useState<Record<string, string>>({
+      group: "date",
+      ...filter,
+    }),
     [page, paginate] = useState(0);
   function field(k: string) {
     return {
@@ -40,6 +44,11 @@ export function History({ filter }: { filter: Filter }) {
   const list = (f.all ? d.transactions.slice() : rows(d, m))
     .filter(
       (t) =>
+        (!f.account ||
+          t.account === f.account ||
+          t.transfer?.to === f.account) &&
+        (!f.card || t.cardId === f.card) &&
+        (!f.source || source(d, t) === f.source) &&
         (!f.type || t.type === f.type) &&
         (!f.category || matches(d, t, f.category)) &&
         (!f.method || t.method === +f.method) &&
@@ -91,6 +100,30 @@ export function History({ filter }: { filter: Filter }) {
       </select>
       <details open={!!filter.category || !!filter.type}>
         <summary>{l("Filteri i sortiranje", "Filters and sorting")}</summary>
+        <select {...field("account")}>
+          <option value="">{l("Svi računi", "All accounts")}</option>
+          {d.accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        <select {...field("card")}>
+          <option value="">{l("Sve kartice", "All cards")}</option>
+          {d.cards?.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+        <select {...field("source")}>
+          <option value="">{l("Svi izvori", "All sources")}</option>
+          {["manual", "SMS", "push", "recurring", "statement"].map((v, i) => (
+            <option key={v} value={v}>
+              {l(["Ručno", "SMS", "Obaveštenje", "Ponavljanje", "Izvod"][i], v)}
+            </option>
+          ))}
+        </select>
         <select {...field("category")}>
           <option value="">{l("Sve kategorije", "All categories")}</option>
           {categories(d, "in", true)}

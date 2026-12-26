@@ -37,7 +37,7 @@ with sync_playwright() as p:
     expect(t.locator("html")).to_have_attribute("lang","en")
     screens=[
         ("home","01-home.png",".hero"),
-        ("analytics","02-analysis.png",".ringbox"),
+        ("analytics","02-analysis.png",".dayplot"),
         ("history","03-transactions.png","input[placeholder='Search description, category or tag']"),
         ("budgets","04-budgets.png","main .track"),
         ("accounts","05-accounts.png","main h2"),

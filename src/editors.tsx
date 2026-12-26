@@ -172,6 +172,26 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
             });
           } else {
             d.transactions = d.transactions.filter((x) => x.id !== tx?.id);
+            if (!old && type === "move" && get(f, "fee").trim()) {
+              const category = get(f, "feeCategory");
+              if (!category)
+                throw Error(
+                  l("Izaberi kategoriju provizije", "Choose fee category"),
+                );
+              d.transactions.push({
+                ...item,
+                id: uid(),
+                type: "out",
+                transfer: undefined,
+                description: l("Provizija za prenos", "Transfer fee"),
+                category,
+                amount: amount(f, "fee"),
+                date,
+                created: Date.now(),
+                auto: null,
+                fx: snapshot(d, date),
+              });
+            }
             d.transactions.push({
               ...item,
               date,
@@ -290,6 +310,20 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
           </select>
         </label>
       ) : null}
+      {!old && type === "move" && !repeat && (
+        <details>
+          <summary>
+            {l("Provizija", "Fee")} · {curr}
+          </summary>
+          <Amount name="fee" required={false} />
+          <select name="feeCategory">
+            <option value="">
+              {l("Kategorija provizije", "Fee category")}
+            </option>
+            {categories(d, "out")}
+          </select>
+        </details>
+      )}
       {type === "move" && (
         <>
           <label>

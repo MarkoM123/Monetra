@@ -1,17 +1,17 @@
 :root {
   color-scheme: dark;
-  --bg: #101516;
-  --card: #1a2022;
-  --field: #242c2e;
+  --bg: #0d1413;
+  --card: #192120;
+  --field: #222d2b;
   --line: #30393b;
   --text: #f3f6f6;
   --dim: #abb6ba;
-  --accent: #76edc4;
-  --green: #76edc4;
-  --red: #ff9297;
+  --accent: #65e6c1;
+  --green: #65e6c1;
+  --red: #ff808c;
   --amber: #ffc966;
   --hero: #193530;
-  --solid: #76edc4;
+  --solid: #65e6c1;
 }
 [data-theme="light"] {
   color-scheme: light;
@@ -846,4 +846,139 @@ main:has(.stepButtons) section {
 .bars > div:only-child {
   max-width: 72px;
   margin: auto;
+}
+body {
+  font-variant-numeric: tabular-nums;
+}
+nav .fab {
+  position: static;
+  order: 2;
+  flex: 0 0 48px;
+  height: 48px;
+  align-self: center;
+  border-radius: 16px;
+  color: #0d211c;
+  background: var(--solid);
+}
+nav {
+  align-items: center;
+}
+button {
+  min-height: 48px;
+}
+.quick {
+  margin: auto auto 0;
+  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+}
+.quick > button {
+  width: 100%;
+  margin-top: 6px;
+}
+.brand button {
+  padding: 6px;
+  min-width: 44px;
+}
+[data-health] span {
+  width: 11px;
+  height: 11px;
+  background: var(--dim);
+  border-radius: 100%;
+}
+[data-health="ok"] span {
+  background: var(--green);
+}
+[data-health="off"] span {
+  background: var(--red);
+}
+[data-health="partial"] span {
+  background: var(--amber);
+}
+.profileMenu .route,
+.acct button:first-child {
+  background: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 8px;
+  margin: 0;
+}
+.profileMenu .route span {
+  margin-left: auto;
+}
+.profileMenu h3 {
+  color: var(--dim);
+  font-size: 14px;
+  margin: 0;
+}
+.acct {
+  margin: 4px 0;
+}
+.acct svg {
+  vertical-align: middle;
+}
+.compact summary {
+  list-style: none;
+}
+.compact h1 {
+  font-size: clamp(26px, 8vw, 36px);
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.compact .pair button {
+  display: grid;
+  gap: 3px;
+}
+.bars > div:only-child {
+  height: 100%;
+  margin: 0 auto;
+}
+.news {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 6px;
+}
+.news[data-new="true"] {
+  background: var(--hero);
+  border-left: 3px solid var(--accent);
+}
+.news .item {
+  flex-wrap: wrap;
+}
+.dayplot {
+  display: flex;
+  height: 155px;
+  overflow: auto;
+  padding-bottom: 24px;
+}
+.dayplot button {
+  position: relative;
+  padding: 0;
+  flex: 1 0 28px;
+  align-items: end;
+  height: 100%;
+  gap: 1px;
+  border-bottom: 1px solid var(--line);
+}
+.dayplot button[aria-pressed="true"] {
+  background: var(--field);
+}
+.dayplot b {
+  background: var(--green);
+  width: 38%;
+  border-radius: 4px 4px 0 0;
+}
+.dayplot b + b {
+  background: var(--red);
+}
+.dayplot small {
+  position: absolute;
+  bottom: -20px;
+}
+[data-masked="true"] :is(.dayplot, .bars, .ringbox, .track, .news, .item) {
+  visibility: hidden;
+}
+[data-masked="true"] input[inputmode="decimal"] {
+  -webkit-text-security: disc;
 }
