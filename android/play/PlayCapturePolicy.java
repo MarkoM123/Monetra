@@ -8,7 +8,7 @@ final class PlayCapturePolicy {
     static final int VERSION = 2;
     static final String SMS = "sms", PUSH = "push", SMS_PREFIX = "sms:direct:";
     static final Set<String> BANKS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-        "rs.yettelbank.app", "rs.asseco.android.ae.bps")));
+        "rs.yettelbank.app", "rs.asseco.android.ae.bps", "hr.asseco.android.intesa.isbd.bib", "rs.Raiffeisen.mobile", "hr.asseco.android.jimba.mUCI.rs", "eu.newfrontier.iBanking.mobile.AIK.Retail", "hr.asseco.android.jimba.KomBank", "eu.newfrontier.iBanking.mobile.SOG.Retail")));
     private static final Pattern AUTH = Pattern.compile("(?isu)\\b(otp|pin|passcode|potvrdu|verifikacioni|aktivacioni|3ds|security|password|verification|verifikacija|jednokratn[a-z]*|cvv2?|cvc2?|lozinka|kod|code|token|šifra|sifra|lozinku|autentifikacij[a-z]*|authentication)\\b");
     private static final Pattern TX = Pattern.compile("(?isu)(kartic|card|plać|placeno|placanj|payment|transakc|refund|uplata|upla[ćc]eno|isplata|odliv|priliv|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
     private static final Pattern DIGIT = Pattern.compile("[0-9]");
@@ -65,6 +65,8 @@ final class PlayCapturePolicy {
         // Keep only the final four digits from the BPŠ card identifier.
         String masked=text.replaceAll("(?iu)(kart\\.br\\.\\s*)[0-9]{6}_([0-9]{4})\\b","$1****$2");
         masked=masked.replaceAll("(?iu)(karticom\\s+)[0-9]{4}\\*{4}([0-9]{4})\\b","$1****$2");
+        masked=masked.replaceAll("(?iu)(po kartici\\s*)[0-9]{6}\\*{4,6}([0-9]{4})\\b","$1****$2");
+        masked=masked.replaceAll("(?iu)(br\\.odobr:\\s*)[0-9]{6,12}\\b","$1[redacted]");
         return LONG_DIGITS.matcher(masked).replaceAll("[redacted]");
     }
 }

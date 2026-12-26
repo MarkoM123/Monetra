@@ -8,7 +8,7 @@ Monetra organizes personal finances. Its core incoming bank SMS automation avoid
 
 ## Permissions declaration decision
 - RECEIVE_SMS and system-protected SMS_RECEIVED receiver for new SMS only. Submit accurate declaration for the SMS-based money management exception. Google may deny; do not activate or substitute notification-SMS if denied.
-- Push uses Android NotificationListenerService, with separate consent, only installed Yettel Bank / BPŠ mBank package choices. SMS apps and message-style notifications are excluded.
+- Push uses Android NotificationListenerService, with separate consent, only installed allowlisted bank packages listed in the privacy policy. SMS apps and message-style notifications are excluded.
 - No READ_SMS, SEND_SMS, Call Log, broad app visibility, AccessibilityService, Internet or direct installer permissions. No bank affiliation or bank login. Validate final compiled artifact; actual Google approval, export confirmation and device evidence remain pending.
 
 ## App access instructions (copy only after checking actual UI)

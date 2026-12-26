@@ -301,3 +301,26 @@ test("Yettel ambiguous balances, unknown account, wrong date, and auth never aut
   }
   assert.equal(d.transactions.length, 0);
 });
+
+test("Intesa mixed currencies: preserve merchant, balance and actual ledger debit", () => {
+  const { d, a, b } = setup();
+  a.opening = 2000000;
+  const source = "sms:direct:SyntheticIntesa";
+  b.mappings.push({ source, last: "9876", account: a.id });
+  const now = new Date();
+  const date =
+    [now.getDate(), now.getMonth() + 1]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(".") +
+    "." +
+    now.getFullYear();
+  const text = `POTROSNJA po kartici ****9876 Iznos 5,99 EUR Datum ${date} Trgovac Spotify*TEST Stockholm SE Raspolozivo 19.200,00 RSD br.odobr: [redacted]`;
+  const e = ingest(d, { ...raw(text), source })!;
+  assert.equal(e.amount, 599);
+  assert.equal(e.currency, "EUR");
+  assert.equal(e.merchant, "Spotify");
+  assert.equal(e.available?.amount, 1920000);
+  assert.equal(e.account, a.id);
+  assert.equal(e.state, "review");
+  assert.equal(d.transactions.length, 0);
+});

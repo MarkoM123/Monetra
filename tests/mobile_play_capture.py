@@ -24,6 +24,7 @@ with sync_playwright() as p:
         },
         withdrawChannel:(c)=>{s[c+'On']=false;s[c+'Consented']=false;refresh()},
         debitAlerts:(enabled)=>{s.notifyDebit=enabled;s.debitAllowed=true},
+        alerts:(enabled)=>{s.alerts=enabled;s.notifications=true},
         review:()=>{if(window.openDebit){window.openDebit=false;return ':sms-review'}return ''},
         batch:()=>JSON.stringify(window.yettelDeposit&&s.smsOn&&s.apps.includes('sms:direct:YettelBank')&&window.testAck!=='ydeposit'?[{id:'ydeposit',key:'ydeposit',source:'sms:direct:YettelBank',time:Date.now(),text:'Na tvoj tekuci racun je uplaceno 2,500.00 RSD. Trenutno raspolozivo stanje je: 10,000.00 RSD.'}]:window.yettelCard&&s.smsOn&&s.apps.includes('sms:direct:YettelBank')&&window.testAck!=='ycard'?[{id:'ycard',key:'ycard',source:'sms:direct:YettelBank',time:Date.now(),text:'Karticom ****9876, iznos: 1,234.56 RSD, '+new Date().toLocaleDateString('en-GB').replaceAll('/','.')+', 214 - TEMPO 001 BEOGRAD . Trenutno raspolozivo: 8.765,44 RSD 0,00 EUR .'}]:window.postedCard&&s.smsOn&&s.apps.includes('sms:direct:POSTED')&&window.testAck!=='bps2'?[{id:'bps2',key:'bps2',source:'sms:direct:POSTED',time:Date.now(),text:'Placeno kart.br. ****0000 / 213 - MAXI 641 / NOVI BEOGRAD RS / RSD 329.96 / Raspolozivo: RSD 12,345.67'}]:window.debit&&s.smsOn&&s.apps.includes('sms:direct:POSTED')&&window.testAck!=='bps1'?[{id:'bps1',key:'bps1',source:'sms:direct:POSTED',time:Date.now(),text:'Evidentiran je odliv sa racuna ............ u iznosu od 700 dinara'}]:window.testSms&&s.smsOn&&!window.testAck?[{id:'synthetic1',source:'sms:direct:YettelBank',key:'test',time:Date.now(),text:'Karticom ****1234 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD'}]:[]),
         ack:(id)=>{window.testAck=id;document.documentElement.dataset.ack=id}
@@ -63,9 +64,9 @@ with sync_playwright() as p:
         folder=pathlib.Path(os.environ["PREVIEW_DIR"]);folder.mkdir(parents=True,exist_ok=True)
         t.locator("summary").filter(has_text="Maxi").scroll_into_view_if_needed()
         t.screenshot(path=str(folder/"06-sms-review-synthetic.png"),animations="disabled")
-    t.locator('[data-panel=sms]').click()
-    t.get_by_label("Obavesti me o novim bankarskim porukama").check()
-    expect(t.get_by_label("Obavesti me o novim bankarskim porukama")).to_be_checked()
+    t.locator('[data-panel=alerts]').click()
+    t.get_by_label("Obavesti me o transakcijama za proveru").check()
+    expect(t.get_by_label("Obavesti me o transakcijama za proveru")).to_be_checked()
     t.evaluate("location.hash='home'")
     expect(t.locator(".hero")).to_be_visible()
     t.evaluate("window.debit=true;window.openDebit=true")

@@ -8,6 +8,7 @@ import {
   ingest,
   options,
   book,
+  attachBalance,
 } from "./inbox";
 import { type Evidence, type Tx, uid } from "./model";
 import { sameBankSource, type Raw } from "./detect";
@@ -118,8 +119,10 @@ export function Monitor() {
           (await save((data) => {
             for (const r of rows) ingest(data, r);
           }))
-        )
+        ) {
+          projected = false;
           for (const r of rows) bridge.ack(r.id);
+        }
       } catch {
         set("⚠ Sinhronizacija");
       } finally {
@@ -160,8 +163,18 @@ function Review({ e }: { e: Evidence }) {
         : "out",
   );
   const target = d.transactions.find((t) => t.id === e.related);
+  const [accountId, selectAccount] = useState(suggestedAccount(d, e) || "");
+  const account = d.accounts.find((a) => a.id === accountId);
+  const crossCurrency =
+    !!e.currency && !!account && e.currency !== account.currency;
   const accounts = d.accounts
-    .filter((a) => !a.archived && (!e.currency || a.currency === e.currency))
+    .filter(
+      (a) =>
+        !a.archived &&
+        (!e.currency ||
+          a.currency === e.currency ||
+          a.currency === e.available?.currency),
+    )
     .map((a) => (
       <option key={a.id} value={a.id}>
         {a.name} · {a.currency}
@@ -272,11 +285,24 @@ function Review({ e }: { e: Evidence }) {
                 }
                 if (
                   item.available &&
-                  item.account !== a.id &&
-                  item.available.currency === a.currency &&
-                  item.last
+                  item.last &&
+                  !item.account &&
+                  item.available.currency === a.currency
                 )
                   item.account = a.id;
+                if (
+                  kind === "move" &&
+                  !data.accounts.some(
+                    (x) =>
+                      x.id === v("to") &&
+                      x.id !== a.id &&
+                      x.currency === a.currency &&
+                      !x.archived,
+                  )
+                )
+                  throw Error(
+                    "Izaberi drugi račun iste valute / Select a different account in the same currency",
+                  );
                 const cards = data.cards?.filter(
                   (c) =>
                     item.last && c.account === a.id && c.last === item.last,
@@ -335,19 +361,39 @@ function Review({ e }: { e: Evidence }) {
                   : "")
               }
             />
+            {e.available && (
+              <small>
+                {l("Saldo prema banci", "Reported bank balance")}:{" "}
+                {money(e.available.amount, e.available.currency)}
+              </small>
+            )}
+            {crossCurrency && (
+              <p className="out">
+                {l(
+                  "Unesi stvarno zaduženje u valuti izabranog računa sa izvoda banke. Monetra ne pretvara automatski ovaj iznos.",
+                  "Enter the actual debit in the selected account currency from the bank statement. Monetra does not infer the conversion.",
+                )}
+              </p>
+            )}
             <input
+              key={accountId}
               name="amount"
               required
               inputMode="decimal"
               placeholder="Iznos"
-              defaultValue={e.amount ? e.amount / 100 : ""}
+              defaultValue={!crossCurrency && e.amount ? e.amount / 100 : ""}
             />
             <select
               name="account"
               required
-              defaultValue={suggestedAccount(d, e) || ""}
+              value={accountId}
+              onChange={(ev) => selectAccount(ev.target.value)}
             >
-              <option value="">Račun</option>
+              <option value="">
+                {kind === "move"
+                  ? l("Sa računa", "From account")
+                  : l("Račun", "Account")}
+              </option>
               {accounts}
             </select>
             <select
@@ -360,7 +406,11 @@ function Review({ e }: { e: Evidence }) {
               <option value="move">Prenos</option>
             </select>
             {kind === "move" ? (
-              <select required name="to">
+              <select
+                required
+                name="to"
+                defaultValue={e.type === "deposit" ? e.account || "" : ""}
+              >
                 <option value="">Na račun iste valute</option>
                 {accounts}
               </select>
@@ -402,12 +452,8 @@ function Review({ e }: { e: Evidence }) {
               void save((data) => {
                 const x = options(data).events.find((x) => x.id === e.id)!;
                 const linked = data.transactions.find((t) => t.id === id);
-                if (
-                  x.account &&
-                  x.account !== linked?.account &&
-                  x.account !== linked?.transfer?.to
-                )
-                  delete x.available;
+                if (!linked) throw Error("Transaction missing");
+                attachBalance(data, x, linked);
                 x.posted = id;
                 x.state = "matched";
               });
@@ -416,7 +462,12 @@ function Review({ e }: { e: Evidence }) {
             <select required name="link" defaultValue={target?.id || ""}>
               <option value="">Postojeća stavka</option>
               {d.transactions
-                .filter((t) => !e.currency || e.currency === t.currency)
+                .filter(
+                  (t) =>
+                    !e.currency ||
+                    e.currency === t.currency ||
+                    e.available?.currency === t.currency,
+                )
                 .map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.date} {t.description} {money(t.amount, t.currency)}
@@ -580,7 +631,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
     ],
     [
       "alerts",
-      l("Upozorenja o razlikama", "Balance alerts"),
+      l("Obaveštenja i razlike stanja", "Review and balance alerts"),
       s.alerts && s.notifications,
     ],
     ["links", l("Pravila knjiženja", "Posting rules"), !!b?.mappings.length],
@@ -635,6 +686,41 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
               ? new Date(s.lastEvent).toLocaleString()
               : l("Bez događaja", "No events")}
           </small>
+          {(s.smsOn || s.pushOn) && bridge.debitAlerts && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!s.notifyDebit}
+                  onChange={(ev) => {
+                    const enabled = ev.target.checked;
+                    bridge.debitAlerts?.(enabled, preferences.lang);
+                    set({ ...s, notifyDebit: enabled });
+                  }}
+                />
+                {l(
+                  "Obavesti me o transakcijama za proveru",
+                  "Notify me about transactions to review",
+                )}
+              </label>
+              <small>
+                {l(
+                  "Bez iznosa u obaveštenju. U Monetri proveri uplatu, odliv ili kartičnu kupovinu.",
+                  "No amount in the notification. Review the deposit, debit or card purchase in Monetra.",
+                )}
+              </small>
+              {s.notifyDebit && !s.debitAllowed && (
+                <button
+                  onClick={() => bridge.debitAlerts?.(true, preferences.lang)}
+                >
+                  {l(
+                    "Android blokira obaveštenja · proveri dozvolu",
+                    "Notifications blocked · check Android permission",
+                  )}
+                </button>
+              )}
+            </>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -880,43 +966,6 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                           ? l("Zaustavi SMS", "Stop SMS")
                           : l("Uključi SMS", "Start SMS")}
                       </button>
-                      {s.smsOn && bridge.debitAlerts && (
-                        <>
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={!!s.notifyDebit}
-                              onChange={(ev) => {
-                                const enabled = ev.target.checked;
-                                bridge.debitAlerts?.(enabled, preferences.lang);
-                                set({ ...s, notifyDebit: enabled });
-                              }}
-                            />
-                            {l(
-                              "Obavesti me o novim bankarskim porukama",
-                              "Notify me about new bank messages",
-                            )}
-                          </label>
-                          <small>
-                            {l(
-                              "Bez iznosa u obaveštenju. U Monetri proveri uplatu, odliv ili kartičnu kupovinu.",
-                              "No amount in the notification. Review the deposit, debit or card purchase in Monetra.",
-                            )}
-                          </small>
-                          {s.notifyDebit && !s.debitAllowed && (
-                            <button
-                              onClick={() =>
-                                bridge.debitAlerts?.(true, preferences.lang)
-                              }
-                            >
-                              {l(
-                                "Android blokira obaveštenja · proveri dozvolu",
-                                "Notifications blocked · check Android permission",
-                              )}
-                            </button>
-                          )}
-                        </>
-                      )}
                     </>
                   )}
                 </>
@@ -972,8 +1021,8 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                     ) : (
                       <p>
                         {l(
-                          "Nije pronađena podržana aplikacija (Yettel Bank ili BPŠ mBank).",
-                          "No supported app found (Yettel Bank or BPŠ mBank).",
+                          "Nije pronađena podržana bankarska aplikacija.",
+                          "No supported banking app found.",
                         )}
                       </p>
                     )

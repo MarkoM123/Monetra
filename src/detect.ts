@@ -107,6 +107,57 @@ export function detect({ text, time, ...event }: Raw) {
       .replace(/[ \t]+/g, " ")
       .trim(),
     lower = s.toLowerCase();
+  // Exact Intesa receipt; source is independently allowlisted by Android.
+  const intesa =
+    (event.source.startsWith("sms:direct:") ||
+      event.source === "hr.asseco.android.intesa.isbd.bib") &&
+    s
+      .replace(/\s+/g, " ")
+      .match(
+        /^potro[sš]nja po kartici (?:\d{6})?\*{4,6}(\d{4}) iznos (\d+(?:[.,]\d+)*) (RSD|EUR|USD|CHF|GBP) datum (\d{2})\.(\d{2})\.(\d{4}) trgovac (.{1,100}?) raspolo[žz]ivo (-?\d+(?:[.,]\d+)*) (RSD|EUR|USD|CHF|GBP) br\.odobr:\s*(?:\[redacted\]|\d{6,12})[.!]?$/i,
+      );
+  if (intesa) {
+    const [, last, paid, code, dd, mm, yyyy, original, balance, balanceCode] =
+      intesa;
+    const dt = new Date(time);
+    const day = new Date(time - dt.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 10);
+    const date = [yyyy, mm, dd].join("-");
+    const value = amount(paid);
+    const n = /^0(?:[.,]0{1,2})?$/.test(balance)
+      ? 0
+      : amount(balance.replace(/^-/, ""));
+    const currency = currencies.find((c) => c === code.toUpperCase());
+    const bc = currencies.find((c) => c === balanceCode.toUpperCase());
+    const risk =
+      !value ||
+      n === undefined ||
+      !bc ||
+      !validDate(date) ||
+      date !== day ||
+      /\b(?:otp|pin|kod|code|token|lozinka|cvv|cvc|password|odbij\w*|storno|rezerv\w*|refund|naknada|fee|bankomat|atm|transfer|prenos|limit|primer|example|nije)\b|https?:|\[redacted\]|[?]/i.test(
+        original,
+      );
+    return {
+      ...event,
+      time,
+      date: validDate(date) ? date : day,
+      type: "card",
+      amount: value,
+      currency,
+      merchant: canonical(original),
+      original,
+      last,
+      ref: undefined,
+      score: risk ? 60 : 100,
+      risk,
+      available:
+        !risk && bc && n !== undefined
+          ? { currency: bc, amount: balance.startsWith("-") ? -n : n }
+          : undefined,
+    };
+  }
   // Yettel Bank's verified SMS formats, including a dated card receipt with two balances.
   const yettel =
     yettelSource(event.source) || event.source === "rs.yettelbank.app";
