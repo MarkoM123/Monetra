@@ -982,3 +982,37 @@ button {
 [data-masked="true"] input[inputmode="decimal"] {
   -webkit-text-security: disc;
 }
+.arrange [data-block] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 48px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+}
+.arrange [data-block] label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.arrange [data-block] input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.explore {
+  padding: 12px;
+  background: var(--card);
+  border-radius: 16px;
+  margin-bottom: 12px;
+}
+.explore summary,
+.arrange summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.explore .line span {
+  overflow-wrap: anywhere;
+}
+.explore .track {
+  margin-top: 6px;
+}

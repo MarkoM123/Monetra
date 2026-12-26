@@ -1,3 +1,4 @@
+import { MemberField } from "./Household";
 import { useState } from "react";
 import { Amount, Currency, Sheet, categories, useApp, type Editor } from "./ui";
 import {
@@ -26,9 +27,18 @@ function useFinish() {
       open(null);
   };
 }
-export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
+export function Entry({
+  tx,
+  rule: existing,
+  suggestion,
+  kind,
+  initial,
+  account,
+  observed,
+}: Editor) {
   const { d, s, m, l, methods, types, go, open } = useApp(),
     finish = useFinish();
+  const rule = existing || suggestion;
   const old = tx || rule;
   const [type, set] = useState<Tx["type"]>(old?.type || initial || "out"),
     [curr, setCurr] = useState(
@@ -67,7 +77,7 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
         repeat ? l("Ponavljanje", "Schedule") : l("Transakcija", "Transaction")
       }
       remove={
-        old
+        old && !suggestion
           ? () =>
               finish((d) => {
                 if (tx)
@@ -79,7 +89,7 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
       submit={(f) => {
         const date = get(f, "date");
         const item = {
-          id: old?.id || uid(),
+          id: suggestion ? uid() : old?.id || uid(),
           type,
           amount: amount(f),
           currency: currency(f),
@@ -92,6 +102,7 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
             : +get(f, "method"),
           notes: get(f, "notes"),
           tags: get(f, "tags"),
+          member: get(f, "member") || undefined,
           account:
             get(f, "account") ||
             d.cards?.find((c) => c.id === get(f, "card"))?.account ||
@@ -159,7 +170,7 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
                   "Choose a date after the last posting.",
                 ),
               );
-            d.rules = d.rules.filter((x) => x.id !== rule?.id);
+            d.rules = d.rules.filter((x) => x.id !== existing?.id);
             d.rules.push({
               ...item,
               start: date,
@@ -231,6 +242,7 @@ export function Entry({ tx, rule, kind, initial, account, observed }: Editor) {
           </button>
         ))}
       </div>
+      <MemberField value={old?.member} />
       <div className="pair cash">
         <Amount value={old?.amount} />
         <select

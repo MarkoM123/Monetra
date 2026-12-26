@@ -1,3 +1,5 @@
+import { owner } from "./planning";
+import { Suggestions } from "./Planning";
 import { source } from "./overview";
 import { useState } from "react";
 import { ArrowUp, ArrowDown, Plus, PenLine } from "lucide-react";
@@ -59,6 +61,7 @@ export function History({ filter }: { filter: Filter }) {
   const list = (f.all ? d.transactions.slice() : rows(d, m))
     .filter(
       (t) =>
+        (!f.member || owner(d, t) === f.member) &&
         (!f.account ||
           t.account === f.account ||
           t.transfer?.to === f.account) &&
@@ -122,6 +125,17 @@ export function History({ filter }: { filter: Filter }) {
           <option value="">{l("Izabrani mesec", "Selected month")}</option>
           <option value="1">{l("Svi meseci", "All months")}</option>
         </select>
+        {s.members?.length ? (
+          <select aria-label={l("Član", "Member")} {...field("member")}>
+            <option value="">{l("Svi članovi", "All members")}</option>
+            <option value="shared">{l("Zajedničko", "Shared")}</option>
+            {s.members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
         <select {...field("account")}>
           <option value="">{l("Svi računi", "All accounts")}</option>
           {d.accounts.map((a) => (
@@ -402,6 +416,7 @@ export function Rules() {
           "Due entries post when opened. Resuming includes missed dates.",
         )}
       </p>
+      <Suggestions empty />
       {d.rules.map((r) => {
         const expired = r.end && r.next > r.end;
         return (

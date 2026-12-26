@@ -81,3 +81,12 @@ U Android aplikaciji otvori Profil → Snimci ekrana i potvrdi dozvolu. Zaštita
 SR · Nova početna, budžet i brzi unos iz donje trake. Zvono sa istorijom, skrivanje iznosa, opciona biometrija i jasnija provera automatike. Poboljšana obrada bankarskih poruka i prikaz grafikona.
 
 EN · Compact home, monthly budget and quick entry from the navigation bar. Activity inbox, amount masking, optional biometrics and clearer monitoring status. Improved bank message processing and charts.
+
+### Porodični budžet i planiranje
+
+- U **Profil → Porodični budžet** dodaj imena ili nadimke i izaberi člana za svaki račun. Zajednički račun ostavi kao „Zajedničko“. Na primer, dodeli kartični račun Ani, a pri kupovini za Petra izaberi Petra u unosu transakcije. Izričit izbor ima prednost. Promena člana računa menja prikaz i ranijih stavki bez izričitog izbora. Prenosi se ne računaju u prihode ili rashode.
+- Filter člana postoji u transakcijama i analizi. Svi koriste istu lokalnu evidenciju i pristup. Nema odvojenih lozinki, privatnih stavki ni povezivanja više telefona.
+- U **Profil → Prilagodi početnu** pomeraj odeljke strelicama i biraj šta se vidi. Stanje ostaje prikazano. Za procenu do plate podesi dan plate, proveri obaveze i po potrebi unesi rezervu u glavnoj valuti.
+- U ponavljajućim transakcijama proveri moguće pretplate. Tri uzastopna mesečna rashoda za istog člana, račun, opis, valutu i iznos na približno isti dan daju predlog. Proveri datum i sačuvaj pravilo samo ako želiš zakazano knjiženje. Sam predlog ne skida novac.
+- U analizi otvori detaljno poređenje perioda i koristi filtere iznad njega.
+- Pri potvrdi bankarske uplate izaberi priliv i kategoriju prihoda ili prenos za sopstveni novac. Ako je uplata pre datuma početnog stanja, proveri da li je već obuhvaćena tim stanjem. Ne pomeraj datum uplate samo radi knjiženja.
