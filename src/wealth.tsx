@@ -589,8 +589,16 @@ export function Intelligence() {
           />
           <small>
             {l(
-              "Na osnovu dosadašnje potrošnje i zakazanih obaveza.",
-              "Based on spending to date and scheduled payments.",
+              "Dani praćenja · " +
+                r.covered +
+                " · prethodni meseci · " +
+                r.historyMonths +
+                ". Uključene su zakazane obaveze. Veliki izdaci imaju ograničen uticaj na procenu preostalih dana.",
+              "Days tracked · " +
+                r.covered +
+                " · prior months · " +
+                r.historyMonths +
+                ". Includes scheduled bills. Large expenses have limited impact on remaining days.",
             )}
           </small>
         </>

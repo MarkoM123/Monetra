@@ -1,3 +1,4 @@
+import { MonthlyReview } from "./MonthlyReview";
 import { Household } from "./Household";
 import { owner } from "./planning";
 import { Arrange, Blocks, Insights } from "./Planning";
@@ -1456,6 +1457,7 @@ function Analysis() {
         </section>
       ) : null}
       <Context.Provider value={{ ...ctx, d: data }}>
+        <MonthlyReview filtered={Object.values(f).some(Boolean)} />
         <Insights />
         <Dashboard analytics />
       </Context.Provider>
