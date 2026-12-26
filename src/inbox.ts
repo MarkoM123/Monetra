@@ -47,6 +47,93 @@ export function classify(d: Data, e: Evidence) {
         d.cats.find((p) => p.id === c.parent)?.name !== "Putovanja"),
   )?.id;
 }
+export function compatibleFlow(e: Evidence, t: Tx) {
+  if (e.type === "deposit")
+    return (
+      t.type === "in" ||
+      (t.type === "move" &&
+        !!t.transfer &&
+        (!e.account || t.transfer.to === e.account) &&
+        t.transfer.received === e.amount)
+    );
+  if (["debit", "card", "completed", "withdrawal", "fee"].includes(e.type))
+    return t.type !== "in" && (!e.account || e.account === t.account);
+  return true;
+}
+export function transferPair(d: Data, e: Evidence) {
+  const account = (x: Evidence) => x.account || balanceAccount(d, x)?.id;
+  const valid = (x: Evidence) =>
+    !!x.amount &&
+    !!account(x) &&
+    !x.posted &&
+    !x.risk &&
+    x.state === "review" &&
+    x.date <= today() &&
+    d.accounts.some(
+      (a) =>
+        a.id === account(x) &&
+        !a.archived &&
+        a.currency === x.currency &&
+        a.opened <= x.date,
+    );
+  if (!["debit", "deposit"].includes(e.type) || !valid(e)) return;
+  const matches = (x: Evidence) =>
+    d.inbox?.events.filter(
+      (y) =>
+        y.type === (x.type === "debit" ? "deposit" : "debit") &&
+        x.date === y.date &&
+        x.currency === y.currency &&
+        x.amount === y.amount &&
+        account(x) !== account(y) &&
+        Math.abs(x.time - y.time) <= 600000 &&
+        valid(y),
+    ) || [];
+  const all = matches(e);
+  if (all.length !== 1 || matches(all[0]).length !== 1) return;
+  const [from, to] = e.type === "debit" ? [e, all[0]] : [all[0], e];
+  if (
+    d.transactions.some(
+      (t) =>
+        t.date === from.date &&
+        t.currency === from.currency &&
+        t.amount === from.amount &&
+        (t.account === account(from) || t.account === account(to)),
+    )
+  )
+    return;
+  return { from, to, source: account(from)!, destination: account(to)! };
+}
+export function confirmPair(d: Data, id: string, other: string) {
+  const event = d.inbox?.events.find((x) => x.id === id);
+  const pair = event && transferPair(d, event);
+  if (!pair || ![pair.from.id, pair.to.id].includes(other) || id === other)
+    throw Error("Proveri stavke / Review entries");
+  const { from, to } = pair;
+  const tx: Tx = {
+    id: uid(),
+    date: from.date,
+    created: from.time,
+    account: pair.source,
+    type: "move",
+    currency: from.currency!,
+    amount: from.amount!,
+    transfer: { to: pair.destination, received: from.amount! },
+    category: null,
+    method: 3,
+    notes: "",
+    tags: "",
+    description:
+      d.settings.lang === "sr" ? "Prenos između računa" : "Account transfer",
+    auto: null,
+    fx: snapshot(d, from.date),
+  };
+  d.transactions.push(tx);
+  for (const x of [from, to]) {
+    attachBalance(d, x, tx);
+    x.posted = tx.id;
+    x.state = "confirmed";
+  }
+}
 export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
   if (e.posted || ["failed", "pending", "balance"].includes(e.type))
     throw Error("Status");
@@ -61,6 +148,7 @@ export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
       other.id !== e.id &&
       !other.posted &&
       ["review", "unknown"].includes(other.state) &&
+      compatibleFlow(other, t) &&
       other.amount === t.amount &&
       other.currency === t.currency &&
       Math.abs(days(other.date, t.date)) <= 5 &&
@@ -116,10 +204,24 @@ export function incompatibleCard(d: Data, last: string, account: string) {
   );
 }
 export function ingest(d: Data, r: Raw, statementAccount?: string) {
+  if (/[А-Яа-яЂђЈјЉљЊњЋћЏџ]/.test(r.text)) {
+    const letters = "абвгдђежзијклљмнњопрстћуфхцчџш",
+      values =
+        "a b v g d đ e ž z i j k l lj m n nj o p r s t ć u f h c č dž š".split(
+          " ",
+        );
+    r = {
+      ...r,
+      text: r.text.replace(/[а-яђјљњћџ]/giu, (ch) => {
+        const x = values[letters.indexOf(ch.toLowerCase())];
+        return !x ? ch : ch === ch.toUpperCase() ? x.toUpperCase() : x;
+      }),
+    };
+  }
   const sms = r.source.startsWith("sms:");
   if (
     !statementAccount &&
-    /\b(?:otp|pin|kod|code|password|passcode|lozinka|token|cvv|cvc|jednokratn\w*)\b/i.test(
+    /\b(?:otp|pin|kod|code|password|passcode|lozinka|token|cvv|cvc|jednokratn\w*|šifra|sifra|verifikacioni|aktivacioni|3ds|autentifikacij\w*)\b/i.test(
       r.text,
     )
   )
@@ -191,6 +293,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   const prior = b.events.find(
     (x) =>
       x.posted &&
+      (x.type === "deposit") === (e.type === "deposit") &&
       !(separate && x.id === previous.id) &&
       (!e.account || !x.account || e.account === x.account) &&
       ((x.source === e.source &&
@@ -207,6 +310,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   );
   const match = d.transactions.find(
     (t) =>
+      compatibleFlow(e, t) &&
       !(separate && t.id === previous.posted) &&
       t.amount === e.amount &&
       t.currency === e.currency &&

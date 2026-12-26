@@ -10,6 +10,9 @@ import {
   namedBankAccount,
 } from "./reconcile";
 import {
+  compatibleFlow,
+  transferPair,
+  confirmPair,
   suggestedAccount,
   incompatibleCard,
   ingest,
@@ -169,6 +172,7 @@ const eventStates = {
 } as const;
 const types: Record<string, [string, string]> = {
   balance: ["Stanje računa", "Account balance"],
+  fee: ["Bankarska naknada", "Bank fee"],
   debit: ["Odliv", "Debit"],
   deposit: ["Uplata", "Deposit"],
   card: ["Kupovina karticom", "Card purchase"],
@@ -254,6 +258,7 @@ function Review({ e }: { e: Evidence }) {
         ? "in"
         : "out",
   );
+  const pair = transferPair(d, e);
   const target = d.transactions.find((t) => t.id === e.related);
   const [accountId, selectAccount] = useState(suggestedAccount(d, e) || "");
   const account = d.accounts.find((a) => a.id === accountId);
@@ -329,6 +334,42 @@ function Review({ e }: { e: Evidence }) {
           prijavljene prihode.
         </p>
       )}
+      {pair && (
+        <section>
+          <h3>
+            {l(
+              "Mogući prenos između tvojih računa",
+              "Possible transfer between your accounts",
+            )}
+          </h3>
+          <p>
+            {d.accounts.find((a) => a.id === pair.source)?.name} →{" "}
+            {d.accounts.find((a) => a.id === pair.destination)?.name} ·{" "}
+            {money(pair.from.amount!, pair.from.currency)}
+          </p>
+          <button
+            disabled={posting}
+            onClick={() => {
+              if (posting) return;
+              busy(true);
+              void save(
+                (data) =>
+                  confirmPair(
+                    data,
+                    e.id,
+                    e.id === pair.from.id ? pair.to.id : pair.from.id,
+                  ),
+                showError,
+              ).finally(() => busy(false));
+            }}
+          >
+            {l(
+              "Potvrdi jedan prenos bez rashoda",
+              "Confirm one transfer without spending",
+            )}
+          </button>
+        </section>
+      )}
       {target && (
         <p>
           Veza · {target.date} {target.description}{" "}
@@ -365,6 +406,7 @@ function Review({ e }: { e: Evidence }) {
                   (e.related ||
                     d.transactions.some(
                       (t) =>
+                        compatibleFlow(e, t) &&
                         t.account === v("account") &&
                         t.amount ===
                           Number(v("amount").replace(",", ".")) * 100 &&
@@ -501,9 +543,11 @@ function Review({ e }: { e: Evidence }) {
                   e.merchant ||
                   (e.type === "deposit"
                     ? l("Uplata na račun", "Account credit")
-                    : e.type === "debit"
-                      ? l("Odliv sa računa", "Account debit")
-                      : "")
+                    : e.type === "fee"
+                      ? l("Bankarska naknada", "Bank fee")
+                      : e.type === "debit"
+                        ? l("Odliv sa računa", "Account debit")
+                        : "")
                 }
               />
               {e.available && (

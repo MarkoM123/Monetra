@@ -33,8 +33,9 @@ const types = [
   ["repayment", /credit card (payment|repayment)|otplat|izmirenje/],
   ["withdrawal", /withdraw|bankomat|\batm\b|podizanje/],
   ["cardTransfer", /card.to.card|kartice na karticu/],
-  ["transfer", /transfer|prenos|preba[čc]|nalog/],
+  ["transfer", /transfer|prenos|preba[čc]|nalog\b/],
   ["deposit", /deposit|credited|uplata|priliv/],
+  ["fee", /^(?:bankarska )?(?:provizija|naknada|fee)\b/],
   ["balance", /balance|stanje|raspolo[žz]/],
   [
     "card",
@@ -271,7 +272,7 @@ export function detect({ text, time, ...event }: Raw) {
     s
       .replace(/\s+/g, " ")
       .match(
-        /^evidentiran je (?:odliv sa|priliv na) ra[čc]una (?:\[redacted\]|\d{12,22}|[.*Xx]+) u iznosu od (\d+(?:[.,]\d+)*) RSD\.?\s*raspolo[žz]ivo stanje:\s*(-?\d+(?:[.,]\d+)*) RSD\.?$/i,
+        /^evidentiran je (?:odliv sa ra[čc]una|priliv na ra[čc]una?) (?:\[redacted\]|\d{12,22}|[.*Xx]+) u iznosu od (\d+(?:[.,]\d+)*) RSD\.?\s*raspolo[žz]ivo stanje:\s*(-?\d+(?:[.,]\d+)*) RSD\.?$/i,
       );
   if (outflow) {
     const value = amount(outflow[1]),
