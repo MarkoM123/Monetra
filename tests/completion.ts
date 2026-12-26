@@ -143,3 +143,31 @@ test("encrypted folder converges, unchanged devices stay idle, invalid inputs le
   assert.equal(a.d.transactions.length, 1);
   schema.parse(a.d);
 });
+
+import { report } from "../src/ledger";
+test("a one-off spike is counted in full but does not repeat each week", () => {
+  const { d, tx } = fixture();
+  d.transactions = [1, 3, 5, 7, 9].map((i) =>
+    tx("2025-01-0" + i, i === 9 ? 100000 : 100),
+  );
+  const r = report(d, "2025-01", "2025-01-10");
+  assert.equal(r.actual.expense, 100400);
+  assert.equal(r.forecastExpense, 101870);
+});
+test("fees are proposed with an expense category and never posted on their own", () => {
+  const { d } = fixture();
+  const e = ingest(d, {
+    id: uid(),
+    key: uid(),
+    source: "sms:direct:POSTED",
+    time: Date.now(),
+    text: "Bankarska naknada 120,00 RSD. Raspolozivo stanje: 500,00 RSD.",
+  });
+  assert.equal(e?.type, "fee");
+  assert.equal(e?.amount, 12000);
+  assert.equal(
+    d.cats.find((c) => c.id === e?.category)?.name,
+    "Bankarske naknade",
+  );
+  assert.equal(d.transactions.length, 0);
+});

@@ -12,10 +12,12 @@ final class BalanceSignal {
     private static final Pattern POSTED=Pattern.compile("(?iu)^pla[ćc]eno kart\\.br\\. \\*{4}(\\d{4})\\s*[/\\n]+\\s*\\d{1,5} - ([^/\\n]{1,80})\\s*[/\\n]+\\s*([^/\\n]{1,80})\\s*[/\\n]+\\s*RSD (\\d{1,10}(?:\\.\\d{1,2})?)\\s*[/\\n]+\\s*raspolo[žz]ivo:\\s*RSD (-?(?:\\d{1,3}(?:,\\d{3})+|\\d{1,11})(?:\\.\\d{1,2})?)[.!]?\\s*$");
     private static final Pattern YETTEL=Pattern.compile("(?iu)^karticom \\*{4}(\\d{4}),\\s*iznos:\\s*(\\d+(?:[.,]\\d+)*) RSD,\\s*(\\d{2}\\.\\d{2}\\.\\d{4}),\\s*\\d{1,5} - (.{1,100}?)\\s*\\.\\s*trenutno raspolo[žz]ivo:\\s*(-?\\d+(?:[.,]\\d+)*) RSD(?:\\s+(-?\\d+(?:[.,]\\d+)*) EUR)?\\s*[.!]?\\s*$");
     private static final Pattern INCOMING=Pattern.compile("(?iu)^na tvoj teku[ćc]i ra[čc]un je upla[ćc]eno (\\d+(?:[.,]\\d+)*) RSD\\.\\s*trenutno raspolo[žz]ivo stanje je:\\s*(-?\\d+(?:[.,]\\d+)*) RSD[.!]?\\s*$");
+    private static final Pattern BP_CREDIT=Pattern.compile("(?iu)^evidentiran je priliv na ra[čc]una? (?:\\[redacted\\]|[.*Xx]+) u iznosu od (\\d+(?:[.,]\\d+)*) RSD\\.? raspolo[žz]ivo stanje:\\s*(-?\\d+(?:[.,]\\d+)*) RSD[.!]?$");
     private static final Pattern BP_DEBIT=Pattern.compile("(?iu)^evidentiran je odliv sa ra[čc]una(?:\\s+[^\\n]{0,70}?)?\\s+u iznosu od (\\d+(?:[.,]\\d+)*) (?:RSD|dinara|din)\\.?\\s*(?:trenutno )?raspolo[žz]ivo(?: stanje)?\\s*(?:je\\s*)?[:=]?\\s*(-?\\d+(?:[.,]\\d+)*) (?:RSD|dinara|din)[.!]?\\s*$");
     private static final Pattern ONLY_BALANCE=Pattern.compile("(?iu)^(?:trenutno )?(?:raspolo[žz]ivo(?: stanje)?|stanje)\\s*(?:je\\s*)?[:=]?\\s*(-?\\d+(?:[.,]\\d+)*) (?:RSD|DIN)(?:\\s+-?\\d+(?:[.,]\\d+)* EUR)?\\s*[.!]?\\s*$");
     private static long localizedMinor(String s){
-        if(s.matches("-?\\d{1,3}(\\.\\d{3})+,\\d{1,2}"))s=s.replace(".","");
+        if(s.matches("-?[1-9]\\d{0,2}(\\.\\d{3})+"))s=s.replace(".","");
+        else if(s.matches("-?\\d{1,3}(\\.\\d{3})+,\\d{1,2}"))s=s.replace(".","");
         else if(s.matches("-?\\d{1,3}(,\\d{3})+\\.\\d{1,2}"))s=s.replace(",","");
         else if(!s.matches("-?\\d{1,11}([.,]\\d{1,2})?"))throw new NumberFormatException();
         long n=minor(s);
@@ -31,6 +33,10 @@ final class BalanceSignal {
         // An account-level receipt normally does not identify a card. Negative paid means incoming funds.
         Matcher incoming=INCOMING.matcher(normalized), outgoing=BP_DEBIT.matcher(normalized), only=ONLY_BALANCE.matcher(normalized);
         try{
+            Matcher credit=BP_CREDIT.matcher(normalized);
+            if(credit.matches()){
+                long paid=localizedMinor(credit.group(1));return paid>0?new BalanceSignal("",-paid,localizedMinor(credit.group(2))):null;
+            }
             if(incoming.matches()){
                 long paid=localizedMinor(incoming.group(1));return paid>0?new BalanceSignal("",-paid,localizedMinor(incoming.group(2))):null;
             }

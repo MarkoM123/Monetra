@@ -11,6 +11,14 @@ with sync_playwright() as p:
       const s={play:true,sms:'direct',apps:[],days:7,on:false,connected:true,granted:false,notifications:true};
       window.MonetraNative={isPlay:()=>true,privacy:()=>{}};
       Object.assign(s,JSON.parse(sessionStorage.nativeState||'{}'))
+      window.FamilyFolder={
+        choose:()=>window.familyReply("choose","ok"),
+        stop:()=>document.documentElement.dataset.disconnected="yes",
+        exchange:(id,prefix,suffix,body)=>{
+          if(body){window.outgoing=body;document.documentElement.dataset.published="yes"}
+          window.familyReply(id,body?"ok":"[]")
+        }
+      }
       window.events=[];
       window.BankInbox={
         status:()=>JSON.stringify(s),
@@ -219,5 +227,20 @@ with sync_playwright() as p:
     expect(sync).to_contain_text('3.000')
     expect(sync.locator('[name=password]')).to_have_value('')
     expect(t.locator('[data-block=daily] input')).not_to_be_checked()
+    # Simulate the bridge in memory after the browser ledger was opened.
+    t.evaluate("""() => {
+      const secrets=new Map()
+      window.LedgerVault={seal:(label,value)=>{
+        const id=crypto.randomUUID();secrets.set(id,value);return id
+      },open:(label,token)=>secrets.get(token)}
+    }""")
+    sync.locator('[name=proof]').set_input_files({"name":"family.json","mimeType":"application/json","buffer":t.evaluate("window.familyFile").encode()})
+    sync.locator('[name=pass]').fill("example-passphrase")
+    sync.get_by_text("Dozvoli razmenu i izaberi folder",exact=True).click()
+    expect(t.locator("html")).to_have_attribute("data-published","yes",timeout=16000)
+    assert t.evaluate("JSON.parse(atob(window.outgoing)).format==='monetra-encrypted' && !localStorage.getItem('family-folder-v1').includes('example-passphrase')")
+    sync.get_by_text("Isključi razmenu",exact=True).click()
+    expect(t.locator("html")).to_have_attribute("data-disconnected","yes")
+    assert t.evaluate("localStorage.getItem('family-folder-v1')===null")
     assert not errors,errors
     b.close()

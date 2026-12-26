@@ -259,7 +259,13 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     e.currency = "RSD";
     e.score += 20;
   }
-  e.category = classify(d, e);
+  e.category =
+    e.type === "fee"
+      ? d.cats.find(
+          (c) =>
+            !c.archived && c.type === "out" && c.name === "Bankarske naknade",
+        )?.id
+      : classify(d, e);
   const a = d.accounts.find(
     (x) =>
       x.id === e.account &&
