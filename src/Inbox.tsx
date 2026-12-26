@@ -657,6 +657,16 @@ function Review({ e }: { e: Evidence }) {
 }
 function BalanceReview({ reset }: { reset: () => void }) {
   const { d, money, save, l, date } = useApp();
+  const postedReviews = (d.inbox?.events || []).filter(
+    (e) =>
+      /^sms:direct:posted$/i.test(e.source) &&
+      !e.posted &&
+      e.state === "review" &&
+      ["debit", "card"].includes(e.type) &&
+      e.amount &&
+      e.currency &&
+      !e.risk,
+  );
   const checks = balanceChecks(d);
   const pending = pendingBalanceChecks(d).filter(
     (p) =>
@@ -672,9 +682,59 @@ function BalanceReview({ reset }: { reset: () => void }) {
         ["review", "unknown", "duplicate"].includes(e.state)) &&
       !balanceAccount(d, e),
   );
-  if (!checks.length && !pending.length && !unresolved.length) return null;
+  if (
+    !postedReviews.length &&
+    !checks.length &&
+    !pending.length &&
+    !unresolved.length
+  )
+    return null;
   return (
     <section>
+      {postedReviews.length > 0 && (
+        <>
+          <h2>{l("Poštanska štedionica · za potvrdu", "BPŠ · for review")}</h2>
+          {postedReviews.slice(0, 5).map((e) => (
+            <div key={e.id}>
+              <strong>
+                {e.merchant || l("Odliv sa računa", "Account debit")} ·{" "}
+                {money(e.amount!, e.currency!)}
+              </strong>
+              <small>
+                {date(e.date)} ·{" "}
+                {d.accounts.find((a) => a.id === suggestedAccount(d, e))
+                  ?.name || l("Izaberi račun", "Select account")}
+              </small>
+              {e.type === "debit" && (
+                <small>
+                  {l(
+                    "Banka nije navela trgovca. Izaberi trošak ili prenos pre korekcije salda.",
+                    "No merchant reported. Choose expense or transfer before adjusting the balance.",
+                  )}
+                </small>
+              )}
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  reset();
+                  requestAnimationFrame(() => {
+                    const el = document.getElementById(
+                      "receipt-" + e.id,
+                    ) as HTMLDetailsElement | null;
+                    if (el) {
+                      el.open = true;
+                      el.scrollIntoView({ block: "start" });
+                    }
+                  });
+                }}
+              >
+                {l("Trošak ili prenos", "Expense or transfer")}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
       <h2>{l("Provera stanja", "Balance check")}</h2>
       {pending.map((p) => (
         <div key={p.event.id}>
@@ -700,24 +760,28 @@ function BalanceReview({ reset }: { reset: () => void }) {
             bank={p.bank}
             ledger={p.ledger}
           />
-          {p.event.type !== "balance" && (
-            <button
-              onClick={() => {
-                reset();
-                const el = document.getElementById(
-                  "receipt-" + p.event.id,
-                ) as HTMLDetailsElement | null;
-                if (el) {
-                  el.open = true;
-                  requestAnimationFrame(() =>
-                    el.scrollIntoView({ block: "start" }),
-                  );
-                }
-              }}
-            >
-              {l("Knjiži ili poveži transakciju", "Post or match transaction")}
-            </button>
-          )}
+          {p.event.type !== "balance" &&
+            !postedReviews.some((e) => e.id === p.event.id) && (
+              <button
+                onClick={() => {
+                  reset();
+                  const el = document.getElementById(
+                    "receipt-" + p.event.id,
+                  ) as HTMLDetailsElement | null;
+                  if (el) {
+                    el.open = true;
+                    requestAnimationFrame(() =>
+                      el.scrollIntoView({ block: "start" }),
+                    );
+                  }
+                }}
+              >
+                {l(
+                  "Knjiži ili poveži transakciju",
+                  "Post or match transaction",
+                )}
+              </button>
+            )}
         </div>
       ))}
       {unresolved.slice(0, 10).map((e) => (
@@ -1671,7 +1735,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
             </select>
             {b?.events.map((e) => (
               <div hidden={!!filter && filter !== e.state} key={e.id}>
-                <Review e={e} />
+                <Review key={e.id + "-" + (e.account || "")} e={e} />
               </div>
             ))}
             <button

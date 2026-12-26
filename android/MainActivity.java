@@ -119,7 +119,32 @@ public final class MainActivity extends Activity {
             });
         }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);}
+    private final android.os.Handler captureTimer=new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean resumed;
+    private final Runnable protectScreen=()->getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
     public final class Documents {
+        @JavascriptInterface public void screenshotMode(String lang){
+            runOnUiThread(()->{
+                if(!resumed || isFinishing() || isDestroyed())return;
+                boolean sr="sr".equals(lang);
+                boolean secure=(getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0;
+                if(!secure){
+                    captureTimer.removeCallbacks(protectScreen);protectScreen.run();
+                    Toast.makeText(MainActivity.this,sr?"Zaštita uključena":"Screen protected",Toast.LENGTH_SHORT).show();return;
+                }
+                new android.app.AlertDialog.Builder(MainActivity.this)
+                    .setTitle(sr?"Dozvoli snimke na 5 minuta?":"Allow screenshots for 5 minutes?")
+                    .setMessage(sr?"Snimci i deljenje ekrana mogu otkriti finansijske podatke. Zaštita se vraća kada napustiš aplikaciju ili posle 5 minuta. Ponovi ovu radnju da je odmah vratiš.":"Screenshots and sharing may expose financial data. Protection returns on leaving the app or after 5 minutes. Tap again to restore it immediately.")
+                    .setNegativeButton(android.R.string.cancel,null)
+                    .setPositiveButton(sr?"Dozvoli":"Allow",(dialog,which)->{
+                        if(!resumed || isFinishing() || isDestroyed())return;
+                        captureTimer.removeCallbacks(protectScreen);
+                        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+                        captureTimer.postDelayed(protectScreen,300000L);
+                        Toast.makeText(MainActivity.this,sr?"Snimci su omogućeni":"Screenshots enabled",Toast.LENGTH_SHORT).show();
+                    }).show();
+            });
+        }
         @JavascriptInterface public String buildInfo(){
             try(BufferedReader br=new BufferedReader(new InputStreamReader(getAssets().open("build.txt")))){
                 android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
@@ -177,8 +202,9 @@ public final class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onResume(){super.onResume(); Distribution.resume(this);}
+    @Override protected void onResume(){super.onResume(); resumed=true; Distribution.resume(this);}
     @Override protected void onPause() {
+        resumed=false; captureTimer.removeCallbacks(protectScreen); protectScreen.run();
         if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('monetra-background'))", null);
         super.onPause();
     }

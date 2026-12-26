@@ -8,6 +8,8 @@ public class BalanceSignalTest {
         BalanceSignal b=BalanceSignal.parse(posted);
         if(b==null||b.amount!=32996||b.bank!=1234567||!b.last.equals("0000")||!b.mismatch(1300000,0)||b.mismatch(1267563,0))throw new AssertionError("POSTED reconciliation");
         if(BalanceSignal.parse(posted.replace("MAXI","BANKOMAT"))!=null)throw new AssertionError("POSTED ATM");
+        BalanceSignal debitExample=BalanceSignal.parse("Evidentiran je odliv sa racuna\n[redacted] u iznosu od 123.456,00 RSD.\nRaspolozivo stanje:\n345.678,90 RSD.");
+        if(debitExample==null||debitExample.bank!=34567890L||debitExample.amount!=12345600L||!debitExample.last.isEmpty())throw new AssertionError("Account debit with grouped amount");
         String date=java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.uuuu"));
         String yettel="Karticom ****9876, iznos: 1,234.56 RSD, "+date+", 214 - TEMPO 001 BEOGRAD . Trenutno raspolozivo: 8.765,44 RSD 0,00 EUR .";
         BalanceSignal y=BalanceSignal.parse(yettel);

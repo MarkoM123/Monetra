@@ -27,7 +27,8 @@ final class LocalAlerts {
             Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.SMS_REVIEW")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent open=PendingIntent.getActivity(c,1,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-            n.notify(DEBIT,1,new Notification.Builder(c,DEBIT).setSmallIcon(android.R.drawable.ic_dialog_info)
+            n.notify(DEBIT,1,new Notification.Builder(c,DEBIT).setSmallIcon(R.drawable.monetra_notice).setColor(0xff08634f)
+                .setLargeIcon(android.graphics.drawable.Icon.createWithResource(c,R.drawable.icon))
                 .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(open)
                 .setContentTitle("Monetra").setContentText(test?(sr?"Probno obaveštenje Monetre.":"Monetra test notification."):(sr?"Stigla je bankarska transakcija. Otvorite Monetru za pregled.":"Bank transaction received. Open Monetra to review.")).build());
             diagnose(c,"sent");
@@ -61,7 +62,8 @@ final class LocalAlerts {
         Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.REVIEW").putExtra("account",id)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent open=PendingIntent.getActivity(c,id.hashCode(),i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        n.notify(id.hashCode(),new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+        n.notify(id.hashCode(),new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.monetra_notice).setColor(0xff08634f)
+                .setLargeIcon(android.graphics.drawable.Icon.createWithResource(c,R.drawable.icon))
             .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(open)
             .setContentTitle(sr?"Monetra · Proverite stanje":"Monetra · Check your balance")
             .setContentText(sr?"Moguće neslaganje. Pregledajte transakcije.":"Possible discrepancy. Review transactions.").build());
@@ -87,7 +89,7 @@ final class LocalAlerts {
             boolean ambiguous=false, fallbackAmbiguous=false;
             for(int j=0;j<rows.length();j++){
                 JSONObject row=rows.getJSONObject(j);
-                if(!(row.getString("source").equals(source)||PlayCapturePolicy.yettelSource(source)&&PlayCapturePolicy.yettelSource(row.getString("source"))))continue;
+                if(!(row.getString("source").equals(source)||(source.equalsIgnoreCase("sms:direct:POSTED")&&row.getString("source").equalsIgnoreCase(source))||PlayCapturePolicy.yettelSource(source)&&PlayCapturePolicy.yettelSource(row.getString("source"))))continue;
                 if(row.getString("last").equals(s.last)){
                     if(found!=null&&!found.getString("account").equals(row.getString("account")))ambiguous=true;
                     else found=row;

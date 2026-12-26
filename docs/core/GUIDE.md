@@ -62,3 +62,8 @@ Otvori račun ili Pregled događaja. Ako banka nije povezana, izaberi račun u v
 Primer sa izmišljenim iznosima — Monetra 2.000 RSD, banka 1.900 RSD. Uz razlog „Pogrešan početni saldo“ potvrđuješ −100 RSD. Za brisanje pojedinačne poruke otvori je i izaberi „Obriši događaj“. Gubi se podatak o izvoru te poruke i njena provera, a knjiženja i korekcije ostaju.
 
 U pravilima izaberi izvor i račun. Za poruke o uplati na račun ostavi polje kartice prazno. Za kartične kupovine unesi poslednje četiri cifre. Sačuvaj pravila. Android pristup, saglasnost u Monetri i izbor instalirane podržane aplikacije su odvojeni. Praćenje uključi tek za željenu banku.
+
+### POSTED i snimci ekrana
+Poruka „Evidentiran je odliv“ može biti prenos ili trošak. U pregledu bankarskih događaja izaberi „Trošak ili prenos“, proveri već upisan iznos i račun, odaberi kategoriju ili odredište prenosa i potvrdi. Ako je prenos već unet, poveži ga sa postojećom stavkom. Kartična poruka „Plaćeno kart.br.“ može se automatski knjižiti uz sačuvano pravilo za karticu, uključenu automatiku i prepoznatu kategoriju.
+
+U Android aplikaciji otvori Profil → Snimci ekrana i potvrdi dozvolu. Zaštita se vraća pri napuštanju aplikacije, ponovnim dodirom opcije ili nakon pet minuta. Dok je zaštita isključena moguće je i snimanje ili deljenje ekrana. Ne snimaj PIN ili stvarne bankarske podatke. Pre deljenja sakrij identifikatore i iznose.

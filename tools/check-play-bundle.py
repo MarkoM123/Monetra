@@ -21,6 +21,7 @@ assert components["BankSmsReceiver"].find("intent-filter/action").get(NS+"name")
 assert {i.get(NS+"name") for i in root.findall("queries/package")} == {"rs.yettelbank.app","rs.asseco.android.ae.bps","hr.asseco.android.intesa.isbd.bib","rs.Raiffeisen.mobile","hr.asseco.android.jimba.mUCI.rs","eu.newfrontier.iBanking.mobile.AIK.Retail","hr.asseco.android.jimba.KomBank","eu.newfrontier.iBanking.mobile.SOG.Retail"}
 with zipfile.ZipFile(sys.argv[1]) as z:
     names = z.namelist()
+    assert "base/res/drawable/monetra_notice.xml" in names, "missing Monetra notification icon"
     assert "base/manifest/AndroidManifest.xml" in names
     for name in ("policy-en.txt","policy-sr.txt","privacy.html","index.html"):
         assert "base/assets/"+name in names, name

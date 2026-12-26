@@ -16,6 +16,8 @@ umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work"/{res/drawable-nodpi,res/xml,classes,base/dex,base/manifest}
+mkdir -p "$work/res/drawable" "$work/gen"
+cp android/play/monetra_notice.xml "$work/res/drawable/"
 cp android/extraction.xml "$work/res/xml/"
 cp public/512.png "$work/res/drawable-nodpi/icon.png"
 cp -R dist "$work/assets"
@@ -23,7 +25,7 @@ echo "Full · $(date -u +%FT%TZ) · ${GITHUB_SHA:-local}" > "$work/assets/build.
 rm -f "$work/assets/release.der" "$work/assets/sw.js" "$work/assets/play-channel.txt"
 python3 tools/render-play-privacy.py --check --assets "$work/assets"
 "$tools/aapt2" compile --dir "$work/res" -o "$work/resources.zip"
-"$tools/aapt2" link --proto-format -o "$work/proto.apk" -I "$platform" \
+"$tools/aapt2" link --java "$work/gen" --proto-format -o "$work/proto.apk" -I "$platform" \
   --manifest android/play/AndroidManifest.xml --version-code "$code" \
   --version-name "${VERSION_NAME:-1.3.$code}" -A "$work/assets" "$work/resources.zip"
 unzip -q "$work/proto.apk" -d "$work/base"
@@ -31,7 +33,7 @@ mv "$work/base/AndroidManifest.xml" "$work/base/manifest/AndroidManifest.xml"
 rm -rf "$work/base/META-INF"
 # Compile only Play's distribution class. Direct installer and Release parser are excluded.
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform:$tools/core-lambda-stubs.jar" \
-  -d "$work/classes" android/MainActivity.java android/Vault.java android/play/*.java
+  -d "$work/classes" "$work/gen/rs/monetra/personal/R.java" android/MainActivity.java android/Vault.java android/play/*.java
 "$tools/d8" --min-api 26 --lib "$platform" --output "$work/base/dex" "$work"/classes/rs/monetra/personal/*.class
 (cd "$work/base" && zip -q -r "$work/base.zip" .)
 mkdir -p out-play

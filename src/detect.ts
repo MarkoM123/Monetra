@@ -77,7 +77,11 @@ export function yettelSource(source: string) {
   );
 }
 export function sameBankSource(a: string, b: string) {
-  return a === b || (yettelSource(a) && yettelSource(b));
+  return (
+    a === b ||
+    (yettelSource(a) && yettelSource(b)) ||
+    (/^sms:direct:posted$/i.test(a) && /^sms:direct:posted$/i.test(b))
+  );
 }
 function yettelBalances(text: string, code: string) {
   const fields = [...text.matchAll(/(-?\d+(?:[.,]\d+)*)\s+(RSD|EUR)\b/gi)];
@@ -250,6 +254,43 @@ export function detect({ text, time, ...event }: Raw) {
   // Android masks the six-digit prefix before storage. Raw synthetic previews are accepted too.
   const postedSource = /^sms:direct:posted$/i.test(event.source);
   const bankPush = event.source === "rs.asseco.android.ae.bps";
+  // A BPŠ account debit has no merchant or card identity. Preserve that distinction.
+  const outflow =
+    (postedSource || bankPush) &&
+    s
+      .replace(/\s+/g, " ")
+      .match(
+        /^evidentiran je odliv sa ra[čc]una (?:\[redacted\]|\d{12,22}|[.*Xx]+) u iznosu od (\d+(?:[.,]\d+)*) RSD\.?\s*raspolo[žz]ivo stanje:\s*(-?\d+(?:[.,]\d+)*) RSD\.?$/i,
+      );
+  if (outflow) {
+    const value = amount(outflow[1]),
+      balance = outflow[2].replace(/^-/, "");
+    const actual = /^0(?:[.,]0{1,2})?$/.test(balance) ? 0 : amount(balance);
+    const dt = new Date(time);
+    return {
+      ...event,
+      time,
+      date: new Date(time - dt.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 10),
+      type: "debit",
+      currency: "RSD" as const,
+      amount: value,
+      merchant: "",
+      original: "",
+      last: undefined,
+      ref: undefined,
+      risk: !value || actual === undefined,
+      score: 60,
+      available:
+        !value || actual === undefined
+          ? undefined
+          : {
+              currency: "RSD" as const,
+              amount: outflow[2].startsWith("-") ? -actual : actual,
+            },
+    };
+  }
   const posted =
     (postedSource || bankPush) &&
     s.match(
