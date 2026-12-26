@@ -1,3 +1,4 @@
+import { MemberField } from "./Household";
 import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
 import { Line, Transactions, useApp } from "./ui";
@@ -14,6 +15,7 @@ import {
   ingest,
   options,
   book,
+  checkPosting,
   attachBalance,
 } from "./inbox";
 import { type Evidence, type Tx, uid } from "./model";
@@ -243,6 +245,8 @@ function Review({ e }: { e: Evidence }) {
   const move = ["withdrawal", "repayment", "transfer", "cardTransfer"].includes(
     e.type,
   );
+  const [error, showError] = useState("");
+  const [posting, busy] = useState(false);
   const [kind, set] = useState<Tx["type"]>(
     move
       ? "move"
@@ -351,8 +355,10 @@ function Review({ e }: { e: Evidence }) {
         e.type !== "balance" && (
           <>
             <form
+              onChange={() => showError("")}
               onSubmit={(ev) => {
                 ev.preventDefault();
+                if (posting) return;
                 const f = new FormData(ev.currentTarget),
                   v = (k: string) => String(f.get(k) || "");
                 if (
@@ -367,6 +373,8 @@ function Review({ e }: { e: Evidence }) {
                   !confirm("Moguće dupliranje. Knjižiti zasebno?")
                 )
                   return;
+                showError("");
+                busy(true);
                 void save((data) => {
                   const b = options(data),
                     item = b.events.find((x) => x.id === e.id)!,
@@ -375,6 +383,22 @@ function Review({ e }: { e: Evidence }) {
                     amount = parseMoney(v("amount")),
                     category = v("category"),
                     merchant = v("merchant").trim();
+                  if (!item || item.posted)
+                    throw Error(
+                      l(
+                        "Događaj je već obrađen ili uklonjen.",
+                        "Event already processed or removed.",
+                      ),
+                    );
+                  if (!a || a.archived)
+                    throw Error(
+                      l("Izaberi aktivan račun.", "Choose an active account."),
+                    );
+                  if (!merchant)
+                    throw Error(
+                      l("Unesi opis transakcije.", "Provide a description."),
+                    );
+                  checkPosting(data, kind, date, a.id, v("to"), category);
                   if (v("rememberAccount") && item.source !== "statement") {
                     const linkAccount =
                       kind === "move" && item.type === "deposit"
@@ -426,6 +450,7 @@ function Review({ e }: { e: Evidence }) {
                       item.last && c.account === a.id && c.last === item.last,
                   );
                   book(data, item, {
+                    member: v("member") || undefined,
                     cardId: cards?.length === 1 ? cards[0].id : undefined,
                     id: uid(),
                     type: kind,
@@ -444,7 +469,7 @@ function Review({ e }: { e: Evidence }) {
                             : 1,
                     auto: null,
                     amount,
-                    created: Date.now(),
+                    created: item.time,
                     account: a.id,
                     currency: a.currency,
                     fx: snapshot(data, date),
@@ -463,7 +488,7 @@ function Review({ e }: { e: Evidence }) {
                       throw Error("Proverite postojeće pravilo ili naziv");
                     b.rules.push({ alias, merchant, category });
                   }
-                });
+                }, showError).finally(() => busy(false));
               }}
             >
               <input name="date" type="date" defaultValue={e.date} required />
@@ -474,9 +499,11 @@ function Review({ e }: { e: Evidence }) {
                 placeholder="Opis"
                 defaultValue={
                   e.merchant ||
-                  (e.type === "debit"
-                    ? l("Odliv sa računa", "Account debit")
-                    : "")
+                  (e.type === "deposit"
+                    ? l("Uplata na račun", "Account credit")
+                    : e.type === "debit"
+                      ? l("Odliv sa računa", "Account debit")
+                      : "")
                 }
               />
               {e.available && (
@@ -501,6 +528,7 @@ function Review({ e }: { e: Evidence }) {
                 placeholder="Iznos"
                 defaultValue={!crossCurrency && e.amount ? e.amount / 100 : ""}
               />
+              <MemberField />
               <select
                 name="account"
                 required
@@ -539,7 +567,14 @@ function Review({ e }: { e: Evidence }) {
                   key={kind}
                   name="category"
                   required
-                  defaultValue={e.category || ""}
+                  defaultValue={
+                    d.cats.some(
+                      (c) =>
+                        c.id === e.category && c.type === kind && !c.archived,
+                    )
+                      ? e.category
+                      : ""
+                  }
                 >
                   <option value="">Kategorija</option>
                   {d.cats
@@ -568,7 +603,14 @@ function Review({ e }: { e: Evidence }) {
                       )}
                 </label>
               )}
-              <button>Potvrdi knjiženje</button>
+              {error && (
+                <p className="out" role="alert">
+                  {error}
+                </p>
+              )}
+              <button disabled={posting}>
+                {l("Potvrdi knjiženje", "Confirm posting")}
+              </button>
             </form>
             <form
               onSubmit={(ev) => {

@@ -313,3 +313,39 @@ export function suggestedAccount(d: Data, e: Evidence) {
         a.currency === e.available?.currency),
   )?.id;
 }
+
+export function checkPosting(
+  d: Data,
+  kind: Tx["type"],
+  date: string,
+  account: string,
+  to: string,
+  category: string,
+) {
+  const l = (sr: string, en: string) => (d.settings.lang === "sr" ? sr : en);
+  for (const id of kind === "move" ? [account, to] : [account]) {
+    const a = d.accounts.find((x) => x.id === id && !x.archived);
+    if (!a)
+      throw Error(l("Izaberi aktivan račun.", "Choose an active account."));
+    if (date < a.opened)
+      throw Error(
+        l(
+          "Datum je pre početnog stanja računa (" +
+            a.opened +
+            "). Proveri datum i račun. Ako je uplata već u početnom stanju, nemoj je ponovo knjižiti.",
+          "Date precedes the opening balance (" +
+            a.opened +
+            "). Check the date and account. Do not post again if included in the opening balance.",
+        ),
+      );
+  }
+  if (
+    kind !== "move" &&
+    !d.cats.some((c) => c.id === category && !c.archived && c.type === kind)
+  )
+    throw Error(
+      kind === "in"
+        ? l("Izaberi kategoriju prihoda.", "Choose an income category.")
+        : l("Izaberi kategoriju troška.", "Choose an expense category."),
+    );
+}
