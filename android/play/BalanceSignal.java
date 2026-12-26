@@ -13,7 +13,7 @@ final class BalanceSignal {
     private static final Pattern YETTEL=Pattern.compile("(?iu)^karticom \\*{4}(\\d{4}),\\s*iznos:\\s*(\\d+(?:[.,]\\d+)*) RSD,\\s*(\\d{2}\\.\\d{2}\\.\\d{4}),\\s*\\d{1,5} - (.{1,100}?)\\s*\\.\\s*trenutno raspolo[žz]ivo:\\s*(-?\\d+(?:[.,]\\d+)*) RSD(?:\\s+(-?\\d+(?:[.,]\\d+)*) EUR)?\\s*[.!]?\\s*$");
     private static final Pattern INCOMING=Pattern.compile("(?iu)^na tvoj teku[ćc]i ra[čc]un je upla[ćc]eno (\\d+(?:[.,]\\d+)*) RSD\\.\\s*trenutno raspolo[žz]ivo stanje je:\\s*(-?\\d+(?:[.,]\\d+)*) RSD[.!]?\\s*$");
     private static final Pattern BP_DEBIT=Pattern.compile("(?iu)^evidentiran je odliv sa ra[čc]una(?:\\s+[^\\n]{0,70}?)?\\s+u iznosu od (\\d+(?:[.,]\\d+)*) (?:RSD|dinara|din)\\.?\\s*(?:trenutno )?raspolo[žz]ivo(?: stanje)?\\s*(?:je\\s*)?[:=]?\\s*(-?\\d+(?:[.,]\\d+)*) (?:RSD|dinara|din)[.!]?\\s*$");
-    private static final Pattern ONLY_BALANCE=Pattern.compile("(?iu)^(?:trenutno )?(?:raspolo[žz]ivo(?: stanje)?|stanje)\\s*(?:je\\s*)?[:=]?\\s*(-?\\d+(?:[.,]\\d+)*) (?:RSD|DIN)[.!]?\\s*$");
+    private static final Pattern ONLY_BALANCE=Pattern.compile("(?iu)^(?:trenutno )?(?:raspolo[žz]ivo(?: stanje)?|stanje)\\s*(?:je\\s*)?[:=]?\\s*(-?\\d+(?:[.,]\\d+)*) (?:RSD|DIN)(?:\\s+-?\\d+(?:[.,]\\d+)* EUR)?\\s*[.!]?\\s*$");
     private static long localizedMinor(String s){
         if(s.matches("-?\\d{1,3}(\\.\\d{3})+,\\d{1,2}"))s=s.replace(".","");
         else if(s.matches("-?\\d{1,3}(,\\d{3})+\\.\\d{1,2}"))s=s.replace(",","");

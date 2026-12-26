@@ -18,6 +18,7 @@ public final class PlayCapturePolicyTest {
         expect(PlayCapturePolicy.selectedSms("sms:direct:pоsted",bps)==null,"non ASCII lookalike");
         expect(PlayCapturePolicy.accountDebit(PlayCapturePolicy.sanitize("Evidentiran je odliv sa racuna ............ u iznosu od 700 dinara")),"posted account debit");
         expect(!PlayCapturePolicy.accountDebit(PlayCapturePolicy.sanitize("PIN 1234 Evidentiran je odliv sa racuna u iznosu od 700 dinara")),"no sensitive notification");
+        expect(PlayCapturePolicy.sanitize("Trenutno raspolozivo: 1.234,56 RSD 0,00 EUR .")!=null,"balance-only SMS");
         String sms=PlayCapturePolicy.smsSource(" YettelBank ");
         expect("sms:direct:YettelBank".equals(sms),"normalization");
         expect(PlayCapturePolicy.validSmsSource(sms),"exact selected sender");

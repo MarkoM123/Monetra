@@ -10,6 +10,7 @@ import {
 import { uid } from "../src/model";
 import { book, ingest, options, previewMessage } from "../src/inbox";
 import {
+  confirmDifference,
   readAvailable,
   balanceChecks,
   pendingBalanceChecks,
@@ -246,5 +247,47 @@ test("Unknown card and multiple bank accounts do not silently assign reported ba
   })!;
   assert.equal(e.available?.amount, 900000);
   assert.equal(pendingBalanceChecks(d).length, 0);
+  assert.equal(d.transactions.length, 0);
+});
+test("Two bank balances remain independent; confirm once with reason, no invented spending", () => {
+  const { d, a } = setup();
+  a.name = "Jetel banka";
+  a.opening = 200000;
+  const second = {
+    ...a,
+    id: uid(),
+    default: false,
+    name: "Poštanska",
+    opening: 300000,
+  };
+  d.accounts.push(second);
+  const r = ingest(d, {
+    ...raw("Trenutno raspolozivo: 1.234,56 RSD 0,00 EUR ."),
+    source: "sms:direct:Yettel.Bank",
+  })!;
+  ingest(d, { ...raw("Raspolozivo: 3456 RSD"), source: "sms:direct:POSTED" });
+  assert.equal(pendingBalanceChecks(d).length, 2);
+  const apply = (reason: string) =>
+    confirmDifference(d, r.id, a.id, 123456, 200000, reason);
+  assert.throws(() => apply(" "));
+  apply("Početno stanje");
+  assert.throws(() => apply("ponovo"));
+  assert.equal(accountBalance(d, a), 123456);
+  assert.equal(accountBalance(d, second), 300000);
+  assert.equal(d.transactions.length, 0);
+  assert.equal(a.checks?.[0].reason, "Početno stanje");
+  assert.equal(balanceChecks(d)[0].difference, 0);
+  assert.equal(pendingBalanceChecks(d).length, 1);
+});
+test("Unlinked Yettel card suggests only a unique named bank and does not auto-post", () => {
+  const { d, a } = setup();
+  a.name = "Yettel Bank";
+  ingest(d, {
+    ...raw(
+      "Karticom ****6521 iznos 338 RSD Maxi trenutno raspolozivo 7400 RSD",
+    ),
+    source: "sms:direct:Yettel.Bank",
+  });
+  assert.equal(pendingBalanceChecks(d)[0].account.id, a.id);
   assert.equal(d.transactions.length, 0);
 });

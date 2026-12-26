@@ -161,6 +161,36 @@ export function detect({ text, time, ...event }: Raw) {
   // Yettel Bank's verified SMS formats, including a dated card receipt with two balances.
   const yettel =
     yettelSource(event.source) || event.source === "rs.yettelbank.app";
+  const balanceOnly =
+    yettel &&
+    s
+      .replace(/\s+/g, " ")
+      .match(
+        /^(?:trenutno )?raspolo[žz]ivo(?: stanje)?(?: je)?\s*:?\s*(.+?)\s*[.!]?$/i,
+      );
+  if (balanceOnly) {
+    const available =
+      yettelBalances(balanceOnly[1], "RSD") ??
+      yettelBalances(balanceOnly[1], "EUR");
+    if (available)
+      return {
+        ...event,
+        time,
+        date: new Date(time - new Date(time).getTimezoneOffset() * 60000)
+          .toISOString()
+          .slice(0, 10),
+        type: "balance",
+        merchant: "",
+        original: "",
+        score: 100,
+        risk: false,
+        available,
+        amount: undefined,
+        currency: undefined,
+        last: undefined,
+        ref: undefined,
+      };
+  }
   const cardReceipt = yettel
     ? s
         .replace(/\s+/g, " ")

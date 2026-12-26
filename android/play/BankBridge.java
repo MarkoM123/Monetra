@@ -36,7 +36,7 @@ public final class BankBridge {
                     }
                     if(sms){
                         if(!PlayCapture.granted(a,channel))a.requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS},4201);
-                    }else a.startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                    }else if(!PlayCapture.granted(a,channel))a.startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
                 }).show();
         });
     }
