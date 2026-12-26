@@ -1,6 +1,6 @@
 # Monetra – Politika privatnosti (Android Google Play izdanje)
 
-**Poslednja izmena: 24. decembar 2026.**  
+**Poslednja izmena: 26. decembar 2026.**
 **Developer / kontakt za privatnost:** Marko Milinkovic, markomilinkovic10@gmail.com.  
 Odnosi se na Android izdanje aplikacije Monetra distribuirano preko Google Play-a, uključujući interni test. Ne opisuje druga izdanja ili veb-sajt.
 
@@ -26,6 +26,8 @@ Play izdanje obrađuje finansijsku evidenciju, obaveštenja, izbor izvora i izvo
 Vi birate datoteke za uvoz i odredište za JSON/CSV izvoz, štampu i PDF putem sistemskih dijaloga. Obične datoteke i štampa mogu sadržati finansijske podatke; ako izaberete cloud lokaciju, štampač ili drugo odredište, pružalac obrade postupa prema svojim uslovima. Dostupan je JSON izvoz šifrovan lozinkom. Koristite snažnu lozinku i odvojenu zaštićenu kopiju. Nema serverske sinhronizacije niti oporavka kod developera. Developer ne prodaje podatke o finansijama ili obaveštenjima niti ih koristi za oglašavanje.
 
 Google Play i Android mogu nezavisno obrađivati podatke radi distribucije, ažuriranja i zaštite aplikacije prema sopstvenim pravilima privatnosti. Play izdanje ne koristi direktni APK mehanizam ažuriranja i nema INTERNET dozvolu. Kursevi se u ovom izdanju unose ručno. Ako se uvedu mrežni dobavljač kurseva ili druge integracije, pre aktivacije će biti opisani tokovi podataka i ažurirana politika i Play deklaracije.
+
+Opciona porodična razmena koristi šifrovane izveštaje sa imenima članova, periodom, valutom, verzijom i zbirom prihoda i rashoda. Automatska razmena koristi posebnu fasciklu koju birate preko Androida. Dok je aplikacija otvorena i otključana proverava tekući period i upisuje šifrovane promene. Android Keystore štiti lokalnu lozinku. Pružalac skladišta vidi nazive fajlova, identifikatore, period, veličine i vreme. Svako sa lozinkom i fajlovima može čitati i menjati izveštaje. Koristite samo pouzdanu fasciklu. Isključite razmenu u Profil → Porodični budžet → Razmena između telefona. Ranije deljeni fajlovi ostaju kod primalaca i pružaoca skladišta dok ih tamo ne obrišete.
 
 ## 5. Rokovi i brisanje
 Privremeni red SMS i push događaja podrazumevano čuva podatke 7 dana, uz izbor 1, 7 ili 30 dana i do 500 događaja ukupno (najstariji se brišu ako je red pun). Uspešno preuzeti događaji brišu se iz reda; čišćenje isteklih događaja vrši se prilikom sledećeg odgovarajućeg pristupa redu, ne nužno tačno u trenutku isteka roka. Izdvojeni podaci, podešavanja i proknjižene stavke ostaju do brisanja. Opcija Obriši događaje uklanja red i izdvojene događaje, ali knjiženja ostaju. Stavke evidencije brišite pojedinačno, a kontrolne kopije odvojeno u Podaci i kopije. Za brisanje svih lokalnih podataka isključite praćenje i odaberite Android Podešavanja > Aplikacije > Monetra > Skladište > Obriši podatke (ili deinstalirajte). Pre toga napravite kopiju ako želite da sačuvate podatke. Ručno obrišite izvezene datoteke, udaljene i štampane kopije. Developer ne može daljinski da obriše ili povrati lokalne zapise.

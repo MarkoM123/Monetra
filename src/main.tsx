@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { FolderMonitor } from "./FolderSync";
 import { Center } from "./Center";
 import { health, notices } from "./experience";
 import { Inbox, Monitor, status } from "./Inbox";
@@ -224,7 +225,12 @@ function App() {
             </button>
           </header>
         )}
-        {page !== "setup" && <Monitor />}
+        {page !== "setup" && (
+          <>
+            <Monitor />
+            <FolderMonitor />
+          </>
+        )}
         {nav.indexOf(page) < 4 && (
           <>
             <div className="month">

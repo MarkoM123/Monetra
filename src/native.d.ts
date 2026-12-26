@@ -58,3 +58,16 @@ interface Window {
 interface Window {
   monetraAuth?: (nonce: string, ok: boolean) => void;
 }
+interface Window {
+  FamilyFolder?: {
+    choose(): void;
+    stop(): void;
+    exchange(
+      nonce: string,
+      prefix: string,
+      suffix: string,
+      data: string | null,
+    ): void;
+  };
+  familyReply?: (nonce: string, result: string | null) => void;
+}

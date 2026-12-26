@@ -1,6 +1,6 @@
 # Monetra – Privacy Policy (Android Google Play edition)
 
-**Last updated: 24 December 2026.**  
+**Last updated: 26 December 2026.**
 **Developer / privacy contact:** Marko Milinkovic, markomilinkovic10@gmail.com.  
 **Scope:** Monetra Android app distributed through Google Play, including the internal test. This does not describe other Monetra editions or the website.
 
@@ -26,6 +26,8 @@ The Play edition processes the ledger, notification contents, application select
 You may select files for import and choose where to export JSON/CSV or print/PDF reports using the system document and print interfaces. Plain files and print jobs may contain financial information. If you choose a cloud location, printer or sharing destination, that provider processes your data under its own terms. Password-encrypted JSON export is available; use a strong passphrase and store a separate protected copy. There is no developer-hosted recovery or sync service. The developer does not sell your financial or notification information or use it for advertising.
 
 Google Play and Android may independently process information required to deliver, update or protect the app, under Google's own privacy terms. The Play build does not make direct APK-update requests and has no Internet permission. Exchange rates are entered manually in this edition. If a network-based rate provider or other external integration is introduced, its data flow will be described and the policy and Play declarations updated before enabling it.
+
+Optional household sharing uses encrypted reports with member names, period, currency, revision and income and expense totals. Automatic exchange uses a dedicated folder you choose via Android. While the app is open and unlocked, it checks the current period and writes encrypted changes. Monetra protects the local passphrase with Android Keystore. Your storage provider can see file names, opaque identifiers, period, sizes and timestamps. Anyone with the passphrase and files can read and modify reports. Only use a trusted folder. Disconnect in Profile → Family budget → Exchange across phones. Previously shared files remain with recipients and the storage provider until deleted there.
 
 ## 5. Retention and erasure
 The raw SMS and push queue defaults to 7 days; configurable options are 1, 7 or 30 days, capped at 500 pending events across both channels (oldest removed on overflow). Successfully imported entries are acknowledged and removed from the queue. Expiry cleanup occurs on the next relevant queue access, not necessarily at the exact deadline. Parsed evidence, linked records, settings and ledger transactions remain until you delete them or clear app data. Clearing events in Automation & statements removes queued and processed events but does not delete posted transactions. Delete individual ledger records through the app; remove migration checkpoints separately in Data & backup. To erase all app-held data, disable tracking and use Android Settings > Apps > Monetra > Storage > Clear data (or uninstall). This is destructive: make a backup first if wanted. Also delete exported files and remote/printed copies yourself. The developer cannot recover or remotely erase your local records.

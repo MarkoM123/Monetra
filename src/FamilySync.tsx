@@ -1,3 +1,4 @@
+import { FolderSettings, disconnect } from "./FolderSync";
 import { useState } from "react";
 import { exchange } from "./family";
 import { familyPacket } from "./model";
@@ -135,6 +136,7 @@ export function FamilySync() {
         </button>
         <p role="status">{status}</p>
       </form>
+      {s.family && window.FamilyFolder && <FolderSettings />}
       {report && (
         <>
           <h3>
@@ -168,6 +170,7 @@ export function FamilySync() {
               )
             )
               void save((data) => {
+                disconnect();
                 delete data.settings.family;
               });
           }}

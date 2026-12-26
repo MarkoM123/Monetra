@@ -1,0 +1,145 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { schema, uid, type Tx } from "../src/model";
+import { emptyData, defaultAccount, accountBalance } from "../src/ledger";
+import { ingest, options, transferPair, confirmPair } from "../src/inbox";
+import { exchange } from "../src/family";
+import { replicate, prefixFor } from "../src/replica";
+import { monthly } from "../src/monthly";
+import { today, totals } from "../src/finance";
+function fixture(name = "A") {
+  const d = emptyData(),
+    a = defaultAccount(d, "RSD"),
+    id = uid();
+  d.settings.members = [{ id, name }];
+  d.settings.currency = "RSD";
+  a.name = name;
+  a.member = id;
+  a.opening = 100000;
+  function tx(date: string, amount = 100): Tx {
+    return {
+      id: uid(),
+      date,
+      amount,
+      currency: "RSD",
+      type: "out",
+      category: d.cats.find((x) => x.type === "out")!.id,
+      description: "Private",
+      account: a.id,
+      auto: null,
+      method: 0,
+      tags: "",
+      notes: "",
+      created: Date.now(),
+    };
+  }
+  return { d, a, id, tx };
+}
+test("POSTED Cyrillic debit and Yettel deposit require one explicit paired transfer", () => {
+  const { d, a } = fixture();
+  const b = { ...a, id: uid(), name: "B", default: false };
+  d.accounts.push(b);
+  const from = "sms:direct:POSTED",
+    to = "sms:direct:Yettel.Bank";
+  options(d).mappings.push(
+    { account: a.id, source: from, last: "" },
+    { account: b.id, source: to, last: "" },
+  );
+  const raw = (source: string, text: string) => ({
+    id: uid(),
+    time: Date.now(),
+    source,
+    key: uid(),
+    text,
+  });
+  assert.equal(ingest(d, raw(from, "Код 123456 за уплату 100 РСД")), undefined);
+  const debit = ingest(
+    d,
+    raw(
+      from,
+      "Евидентиран је одлив са рачуна **** у износу од 100,00 РСД. Расположиво стање: 900,00 РСД.",
+    ),
+  )!;
+  const credit = ingest(
+    d,
+    raw(
+      to,
+      "Na tvoj tekuci racun je uplaceno 100.00 RSD. Trenutno raspolozivo stanje je: 1,100.00 RSD.",
+    ),
+  )!;
+  assert.equal(d.transactions.length, 0);
+  assert.ok(transferPair(d, credit));
+  const extra = { ...credit, id: uid() };
+  options(d).events.push(extra);
+  assert.equal(transferPair(d, debit), undefined);
+  options(d).events.pop();
+  confirmPair(d, debit.id, credit.id);
+  assert.throws(() => confirmPair(d, credit.id, debit.id));
+  assert.equal(accountBalance(d, a), 90000);
+  assert.equal(accountBalance(d, b), 110000);
+  assert.equal(totals(d.settings, d.transactions).expense, 0);
+  assert.equal(debit.posted, credit.posted);
+  schema.parse(d);
+});
+test("income and outgoing payment with equal amounts are not duplicates", () => {
+  const { d, tx } = fixture();
+  d.transactions = [tx(today(), 10000)];
+  const e = ingest(d, {
+    id: uid(),
+    key: uid(),
+    source: "sms:direct:YettelBank",
+    time: Date.now(),
+    text: "Na tvoj tekuci racun je uplaceno 100.00 RSD. Trenutno raspolozivo stanje je: 1,100.00 RSD.",
+  });
+  assert.equal(e?.state, "review");
+});
+test("closed statement, billing day, cumulative costs, change and budget", () => {
+  const { d, tx } = fixture();
+  d.settings.first = 15;
+  d.transactions = [1, 2, 3].flatMap((i) => [
+    tx("2025-12-2" + i),
+    tx("2026-01-2" + i, 200),
+  ]);
+  d.budgets = [
+    {
+      id: uid(),
+      amount: 500,
+      currency: "RSD",
+      month: "2026-01",
+      category: null,
+    },
+  ];
+  const r = monthly(d, "2026-02", "2026-02-20");
+  assert.equal(r.expense, 600);
+  assert.equal(r.previous?.expense, 300);
+  assert.equal(r.changes[0].delta, 300);
+  assert.equal(r.cumulative.at(-1), 600);
+  assert.equal(r.budgets[0].left, -100);
+});
+test("encrypted folder converges, unchanged devices stay idle, invalid inputs leave local data intact", async () => {
+  const a = fixture(),
+    b = fixture("B"),
+    m = "2025-10",
+    password = "synthetic file test";
+  a.d.transactions.push(a.tx(m + "-01", 400));
+  const invite = exchange(a.d, m, a.id);
+  exchange(b.d, m, b.id, invite);
+  const prefix = prefixFor(invite.group, m);
+  const x = await replicate(a.d, m, password, []);
+  const file = [prefix + x.suffix + ".mtr", x.body!];
+  a.d.settings.family = x.family;
+  b.d.transactions.push(b.tx(m + "-12", 300));
+  const y = await replicate(b.d, m, password, [file]);
+  const other = [prefix + y.suffix + ".mtr", y.body!];
+  const next = await replicate(a.d, m, password, [file, other]);
+  assert.equal(next.body, null);
+  assert.equal(next.family.reports[0].people.length, 2);
+  a.d.settings.family = next.family;
+  const stable = await replicate(a.d, m, password, [file, other]);
+  assert.equal(stable.changed, false);
+  assert.equal(stable.body, null);
+  await assert.rejects(replicate(a.d, m, password, [["wrong", other[1]]]));
+  await assert.rejects(replicate(a.d, m, "different password", [file]));
+  assert.equal(a.d.transactions.length, 1);
+  schema.parse(a.d);
+});

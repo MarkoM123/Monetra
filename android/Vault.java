@@ -21,7 +21,7 @@ public final class Vault {
         return gen.generateKey();
     }
     private static byte[] context(String label){
-        if(label==null||!label.matches("ledger|before-restore|v1|before-vault|screen|projection"))
+        if(label==null||!label.matches("ledger|before-restore|v1|before-vault|screen|projection|household"))
             throw new IllegalArgumentException();
         return (ALIAS+"/"+label).getBytes(StandardCharsets.UTF_8);
     }

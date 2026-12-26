@@ -97,3 +97,17 @@ EN · Compact home, monthly budget and quick entry from the navigation bar. Acti
 2. Izaberite isti mesec, valutu i početni dan obračuna. U **Porodični budžet → Razmena između telefona** prvi član bira svoje ime, unosi posebnu jaku porodičnu lozinku i izvozi izveštaj u zajedničku fasciklu. Lozinku prenesite odvojenim putem.
 3. Na drugom telefonu izaberi svoje ime, unesi lozinku i prvo uvezi taj fajl. Proveri imena pre potvrde. Izvezi dopunjeni izveštaj i uvezi ga na prvom telefonu. Ponavljaj za svaki telefon i mesec. Ako je drugi uređaj već kreirao zasebno domaćinstvo, napuštanje briše njegove lokalne porodične izveštaje.
 4. Razmena je ručna. Poslednji pregled sadrži imena i mesečne zbirove prihoda i rashoda, bez pojedinačnih transakcija. Prikaz ne menja lično stanje. Član sa lozinkom može menjati izveštaj. Napuštanje ne opoziva izvezene kopije. Ne kopiraj isti aktivni profil na dva telefona. Ne koristi opciju obnove baze za porodični fajl.
+
+### Automatska razmena na Androidu
+
+Nakon prve ručne razmene otvori **Profil → Porodični budžet → Razmena između telefona → Automatska razmena**. Na svakom telefonu potvrdi domaćinstvo njegovim šifrovanim porodičnim JSON izveštajem i lozinkom. Izaberi posebnu praznu fasciklu koju isti servis sinhronizuje na oba telefona. Servis mora podržavati Androidov izbor fascikle, trajni pristup za čitanje i upis i očuvanje imena fajlova. Dve obične lokalne fascikle sa istim imenom nisu povezane.
+
+Dok je Monetra otvorena i otključana proverava tekući obračunski period na dva minuta. Dodirni **Proveri sada** za raniju proveru. Potvrda poslednje provere govori o čitanju fascikle, ne potvrđuje da je drugi telefon preuzeo promenu. Promeni jedan probni iznos na prvom telefonu i proveri zbir na drugom. U izveštaju se dele imena i zbirovi. Po uređaju dodeli samo sopstvene račune. Stavke bez člana se ne prenose. Istoriju ranijih meseci možeš osvežiti ručno.
+
+**Isključi razmenu** uklanja lokalnu vezu sa fasciklom. Stari fajlovi ostaju. Za uklanjanje člana ukini mu pristup kod pružaoca skladišta i pokreni novo domaćinstvo sa novom lozinkom. Članovi koji znaju lozinku mogu menjati izveštaje. Koristi poseban folder samo za pouzdane članove. Ako automatika nije podržana, nastavi ručni izvoz i uvoz.
+
+### Prenosi i mesečni rezime
+
+Kada dva poznata računa prijave isti iznos u istoj valuti za najviše deset minuta istog dana, u pregledu događaja proveri predlog prenosa. **Potvrdi jedan prenos bez rashoda** povezuje obe poruke i menja stanja bez stvaranja prihoda ili troška. Ako postoji više kandidata, proveri ručno.
+
+U Analizi otvori **Završen mesec** za poslednji završen obračunski period ili izaberi raniji mesec sa prometom. Poredi prihode, rashode, neto štednju i kumulativnu potrošnju. Budžetski limiti se prikazuju za ceo pregled bez filtera. Projekcija tekućeg meseca zahteva rashode tokom bar pet različitih dana raspoređenih kroz najmanje osam dana.

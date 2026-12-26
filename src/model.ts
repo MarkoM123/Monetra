@@ -204,7 +204,12 @@ export const familyPacket = z
     currency,
     people: z.array(contribution).min(1).max(40),
   })
-  .refine((x) => new Set(x.people.map((p) => p.id)).size === x.people.length);
+  .refine(
+    (x) =>
+      new Set(x.people.map((p) => p.id)).size === x.people.length &&
+      Number.isSafeInteger(x.people.reduce((n, p) => n + p.income, 0)) &&
+      Number.isSafeInteger(x.people.reduce((n, p) => n + p.expense, 0)),
+  );
 const settings = z.strictObject({
   family: z
     .strictObject({
