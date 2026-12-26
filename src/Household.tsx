@@ -1,3 +1,4 @@
+import { FamilySync } from "./FamilySync";
 import { useState } from "react";
 import { uid } from "./model";
 import { rows, today, totals } from "./finance";
@@ -35,8 +36,8 @@ export function Household() {
       <summary>{l("Porodični budžet", "Family budget")}</summary>
       <p>
         {l(
-          "Jedna zajednička evidencija na ovom telefonu. Svi koji otključaju Monetru vide sve stavke. Nema sinhronizacije između telefona.",
-          "One shared ledger on this phone. Anyone who unlocks Monetra sees all entries. No device sync.",
+          "Jedna zajednička evidencija na ovom telefonu. Svi koji otključaju Monetru vide sve stavke. Za više telefona izaberi šifrovanu razmenu mesečnih zbirnih iznosa.",
+          "One shared ledger on this phone. Anyone who unlocks Monetra sees all entries. Use encrypted monthly summaries to exchange totals with other phones.",
         )}
       </p>
       <form
@@ -94,6 +95,7 @@ export function Household() {
       </form>
       {members.length > 0 && (
         <>
+          <FamilySync />
           <h3>
             {l("Prihodi i rashodi", "Income and expenses")} · {m}
           </h3>

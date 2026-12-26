@@ -181,6 +181,7 @@ with sync_playwright() as p:
     expect(t.locator('.household strong').first).to_have_text('Test A')
     t.locator('.arrange summary').click()
     t.locator('[data-block=daily] input').uncheck()
+    expect(t.locator('[data-block=daily] input')).to_be_enabled()
     expect(t.locator('[data-block=daily] input')).not_to_be_checked()
     t.evaluate("""() => {window.events=[{id:'credit3000',key:'credit3000',source:'sms:direct:YettelBank',time:Date.now(),text:'Na tvoj tekuci racun je uplaceno 3,000.00 RSD. Trenutno raspolozivo stanje je: 175,000.00 RSD.'}];location.hash='inbox'}""")
     receipt=t.locator('#receipt-credit3000').last

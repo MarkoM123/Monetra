@@ -85,8 +85,15 @@ EN · Compact home, monthly budget and quick entry from the navigation bar. Acti
 ### Porodični budžet i planiranje
 
 - U **Profil → Porodični budžet** dodaj imena ili nadimke i izaberi člana za svaki račun. Zajednički račun ostavi kao „Zajedničko“. Na primer, dodeli kartični račun Ani, a pri kupovini za Petra izaberi Petra u unosu transakcije. Izričit izbor ima prednost. Promena člana računa menja prikaz i ranijih stavki bez izričitog izbora. Prenosi se ne računaju u prihode ili rashode.
-- Filter člana postoji u transakcijama i analizi. Svi koriste istu lokalnu evidenciju i pristup. Nema odvojenih lozinki, privatnih stavki ni povezivanja više telefona.
+- Filter člana postoji u transakcijama i analizi. Svi koriste istu lokalnu evidenciju i pristup. Članovi na istom telefonu nemaju odvojene lozinke ili privatne stavke.
 - U **Profil → Prilagodi početnu** pomeraj odeljke strelicama i biraj šta se vidi. Stanje ostaje prikazano. Za procenu do plate podesi dan plate, proveri obaveze i po potrebi unesi rezervu u glavnoj valuti.
 - U ponavljajućim transakcijama proveri moguće pretplate. Tri uzastopna mesečna rashoda za istog člana, račun, opis, valutu i iznos na približno isti dan daju predlog. Proveri datum i sačuvaj pravilo samo ako želiš zakazano knjiženje. Sam predlog ne skida novac.
 - U analizi otvori detaljno poređenje perioda i koristi filtere iznad njega.
 - Pri potvrdi bankarske uplate izaberi priliv i kategoriju prihoda ili prenos za sopstveni novac. Ako je uplata pre datuma početnog stanja, proveri da li je već obuhvaćena tim stanjem. Ne pomeraj datum uplate samo radi knjiženja.
+
+### Domaćinstvo na više telefona
+
+1. Na svakom telefonu dodaj sopstveno različito ime i dodeli mu račune. Svaki račun uključi na samo jednom telefonu. Nedodeljene stavke se izostavljaju.
+2. Izaberite isti mesec, valutu i početni dan obračuna. U **Porodični budžet → Razmena između telefona** prvi član bira svoje ime, unosi posebnu jaku porodičnu lozinku i izvozi izveštaj u zajedničku fasciklu. Lozinku prenesite odvojenim putem.
+3. Na drugom telefonu izaberi svoje ime, unesi lozinku i prvo uvezi taj fajl. Proveri imena pre potvrde. Izvezi dopunjeni izveštaj i uvezi ga na prvom telefonu. Ponavljaj za svaki telefon i mesec. Ako je drugi uređaj već kreirao zasebno domaćinstvo, napuštanje briše njegove lokalne porodične izveštaje.
+4. Razmena je ručna. Poslednji pregled sadrži imena i mesečne zbirove prihoda i rashoda, bez pojedinačnih transakcija. Prikaz ne menja lično stanje. Član sa lozinkom može menjati izveštaj. Napuštanje ne opoziva izvezene kopije. Ne kopiraj isti aktivni profil na dva telefona. Ne koristi opciju obnove baze za porodični fajl.

@@ -13,6 +13,10 @@ import { uid } from "./model";
 const defaultHidden: Block[] = ["upcoming", "payday", "subscriptions"];
 export function Arrange() {
   const { l, d, s, save } = useApp();
+  const [pending, setPending] = useState<{
+    key: Block;
+    checked: boolean;
+  } | null>(null);
   const order = layout(d),
     hidden = s.homeHidden || defaultHidden;
   const titles: Record<Block, string> = {
@@ -34,14 +38,17 @@ export function Arrange() {
           <label>
             <input
               type="checkbox"
-              disabled={key === "balance"}
+              disabled={!!pending || key === "balance"}
               checked={
-                key === "portfolio"
-                  ? !!s.portfolioWidget
-                  : !hidden.includes(key)
+                pending?.key === key
+                  ? pending.checked
+                  : key === "portfolio"
+                    ? !!s.portfolioWidget
+                    : !hidden.includes(key)
               }
               onChange={(e) => {
                 const checked = e.target.checked;
+                setPending({ key, checked });
                 void save((data) => {
                   if (key === "portfolio")
                     data.settings.portfolioWidget = checked;
@@ -49,7 +56,7 @@ export function Arrange() {
                     data.settings.homeHidden = checked
                       ? hidden.filter((x) => x !== key)
                       : [...hidden, key];
-                });
+                }).finally(() => setPending(null));
               }}
             />
             {titles[key]}

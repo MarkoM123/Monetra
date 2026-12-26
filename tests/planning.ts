@@ -199,3 +199,43 @@ test("family attribution survives backup, explicit override, shared and transfer
   copy.settings.members = [];
   assert.equal(schema.safeParse(copy).success, false);
 });
+
+import { exchange } from "../src/family";
+import { encryptBackup, decryptBackup } from "../src/security";
+test("two household devices exchange only encrypted totals, converge after stale and repeated imports, reject other groups", async () => {
+  function phone(name: string) {
+    const { d, a, tx } = fixture(),
+      id = uid();
+    d.settings.members = [{ name, id }];
+    a.member = id;
+    d.transactions = [tx("2020-01-10")];
+    return { d, id, tx };
+  }
+  const a = phone("A"),
+    b = phone("B"),
+    c = phone("C"),
+    m = "2020-01",
+    password = "synthetic only";
+  const first = exchange(a.d, m, a.id);
+  const raw = JSON.stringify(first);
+  assert.ok(!raw.includes("Test service") && !raw.includes(a.d.accounts[0].id));
+  const file = await encryptBackup(raw, password);
+  await assert.rejects(decryptBackup(file, "invalid password"));
+  const both = exchange(
+    b.d,
+    m,
+    b.id,
+    JSON.parse(await decryptBackup(file, password)),
+  );
+  assert.equal(both.people.length, 2);
+  b.d.transactions.push(b.tx("2020-01-12"));
+  const update = exchange(b.d, m, b.id);
+  exchange(a.d, m, a.id, update);
+  const latest = exchange(a.d, m, a.id, both);
+  assert.equal(latest.people.length, 2);
+  assert.equal(latest.people.find((p) => p.id === b.id)?.expense, 120000);
+  assert.equal(a.d.transactions.length, 1);
+  assert.throws(() => exchange(a.d, m, a.id, exchange(c.d, m, c.id)), /scope/);
+  assert.throws(() => exchange(a.d, "2020-02", a.id, both), /scope/);
+  schema.parse(a.d);
+});
