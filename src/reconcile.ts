@@ -48,7 +48,7 @@ export function balanceChecks(d: Data) {
     if (
       !e.available ||
       !e.account ||
-      (!e.last && e.state !== "confirmed") ||
+      (!e.last && !["confirmed", "matched"].includes(e.state)) ||
       accounts.get(e.account)?.currency !== e.available.currency ||
       e.risk ||
       e.date > today() ||

@@ -9,7 +9,7 @@ Sačuvajte šifrovanu rezervnu kopiju. Kada izdanje postane dostupno, na istom G
 - Izaberite jezik, valutu, temu i prvi dan obračuna. Dan plate je opcioni. Promena glavne valute ne menja valute postojećih računa. Prazan kurs ne znači nulu.
 - Račune i gotovinu dodajte sami kroz Profil → Računi i gotovina. Na praznoj početnoj izaberite Dodaj prvi račun. Stari prazan sistemski račun bez veza se uklanja. Računi sa prometom ostaju.
 - Za gotovinu izaberite Gotovina. Za kreditnu karticu prvo otvorite kreditni račun i unesite postojeći dug sa minusom. Kartice su opcione. Na koraku Kartice izaberite „Dodaj ili pregledaj kartice“ ili preskočite ovaj korak. Više kartica može da koristi isti račun. Unosite samo poslednje četiri cifre. Limit ne povećava imovinu.
-- U profilu otvorite automatiku. Za SMS izaberite banku i proverite prikazane nazive. Ako se naziv razlikuje, otvorite Drugi pošiljalac. Naziv nije dokaz identiteta. Za push izaberite pronađenu aplikaciju Yettel Bank ili BPŠ mBank. Odobrite i uključite svaki izvor zasebno. Obrađuju se samo nove poruke.
+- U profilu otvorite automatiku. Za SMS izaberite banku i proverite prikazane nazive. Ako se naziv razlikuje, otvorite Drugi pošiljalac. Naziv nije dokaz identiteta. Za push izaberite pronađenu aplikaciju Yettel Bank, BPŠ mBank, Banca Intesa Mobi, Raiffeisen, OTP, NLB, UniCredit ili AikBank (ako je instalirana; novi formati zahtevaju potvrdu). Odobrite i uključite svaki izvor zasebno. Obrađuju se samo nove poruke.
 - Kod prve kupovine proverite predloženi račun. Predlog se pojavljuje ako se poslednje četiri cifre poklapaju sa samo jednom odgovarajućom karticom. Potvrdite i zapamtite vezu za svaki izvor. U Pravilima knjiženja možete uključiti automatsko knjiženje pouzdanih kupovina i ručno urediti veze. Za opoziv zaustavite kanal i opozovite dozvolu u Androidu.
 - Potvrdite pregled. Profil → Vođeno podešavanje ponovo otvara postupak. Lite nudi ručni unos i uvoz izvoda.
 
@@ -39,3 +39,12 @@ Sačuvajte šifrovanu rezervnu kopiju. Kada izdanje postane dostupno, na istom G
 - Ranije izabran profil Poštanske prepoznaje i oznaku `posted`. Odliv u dinarima bez opisa trgovca ide u Pregled događaja. Proverite račun i odaberite trošak ili prenos. Ako ste ga već ručno uneli, nemojte ga ponovo knjižiti.
 - Opciono uključite „Obavesti me o odlivu za proveru” i dozvolite Android obaveštenja. Za nove poruke oblika „Evidentiran je odliv sa računa…” obaveštenje otvara pregled bez prikaza iznosa. Stari SMS se ne učitavaju.
 - Oznake običnog SMS-a [NLB](https://www.nlb.rs/stanovnistvo/pomoc-i-alati/sigurnosne-preporuke/opste-bezbednosne-preporuke) i [Raiffeisen](https://preview.raiffeisenbank.rs/sr/news/2024/bezbednost/saveti-u-vezi-sa-prevarnim-porukama.html) se biraju posebno. Nisu potvrđeni svi formati prometa. Ne uključujte automatsko knjiženje dok ne proverite stvarne primere. Brojevi interaktivnih servisa nisu deo tih opcija.
+
+
+## Uputstvo u aplikaciji i primer
+
+Profil → Uputstvo za korisnike objašnjava naziv, banku, tip i valutu računa, početno stanje i datum, uključivanje u zbir, kartice i poslednje četiri cifre, kategorije, transfere, dozvole, prag razlike i kopije. Primer sa tri računa koristi isključivo izmišljene podatke.
+
+Profil → Banke, SMS, dozvole i pravila → Obaveštenja i razlike stanja: uključiti i obaveštenja o transakcijama za proveru i upozorenja o razlikama; proveriti Android dozvolu. Uplata može biti sopstveni transfer: izabrati Prenos, račun sa kog je novac poslat i račun koji ga je primio. Saldo iz poruke pripisuje se primaocu. Dve poruke za isti transfer povezati sa istom stavkom bez ponovnog knjiženja.
+
+Intesa: izabrati tačan SMS naziv pošiljaoca kroz Drugi pošiljalac (nije potvrđen), ili instaliranu Banca Intesa Mobi aplikaciju za push. Format POTROSNJA po kartici prepoznaje iznos, datum, trgovca i raspoloživo stanje. Ako je kupovina u EUR a račun u RSD, uneti stvarno zaduženje u RSD sa bankarskog izvoda pre potvrde; nema procenjenog preračunavanja. Dodatne banke imaju proverene identifikatore aplikacija, ali ne i format svake poruke. Njihove transakcije se proveravaju ručno.

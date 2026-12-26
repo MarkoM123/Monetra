@@ -59,7 +59,7 @@ public final class BankBridge {
     @JavascriptInterface public void debitAlerts(boolean enabled,String language){
         a.runOnUiThread(()->{
             SharedPreferences p=PlayCapture.prefs(a);
-            if(enabled&&!PlayCapture.active(a,p,"sms"))return;
+            if(enabled&&!PlayCapture.active(a,p,"sms")&&!PlayCapture.active(a,p,"push"))return;
             p.edit().putBoolean("notifyDebit",enabled).putBoolean("sr","sr".equals(language)).apply();
             if(!enabled){LocalAlerts.cancelDebit(a);return;}
             if(android.os.Build.VERSION.SDK_INT>=33&&a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){

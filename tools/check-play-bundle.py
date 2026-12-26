@@ -18,7 +18,7 @@ assert components["BankListener"].get(NS+"permission") == "android.permission.BI
 assert components["BankSmsReceiver"].get(NS+"exported") == "true"
 assert components["BankSmsReceiver"].get(NS+"permission") == "android.permission.BROADCAST_SMS"
 assert components["BankSmsReceiver"].find("intent-filter/action").get(NS+"name") == "android.provider.Telephony.SMS_RECEIVED"
-assert {i.get(NS+"name") for i in root.findall("queries/package")} == {"rs.yettelbank.app","rs.asseco.android.ae.bps"}
+assert {i.get(NS+"name") for i in root.findall("queries/package")} == {"rs.yettelbank.app","rs.asseco.android.ae.bps","hr.asseco.android.intesa.isbd.bib","rs.Raiffeisen.mobile","hr.asseco.android.jimba.mUCI.rs","eu.newfrontier.iBanking.mobile.AIK.Retail","hr.asseco.android.jimba.KomBank","eu.newfrontier.iBanking.mobile.SOG.Retail"}
 with zipfile.ZipFile(sys.argv[1]) as z:
     names = z.namelist()
     assert "base/manifest/AndroidManifest.xml" in names

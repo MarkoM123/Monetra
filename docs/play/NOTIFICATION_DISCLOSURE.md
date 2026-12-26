@@ -5,7 +5,7 @@ Draft. The Play-only native dialog in `android/play/BankBridge.java` is the sour
 | Channel | What the disclosure says before the permission prompt | User controls |
 | --- | --- | --- |
 | Incoming SMS | RECEIVE_SMS may deliver all new incoming SMS while the app is closed; checks exact user-selected bank sender before body, never queries history/sends SMS, parses transaction details locally, encrypted temporary queue, filters imperfect. | I agree/Not now, Android runtime permission, add exact bank sender, start/stop SMS. |
-| Bank push | Special notification access may deliver all notifications while app is closed; only chosen, reviewed banking packages (Yettel Bank/BPŠ mBank), never SMS app or message-style notifications. | I agree/Not now, Android notification-access settings, choose installed reviewed bank, start/stop push. |
+| Bank push | Special notification access may deliver all notifications while app is closed; only chosen, reviewed banking packages (Yettel Bank, BPŠ mBank, Banca Intesa, Raiffeisen, OTP, NLB, UniCredit, AikBank), never SMS app or message-style notifications. | I agree/Not now, Android notification-access settings, choose installed reviewed bank, start/stop push. |
 
 Both dialogues disclose on-device-only processing, optional automatic posting, no Monetra data server, revocation/queue deletion, manual use without either grant. Secondary Privacy policy button opens the local bilingual policy. EN/SR text is checked on actual device before submission. Do not preselect agreement or conflate consent with Android's grant.
 

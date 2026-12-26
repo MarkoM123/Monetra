@@ -35,3 +35,11 @@ Official policy references checked for this preparation; recheck in the actual C
 - [Settings](../../src/settings.tsx), [rate provider](../../src/rates.ts), [export](../../src/export.ts): data/backup handling and currently blocked native web rate lookup.
 - [Security documentation](../security/SECURITY_CONTROLS.md), [existing testing limitations](../security/SECURITY_TESTING.md), [key management](../security/KEY_MANAGEMENT.md), [threat model](../security/THREAT_MODEL.md): supplementary evidence / gaps.
 This was source review, not physical testing, traffic capture, legal review or Google Play acceptance. Current README contains some historical storage/network descriptions; use the actual Play artifact and verified current controls rather than historical claims.
+
+- Additional bank app identities (Google Play listings; receipt formats not verified):
+  - https://play.google.com/store/apps/details?id=hr.asseco.android.intesa.isbd.bib
+  - https://play.google.com/store/apps/details?id=rs.Raiffeisen.mobile
+  - https://play.google.com/store/apps/details?id=hr.asseco.android.jimba.mUCI.rs
+  - https://play.google.com/store/apps/details?id=eu.newfrontier.iBanking.mobile.AIK.Retail
+  - https://play.google.com/store/apps/details?id=hr.asseco.android.jimba.KomBank
+  - https://play.google.com/store/apps/details?id=eu.newfrontier.iBanking.mobile.SOG.Retail

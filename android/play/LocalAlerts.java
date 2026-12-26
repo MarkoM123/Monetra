@@ -19,7 +19,7 @@ final class LocalAlerts {
             if(!p.getBoolean("notifyDebit",false)||!debitAllowed(c))return;
             boolean sr=p.getBoolean("sr",true);
             NotificationManager n=c.getSystemService(NotificationManager.class);
-            NotificationChannel channel=new NotificationChannel(DEBIT,sr?"Odlivi za proveru":"Debits to review",NotificationManager.IMPORTANCE_DEFAULT);
+            NotificationChannel channel=new NotificationChannel(DEBIT,sr?"Transakcije za proveru":"Transactions to review",NotificationManager.IMPORTANCE_DEFAULT);
             channel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
             n.createNotificationChannel(channel);
             Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.SMS_REVIEW")

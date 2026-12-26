@@ -378,6 +378,89 @@ function Alerts() {
     </>
   );
 }
+function UserGuide() {
+  const { l } = useApp();
+  const fields = [
+    [
+      "Računi",
+      "Accounts",
+      "Naziv je tvoj izbor. Banka je institucija, tip određuje da li je novac na računu, gotovina ili dug. Valuta je valuta računa. Početno stanje je stvarno stanje na datum početka, ne iznos plate. Kreditni dug je negativan. Uključi u zbir samo račune koje želiš da pratiš.",
+      "Choose a name. Bank is the institution; type identifies bank funds, cash or debt. Currency is the account currency. Opening balance is the actual balance on the start date, not salary. Credit debt is negative. Include only accounts you want in the total.",
+    ],
+    [
+      "Kartice",
+      "Cards",
+      "Upiši naziv, banku, tip, poslednje četiri cifre i račun sa kog se skida novac. Debitna kartica ne dodaje novac. Limit i datumi obračuna služe za kreditne kartice.",
+      "Enter name, bank, type, last four digits and the account charged. A debit card adds no money. Limit and billing dates apply to credit cards.",
+    ],
+    [
+      "Transakcije",
+      "Transactions",
+      "Iznos je stvarni iznos u valuti računa, kategorija služi analizi, opis označava trgovca, datum dan transakcije. Prenos između tvojih računa nije potrošnja. Izaberi račun sa kog šalješ i na koji primaš.",
+      "Amount is the actual amount in account currency; category drives analysis, description identifies the merchant and date is the transaction day. Own-account transfers are not expenses. Select the sending and receiving accounts.",
+    ],
+    [
+      "Automatika i dozvole",
+      "Automation and permissions",
+      "U Full verziji izaberi svoje SMS pošiljaoce ili instalirane bankarske aplikacije i uključi svaki kanal. U Obaveštenja i razlike stanja uključi obaveštenja za proveru i upozorenja o saldu, pa dozvoli Android obaveštenja. Kod prve transakcije potvrdi račun i zapamti vezu. Nepoznate uplate i prenose potvrdi ručno. Za kupovinu u drugoj valuti unesi stvarno zaduženje sa izvoda.",
+      "In Full, select your SMS senders or installed bank apps and enable each channel. Under Review and balance alerts, enable review notifications and balance alerts, then grant Android permission. Confirm the account on the first purchase and remember the link. Confirm unknown deposits and transfers manually. For another currency enter the actual debit from the bank statement.",
+    ],
+    [
+      "Saldo i razlike",
+      "Balances and discrepancies",
+      "Evidentirano stanje računa se računa iz početnog stanja i prometa. Bankarsko stanje je poslednji pouzdan prijavljeni saldo. Prag je najveća prihvatljiva razlika u valuti računa. Ako postoji razlika, proveri nedostajući promet ili rezervacije; ne knjiži razliku automatski.",
+      "Recorded balance is opening balance plus ledger movements. Bank balance is the last reliable reported balance. Tolerance is the acceptable difference in account currency. Check missing entries or holds; differences never become expenses automatically.",
+    ],
+    [
+      "Analiza, budžeti i kopije",
+      "Analysis, budgets and backups",
+      "Period i filteri određuju promet u analizi. Budžet je plan potrošnje za kategoriju i period. Cilj je plan štednje. Glavna valuta služi zbirnom prikazu. Izvezi šifrovanu rezervnu kopiju i čuvaj lozinku odvojeno.",
+      "Period and filters define activity in analysis. A budget is planned spending for a category and period. A goal is a savings plan. Base currency is used for totals. Export an encrypted backup and keep its password separately.",
+    ],
+  ];
+  return (
+    <details>
+      <summary>{l("Uputstvo za korisnike", "User guide")}</summary>
+      {fields.map(([sr, en, desc, english]) => (
+        <div key={en}>
+          <h3>{l(sr, en)}</h3>
+          <p>{l(desc, english)}</p>
+        </div>
+      ))}
+      <h3>
+        {l(
+          "Primer popunjenog profila (izmišljeni podaci)",
+          "Example profile (synthetic data)",
+        )}
+      </h3>
+      <p>
+        {l(
+          "Glavna valuta RSD · obračun od 1. u mesecu · plata 5. u mesecu.",
+          "Base currency RSD · period starts on day 1 · payday 5.",
+        )}
+      </p>
+      <Line
+        a={l("Tekući · banka A · RSD", "Checking · Bank A · RSD")}
+        b="60.000 RSD"
+      />
+      <Line
+        a={l("Tekući · banka B · RSD", "Checking · Bank B · RSD")}
+        b="20.000 RSD"
+      />
+      <Line a={l("Gotovina · RSD", "Cash · RSD")} b="5.000 RSD" />
+      <Line
+        a={l("Debitna ••1234 · banka A", "Debit ••1234 · Bank A")}
+        b={l("Tekući A", "Checking A")}
+      />
+      <p>
+        {l(
+          "Datum početnog stanja: dan početka praćenja. Ukupan saldo 85.000 RSD. Kupovina hrane 500 RSD sa kartice A ostavlja 84.500 RSD ukupno. Prenos 2.000 RSD sa A na B ne menja zbir. Ako banka A prijavi 56.000 RSD umesto očekivanih 57.500, proveri razliku 1.500 RSD.",
+          "Opening date: the day tracking begins. Total 85,000 RSD. A 500 RSD grocery purchase on card A leaves 84,500 RSD total. Transfer 2,000 RSD from A to B does not change total. If Bank A reports 56,000 RSD instead of 57,500, check the 1,500 RSD difference.",
+        )}
+      </p>
+    </details>
+  );
+}
 function Profile() {
   const [pendingWidget, setPendingWidget] = useState<boolean | null>(null);
   const { go, l, save, s } = useApp();
@@ -426,6 +509,7 @@ function Profile() {
             Portfolio ›
           </button>
         )}
+        <UserGuide />
         {entries.map(([k, s, e]) => (
           <button className="route" data-page={k} key={k} onClick={() => go(k)}>
             {l(s, e)} <span>›</span>
@@ -593,7 +677,7 @@ function Home() {
       )}
       <section>
         <h2>{l("Moji računi", "My accounts")}</h2>
-        {list.map(({ a, balance, alert, stamp, difference }, i) => (
+        {list.map(({ a, balance, alert, stamp, difference, bank }, i) => (
           <div key={a.id} className="acct">
             <button
               style={{
@@ -616,6 +700,30 @@ function Home() {
                   .filter(Boolean)
                   .join(" · ")}
               </small>
+              {bank !== undefined && (
+                <Line
+                  a={l("Saldo prema banci", "Bank-reported balance")}
+                  b={money(bank, a.currency)}
+                />
+              )}
+              {alert && difference !== undefined && (
+                <strong className="out">
+                  {l("Razlika", "Difference")}: {money(difference, a.currency)}
+                </strong>
+              )}
+              {d.inbox?.events.some(
+                (e) =>
+                  e.account === a.id &&
+                  e.available &&
+                  ["review", "unknown", "duplicate"].includes(e.state),
+              ) && (
+                <small>
+                  {l(
+                    "Novi saldo čeka potvrdu transakcije",
+                    "New balance awaiting transaction review",
+                  )}
+                </small>
+              )}
               <small>
                 {stamp
                   ? new Date(stamp).toLocaleString(s.locale) +

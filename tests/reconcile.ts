@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   accountBalance,
+  snapshot,
   defaultAccount,
   emptyData,
   migrate,
@@ -129,4 +130,47 @@ test("An unlabeled account outflow waits for manual confirmation and uses the se
     tags: "",
   });
   assert.equal(balanceChecks(d)[0].difference, 0);
+});
+
+test("Confirmed incoming own-account transfer reconciles the destination, not the source", () => {
+  const { d, a } = setup();
+  const dest = {
+    ...a,
+    id: uid(),
+    name: "Destination",
+    opening: 500000,
+    default: false,
+  };
+  d.accounts.push(dest);
+  const event = ingest(d, {
+    ...raw(
+      "Na tvoj tekuci racun je uplaceno 2,000.00 RSD. Trenutno raspolozivo stanje je: 6,800.00 RSD.",
+    ),
+    source: "sms:direct:Yettel.Bank",
+  })!;
+  assert.equal(event.state, "review");
+  const t = {
+    id: uid(),
+    type: "move" as const,
+    account: a.id,
+    amount: 200000,
+    currency: "RSD" as const,
+    date: event.date,
+    created: Date.now(),
+    category: null,
+    description: "Transfer",
+    method: 3,
+    tags: "",
+    notes: "",
+    auto: null,
+    fx: snapshot(d, event.date),
+    transfer: { to: dest.id, received: 200000 },
+  };
+  book(d, event, t);
+  assert.equal(event.account, dest.id);
+  const c = balanceChecks(d).find((x) => x.account.id === dest.id)!;
+  assert.equal(c.bank, 680000);
+  assert.equal(c.ledger, 700000);
+  assert.equal(c.difference, -20000);
+  assert.equal(c.alert, true);
 });

@@ -33,7 +33,7 @@ check({i.get(ns+"name") for i in play.getroot() if i.tag.startswith("uses-permis
 play_app=play.find("application")
 receivers=play_app.findall("receiver")
 check(len(receivers)==1 and receivers[0].get(ns+"name")==".BankSmsReceiver" and receivers[0].get(ns+"exported")=="true" and receivers[0].get(ns+"permission")=="android.permission.BROADCAST_SMS" and receivers[0].find("intent-filter/action").get(ns+"name")=="android.provider.Telephony.SMS_RECEIVED","Play receiver restricted to system SMS")
-check({i.get(ns+"name") for i in play.findall("queries/package")}=={"rs.yettelbank.app","rs.asseco.android.ae.bps"} and len(play.findall("queries/*"))==2,"Play limited bank visibility")
+check({i.get(ns+"name") for i in play.findall("queries/package")}=={"rs.yettelbank.app","rs.asseco.android.ae.bps","hr.asseco.android.intesa.isbd.bib","rs.Raiffeisen.mobile","hr.asseco.android.jimba.mUCI.rs","eu.newfrontier.iBanking.mobile.AIK.Retail","hr.asseco.android.jimba.KomBank","eu.newfrontier.iBanking.mobile.SOG.Retail"} and len(play.findall("queries/*"))==8,"Play limited bank visibility")
 play_src="\n".join(p.read_text() for p in Path("android/play").glob("*.java"))
 check(not re.search(r"getContentResolver\(\)\s*\.query|Telephony\.Sms\.CONTENT_URI|READ_SMS|SEND_SMS|SMS_DELIVER|SMS_RECIPIENT",play_src),"no SMS history/default/SMS sender API")
 check("Sms.getDefaultSmsPackage" not in Path("android/play/BankListener.java").read_text() and "getMessagesFromBundleArray" not in Path("android/play/BankListener.java").read_text(),"no notification SMS fallback")

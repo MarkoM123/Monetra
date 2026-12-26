@@ -73,19 +73,40 @@ export function book(d: Data, e: Evidence, t: Tx, automatic = false) {
         other.state = "duplicate";
     }
   }
-  if (e.account && e.account !== t.account && e.account !== t.transfer?.to)
-    delete e.available;
-  if (
-    !automatic &&
-    e.available &&
-    !e.account &&
-    ((e.type === "debit" && t.type !== "in") ||
-      (e.type === "deposit" && t.type === "in")) &&
-    e.available.currency === t.currency
-  )
-    e.account = t.account;
+  attachBalance(d, e, t);
   e.posted = t.id;
   e.state = automatic ? "automatic" : "confirmed";
+}
+/** The bank reports the credited account on deposits, not the transfer source. */
+export function attachBalance(d: Data, e: Evidence, t: Tx) {
+  if (!e.available) return;
+  const target =
+    e.type === "deposit"
+      ? t.type === "move"
+        ? t.transfer?.to
+        : t.type === "in"
+          ? t.account
+          : undefined
+      : [
+            "card",
+            "completed",
+            "debit",
+            "withdrawal",
+            "transfer",
+            "cardTransfer",
+            "repayment",
+          ].includes(e.type) && t.type !== "in"
+        ? t.account
+        : undefined;
+  const account = d.accounts.find(
+    (a) =>
+      a.id === target && !a.archived && a.currency === e.available?.currency,
+  );
+  if (!account || (e.account && e.account !== account.id)) {
+    delete e.available;
+    return;
+  }
+  e.account = account.id;
 }
 /** A sender mapping must not silently contradict a saved card.
  * Last-four collisions are insufficient evidence, even across issuers. */
@@ -189,6 +210,14 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     b.auto &&
     (!sms || (!!e.last && !!mapping && a?.type !== "cash")) &&
     a &&
+    (!e.available || e.available.currency === a.currency) &&
+    ![
+      "rs.Raiffeisen.mobile",
+      "hr.asseco.android.jimba.mUCI.rs",
+      "eu.newfrontier.iBanking.mobile.AIK.Retail",
+      "hr.asseco.android.jimba.KomBank",
+      "eu.newfrontier.iBanking.mobile.SOG.Retail",
+    ].includes(e.source) &&
     e.date <= today() &&
     e.score >= b.threshold &&
     !e.risk &&
@@ -252,6 +281,8 @@ export function suggestedAccount(d: Data, e: Evidence) {
       !a.archived &&
       a.type !== "cash" &&
       a.opened <= e.date &&
-      (!e.currency || a.currency === e.currency),
+      (!e.currency ||
+        a.currency === e.currency ||
+        a.currency === e.available?.currency),
   )?.id;
 }

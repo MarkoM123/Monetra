@@ -55,6 +55,10 @@ public final class PlayCapturePolicyTest {
         expect(masked!=null&&masked.contains("****9876")&&!masked.contains("1111"),"Yettel suffix only");
         expect(PlayCapturePolicy.sanitize("Na tvoj tekuci racun je uplaceno 2,500.00 RSD. Trenutno raspolozivo stanje je: 10,000.00 RSD.")!=null,"incoming payment captured");
         expect(PlayCapturePolicy.sanitize("OTP Na tvoj tekuci racun je uplaceno 2500 RSD")==null,"Yettel auth blocked");
+        String intesa=PlayCapturePolicy.sanitize("POTROSNJA po kartici 111111******9876 Iznos 5,99 EUR Datum 01.01.2026 Trgovac Spotify*TEST Stockholm SE Raspolozivo 19.200,00 RSD br.odobr: 111111222222");
+        expect(intesa!=null&&intesa.contains("****9876")&&!intesa.contains("111111")&&intesa.contains("[redacted]"),"Intesa sender-neutral format masked");
+        expect(PlayCapturePolicy.bankApp("hr.asseco.android.intesa.isbd.bib"),"Intesa app selectable");
+        expect(!PlayCapturePolicy.bankApp("hr.asseco.android.intesa.isbd.bib.fake"),"lookalike excluded");
         System.out.println("Play capture policy: "+checks+" checks passed");
     }
 }
