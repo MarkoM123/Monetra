@@ -10,7 +10,7 @@ final class PlayCapturePolicy {
     static final Set<String> BANKS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "rs.yettelbank.app", "rs.asseco.android.ae.bps", "hr.asseco.android.intesa.isbd.bib", "rs.Raiffeisen.mobile", "hr.asseco.android.jimba.mUCI.rs", "eu.newfrontier.iBanking.mobile.AIK.Retail", "hr.asseco.android.jimba.KomBank", "eu.newfrontier.iBanking.mobile.SOG.Retail")));
     private static final Pattern AUTH = Pattern.compile("(?isu)\\b(otp|pin|passcode|potvrdu|verifikacioni|aktivacioni|3ds|security|password|verification|verifikacija|jednokratn[a-z]*|cvv2?|cvc2?|lozinka|kod|code|token|šifra|sifra|lozinku|autentifikacij[a-z]*|authentication)\\b");
-    private static final Pattern TX = Pattern.compile("(?isu)(kartic|card|plać|placeno|placanj|payment|transakc|refund|uplata|upla[ćc]eno|isplata|odliv|priliv|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
+    private static final Pattern TX = Pattern.compile("(?isu)(kartic|card|plać|placeno|placanj|payment|transakc|refund|uplata|upla[ćc]eno|isplata|odliv|priliv|raspolo[žz]ivo|stanje|balance|purchase|transfer|withdraw|zadužen|zaduzen|odobren|evidentiran)");
     private static final Pattern DIGIT = Pattern.compile("[0-9]");
     private static final Pattern LONG_DIGITS = Pattern.compile("(?<![0-9])(?:[0-9][ .-]?){12,}(?![0-9])");
     static boolean channel(String channel){return SMS.equals(channel)||PUSH.equals(channel);}

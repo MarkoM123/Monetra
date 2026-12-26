@@ -72,7 +72,7 @@ with sync_playwright() as p:
     t.locator('[data-panel=alerts]').click()
     t.get_by_text("Uključi ili ažuriraj upozorenja").click()
     t.locator('[data-panel=links]').click()
-    t.get_by_text("Ručno povezivanje i prag pouzdanosti").click()
+    expect(t.locator("select[name=source]")).to_be_visible()
     config=t.locator('form:has(select[name=source])')
     for i,source in enumerate(['sms:direct:YettelBank','rs.yettelbank.app']):
         config.locator('[name=source]').select_option(source)

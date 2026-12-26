@@ -28,7 +28,7 @@ import {
 import { overview, source } from "./overview";
 import { Cards } from "./Cards";
 import { Accounts } from "./wealth";
-import { Inbox, status } from "./Inbox";
+import { Inbox, status, AdjustReceipt } from "./Inbox";
 import { Statements } from "./Statements";
 import { Dashboard } from "./dashboard";
 const typeName = (t: string, l: (sr: string, en: string) => string) =>
@@ -930,6 +930,17 @@ function Detail({ id }: { id: string }) {
         <Line a={l("Prijavljeno stanje", "Reported")} b={show(bank)} />
         <Line a="Monetra" b={show(ledger)} />
         <Line a={l("Razlika", "Difference")} b={show(difference)} />
+        {event?.available &&
+          bank !== undefined &&
+          ledger !== undefined &&
+          (x.pending || x.alert) && (
+            <AdjustReceipt
+              event={event}
+              bank={bank}
+              ledger={ledger}
+              account={a.id}
+            />
+          )}
         {x.pending ? (
           <button className="primary" onClick={() => go("inbox")}>
             {l("Potvrdi bankarsku transakciju", "Review bank transaction")}
@@ -937,28 +948,36 @@ function Detail({ id }: { id: string }) {
         ) : (
           <Actions account={a.id} event={event} />
         )}
-        <form
-          key={a.id}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void record("check", new FormData(e.currentTarget));
-          }}
-        >
-          <label>
-            {l("Stvarno stanje sada", "Actual balance now")} ({a.currency})
-            <input name="bank" required inputMode="decimal" />
-          </label>
-          <label>
-            {l("Tolerancija", "Tolerance")}
-            <input
-              name="tolerance"
-              required
-              defaultValue={(a.tolerance || 0) / 100}
-              inputMode="decimal"
-            />
-          </label>
-          <button className="primary">{l("Uporedi", "Compare")}</button>
-        </form>
+        <details>
+          <summary>
+            {l(
+              "Ručno uporedi drugo stanje",
+              "Manually compare another balance",
+            )}
+          </summary>
+          <form
+            key={a.id}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void record("check", new FormData(e.currentTarget));
+            }}
+          >
+            <label>
+              {l("Stvarno stanje sada", "Actual balance now")} ({a.currency})
+              <input name="bank" required inputMode="decimal" />
+            </label>
+            <label>
+              {l("Tolerancija", "Tolerance")}
+              <input
+                name="tolerance"
+                required
+                defaultValue={(a.tolerance || 0) / 100}
+                inputMode="decimal"
+              />
+            </label>
+            <button className="primary">{l("Uporedi", "Compare")}</button>
+          </form>
+        </details>
         {x.alert && (
           <form onSubmit={(e) => e.preventDefault()}>
             <p>

@@ -1,5 +1,5 @@
 import { amount, sameBankSource, yettelSource } from "./detect";
-import { currencies, type Data, type Evidence } from "./model";
+import { uid, currencies, type Data, type Evidence } from "./model";
 import { accountBalance } from "./ledger";
 import { today } from "./finance";
 
@@ -54,7 +54,11 @@ export function balanceChecks(d: Data) {
       accounts.get(e.account)?.currency !== e.available.currency ||
       e.risk ||
       e.date > today() ||
-      (!e.posted && e.type !== "balance") ||
+      (!e.posted &&
+        e.type !== "balance" &&
+        !accounts
+          .get(e.account)
+          ?.checks?.some((c) => c.action === "adjust" && c.event === e.id)) ||
       ["failed", "pending", "duplicate"].includes(e.type)
     )
       continue;
@@ -152,7 +156,8 @@ export function balanceAccount(d: Data, e: Evidence) {
     const cards = d.cards?.filter((c) => c.last === e.last) || [];
     if (cards.length)
       return cards.length === 1 ? unique([cards[0].account]) : undefined;
-    return;
+    if (links.length) return;
+    return namedBankAccount(d, e.source, e.available.currency, e.date);
   }
   const linked = unique(links.map((m) => m.account));
   if (linked) return linked;
@@ -174,7 +179,17 @@ export function namedBankAccount(
       .replace(/[^a-z0-9]/g, "");
   const bank =
     yettelSource(source) || source === "rs.yettelbank.app"
-      ? ["yettel", "yettelbank", "yettelbanka"]
+      ? [
+          "yettel",
+          "yettelbank",
+          "yettelbanka",
+          "jetel",
+          "jetelbank",
+          "jetelbanka",
+          "yetteltekuci",
+          "yettelrsd",
+          "yettelbankrsd",
+        ]
       : /^sms:direct:(?:posted|postanska)$/i.test(source) ||
           source === "rs.asseco.android.ae.bps"
         ? [
@@ -195,9 +210,9 @@ export function namedBankAccount(
   return candidates.length === 1 ? candidates[0] : undefined;
 }
 
-/** A pending/duplicate receipt's stated balance is visible immediately, but cannot
- * authorize a correction. It may include a transaction that has not been booked. */
+/** A reported balance is provisional until the owner chooses how to resolve it. */
 export function pendingBalanceChecks(d: Data) {
+  const done = balanceChecks(d);
   const latest = new Map<
     string,
     { event: Evidence; account: Data["accounts"][number] }
@@ -218,13 +233,85 @@ export function pendingBalanceChecks(d: Data) {
     )
       continue;
     const account = balanceAccount(d, e);
-    if (!account) continue;
+    if (
+      !account ||
+      e.time <=
+        Math.max(
+          account.checks?.at(-1)?.at ?? 0,
+          done.find((c) => c.account.id === account.id)?.event.time ?? 0,
+        )
+    )
+      continue;
     if ((latest.get(account.id)?.event.time ?? -1) < e.time)
       latest.set(account.id, { event: e, account });
   }
   return [...latest.values()].map(({ event, account }) => {
-    const ledger = accountBalance(d, account);
+    const ledger = accountBalance(
+      {
+        ...d,
+        transactions: d.transactions.filter(
+          (t) =>
+            t.date < event.date ||
+            (t.date === event.date &&
+              (d.inbox?.events.find((x) => x.posted === t.id)?.time ??
+                t.created) <= event.time),
+        ),
+      },
+      account,
+      event.date,
+    );
     const bank = event.available!.amount;
     return { event, account, bank, ledger, difference: bank - ledger };
   });
+}
+
+export function confirmDifference(
+  d: Data,
+  id: string,
+  accountId: string,
+  bank: number,
+  ledger: number,
+  reason: string,
+) {
+  const current = [...pendingBalanceChecks(d), ...balanceChecks(d)].find(
+    (x) => x.account.id === accountId && x.event.id === id,
+  );
+  const entry = d.inbox?.events.find((x) => x.id === id);
+  if (
+    !current ||
+    !entry ||
+    !reason.trim() ||
+    current.bank !== bank ||
+    current.ledger !== ledger ||
+    bank === ledger ||
+    ("alert" in current && !current.alert) ||
+    d.inbox?.events.some(
+      (other) =>
+        other.time > entry.time &&
+        other.available &&
+        balanceAccount(d, other)?.id === accountId,
+    ) ||
+    current.account.checks?.some((c) => c.at >= entry.time) ||
+    (!entry.posted && (entry.related || entry.state === "duplicate")) ||
+    d.assets.some(
+      (x) =>
+        (x.account === accountId && x.date === entry.date) ||
+        x.sales.some((y) => y.account === accountId && y.date === entry.date),
+    )
+  )
+    throw Error("Ponovi proveru stanja / Refresh balance check");
+  (current.account.checks ??= []).push({
+    id: uid(),
+    event: id,
+    date: entry.date,
+    at: Date.now(),
+    bank,
+    ledger,
+    reason: reason.trim(),
+    action: "adjust",
+  });
+  if (!entry.posted) {
+    entry.account = accountId;
+    entry.state = "confirmed";
+  }
 }

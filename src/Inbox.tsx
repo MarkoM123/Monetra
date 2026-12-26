@@ -2,6 +2,7 @@ import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
 import { Line, Transactions, useApp } from "./ui";
 import {
+  confirmDifference,
   balanceChecks,
   pendingBalanceChecks,
   balanceAccount,
@@ -203,6 +204,89 @@ export function Monitor() {
     </>
   );
 }
+
+const eventStates = {
+  review: ["Za proveru", "Review"],
+  unknown: ["Neprepoznato", "Unrecognized"],
+  ignored: ["Bez knjiženja", "Not posted"],
+  duplicate: ["Mogući duplikat", "Possible duplicate"],
+  automatic: ["Automatski knjiženo", "Auto-posted"],
+  confirmed: ["Potvrđeno", "Confirmed"],
+  matched: ["Povezano", "Matched"],
+} as const;
+const types: Record<string, [string, string]> = {
+  balance: ["Stanje računa", "Account balance"],
+  debit: ["Odliv", "Debit"],
+  deposit: ["Uplata", "Deposit"],
+  card: ["Kupovina karticom", "Card purchase"],
+  failed: ["Odbijeno", "Declined"],
+  pending: ["Rezervacija", "Hold"],
+  refund: ["Povraćaj", "Refund"],
+  withdrawal: ["Podizanje gotovine", "Withdrawal"],
+  transfer: ["Prenos", "Transfer"],
+  repayment: ["Otplata", "Repayment"],
+  reversal: ["Storno", "Reversal"],
+  cardTransfer: ["Prenos", "Transfer"],
+};
+export function AdjustReceipt({
+  event,
+  bank,
+  ledger,
+  account,
+}: {
+  event: Evidence;
+  bank: number;
+  ledger: number;
+  account: string;
+}) {
+  const { d, l, save, money } = useApp();
+  if (
+    bank === ledger ||
+    (!event.posted && (event.related || event.state === "duplicate")) ||
+    d.accounts
+      .find((a) => a.id === account)
+      ?.checks?.some((c) => c.at >= event.time)
+  )
+    return null;
+  return (
+    <form
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const reason = String(
+          new FormData(ev.currentTarget).get("reason") || "",
+        );
+        void save((data) =>
+          confirmDifference(data, event.id, account, bank, ledger, reason),
+        );
+      }}
+    >
+      <small>
+        {l(
+          "Korekcija menja samo saldo i zatvara ovu poruku. Za prenos ili trošak koristi knjiženje.",
+          "Adjustment changes only the balance and closes this message. Post a transfer or expense separately instead.",
+        )}
+      </small>
+      <label>
+        {l("Razlog korekcije", "Reason for adjustment")}
+        <input
+          name="reason"
+          required
+          pattern=".*\S.*"
+          maxLength={200}
+          placeholder={l(
+            "Npr. pogrešno početno stanje",
+            "E.g. incorrect opening balance",
+          )}
+        />
+      </label>
+      <button className="primary">
+        {l("Potvrdi korekciju", "Confirm adjustment")}{" "}
+        {bank > ledger ? "+" : ""}
+        {money(bank - ledger, event.available!.currency)}
+      </button>
+    </form>
+  );
+}
 function Review({ e }: { e: Evidence }) {
   const { d, save, money, l } = useApp();
   const move = ["withdrawal", "repayment", "transfer", "cardTransfer"].includes(
@@ -234,30 +318,56 @@ function Review({ e }: { e: Evidence }) {
       </option>
     ));
   return (
-    <details>
+    <details id={"receipt-" + e.id}>
       <summary>
-        {e.date} ·{" "}
-        {e.merchant ||
-          (e.type === "debit"
-            ? "Odliv"
-            : e.type === "deposit"
-              ? "Uplata"
-              : e.type)}{" "}
-        ·{" "}
-        {e.amount
-          ? e.currency
+        <strong>
+          {e.type === "balance"
+            ? l("Stanje računa", "Account balance")
+            : e.merchant ||
+              l(...(types[e.type] ?? ["Bankarska poruka", "Bank message"]))}
+        </strong>{" "}
+        {e.type === "balance" && e.available
+          ? money(e.available.amount, e.available.currency)
+          : e.amount && e.currency
             ? money(e.amount, e.currency)
-            : e.amount / 100 + " (proveri valutu)"
-          : "—"}{" "}
-        · {e.state === "review" ? l("Za proveru", "Review") : e.state}
+            : null}
+        <small>
+          {new Date(e.time).toLocaleString(d.settings.locale, {
+            dateStyle: "short",
+            timeStyle: "short",
+          })}{" "}
+          ·{" "}
+          {e.source.startsWith("sms:")
+            ? e.source.split(":").slice(2).join(":")
+            : e.source === "statement"
+              ? l("Izvod", "Statement")
+              : l("Banka", "Bank")}{" "}
+          · {l(eventStates[e.state][0], eventStates[e.state][1])}
+        </small>
       </summary>
       <p>
-        {e.source.startsWith("sms:")
-          ? "SMS · " + e.source.split(":").slice(2).join(":")
-          : e.source}{" "}
-        · {e.original} · {e.type} · {e.score}/100 {e.last && "••" + e.last}{" "}
-        {e.risk && "⚠"}
+        {e.last && "•• " + e.last}{" "}
+        {e.risk && l("Proveri podatke pre knjiženja", "Verify before posting")}
       </p>
+      <button
+        type="button"
+        onClick={() => {
+          if (
+            confirm(
+              l(
+                "Obrisati događaj i njegov prikaz salda? Knjiženja i korekcije ostaju.",
+                "Delete this event and its balance view? Entries and adjustments remain.",
+              ),
+            )
+          )
+            void save((data) => {
+              const box = options(data);
+              box.events = box.events.filter((x) => x.id !== e.id);
+            });
+        }}
+      >
+        {l("Obriši događaj", "Delete event")}
+      </button>
       {["refund", "reversal"].includes(e.type) && (
         <p>
           Proverite vezu sa kupovinom. Ručno knjiženje kao priliv povećava
@@ -284,262 +394,268 @@ function Review({ e }: { e: Evidence }) {
           računa.
         </small>
       )}
-      {!e.posted && e.state !== "ignored" && (
-        <>
-          <form
-            onSubmit={(ev) => {
-              ev.preventDefault();
-              const f = new FormData(ev.currentTarget),
-                v = (k: string) => String(f.get(k) || "");
-              if (
-                (e.related ||
-                  d.transactions.some(
-                    (t) =>
-                      t.account === v("account") &&
-                      t.amount ===
-                        Number(v("amount").replace(",", ".")) * 100 &&
-                      t.date === v("date"),
-                  )) &&
-                !confirm("Moguće dupliranje. Knjižiti zasebno?")
-              )
-                return;
-              void save((data) => {
-                const b = options(data),
-                  item = b.events.find((x) => x.id === e.id)!,
-                  a = data.accounts.find((a) => a.id === v("account"))!,
-                  date = v("date"),
-                  amount = parseMoney(v("amount")),
-                  category = v("category"),
-                  merchant = v("merchant").trim();
-                if (v("rememberAccount") && item.source !== "statement") {
-                  const linkAccount =
-                    kind === "move" && item.type === "deposit" ? v("to") : a.id;
-                  const last = item.last || "";
-                  if (incompatibleCard(data, last, linkAccount))
-                    throw Error(
-                      "Proverite vezu kartice i računa / Check card ownership",
-                    );
-                  const matches = b.mappings.filter(
-                    (r) =>
-                      sameBankSource(r.source, item.source) && r.last === last,
-                  );
-                  if (matches.some((r) => r.account !== linkAccount))
-                    throw Error(
-                      "Veza postoji · promenite je u podešavanjima / Mapping already exists",
-                    );
-                  if (!matches.length)
-                    b.mappings.push({
-                      source: item.source,
-                      last,
-                      account: linkAccount,
-                    });
-                }
+      {!e.posted &&
+        e.state !== "ignored" &&
+        e.state !== "confirmed" &&
+        e.type !== "balance" && (
+          <>
+            <form
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                const f = new FormData(ev.currentTarget),
+                  v = (k: string) => String(f.get(k) || "");
                 if (
-                  item.available &&
-                  item.last &&
-                  !item.account &&
-                  item.available.currency === a.currency
+                  (e.related ||
+                    d.transactions.some(
+                      (t) =>
+                        t.account === v("account") &&
+                        t.amount ===
+                          Number(v("amount").replace(",", ".")) * 100 &&
+                        t.date === v("date"),
+                    )) &&
+                  !confirm("Moguće dupliranje. Knjižiti zasebno?")
                 )
-                  item.account = a.id;
-                if (
-                  kind === "move" &&
-                  !data.accounts.some(
-                    (x) =>
-                      x.id === v("to") &&
-                      x.id !== a.id &&
-                      x.currency === a.currency &&
-                      !x.archived,
-                  )
-                )
-                  throw Error(
-                    "Izaberi drugi račun iste valute / Select a different account in the same currency",
-                  );
-                const cards = data.cards?.filter(
-                  (c) =>
-                    item.last && c.account === a.id && c.last === item.last,
-                );
-                book(data, item, {
-                  cardId: cards?.length === 1 ? cards[0].id : undefined,
-                  id: uid(),
-                  type: kind,
-                  category: category || null,
-                  date,
-                  description: merchant,
-                  notes: "",
-                  tags: "",
-                  method:
-                    kind === "move"
-                      ? 3
-                      : a.type === "credit"
-                        ? 2
-                        : a.type === "cash"
-                          ? 0
-                          : 1,
-                  auto: null,
-                  amount,
-                  created: Date.now(),
-                  account: a.id,
-                  currency: a.currency,
-                  fx: snapshot(data, date),
-                  ...(kind === "move"
-                    ? { transfer: { to: v("to"), received: amount } }
-                    : {}),
-                });
-                if (v("remember") && category && kind === "out") {
-                  const alias = e.original || e.merchant;
+                  return;
+                void save((data) => {
+                  const b = options(data),
+                    item = b.events.find((x) => x.id === e.id)!,
+                    a = data.accounts.find((a) => a.id === v("account"))!,
+                    date = v("date"),
+                    amount = parseMoney(v("amount")),
+                    category = v("category"),
+                    merchant = v("merchant").trim();
+                  if (v("rememberAccount") && item.source !== "statement") {
+                    const linkAccount =
+                      kind === "move" && item.type === "deposit"
+                        ? v("to")
+                        : a.id;
+                    const last = item.last || "";
+                    if (incompatibleCard(data, last, linkAccount))
+                      throw Error(
+                        "Proverite vezu kartice i računa / Check card ownership",
+                      );
+                    const matches = b.mappings.filter(
+                      (r) =>
+                        sameBankSource(r.source, item.source) &&
+                        r.last === last,
+                    );
+                    if (matches.some((r) => r.account !== linkAccount))
+                      throw Error(
+                        "Veza postoji · promenite je u podešavanjima / Mapping already exists",
+                      );
+                    if (!matches.length)
+                      b.mappings.push({
+                        source: item.source,
+                        last,
+                        account: linkAccount,
+                      });
+                  }
                   if (
-                    !alias ||
-                    b.rules.some(
-                      (r) => r.alias.toLowerCase() === alias.toLowerCase(),
+                    item.available &&
+                    item.last &&
+                    !item.account &&
+                    item.available.currency === a.currency
+                  )
+                    item.account = a.id;
+                  if (
+                    kind === "move" &&
+                    !data.accounts.some(
+                      (x) =>
+                        x.id === v("to") &&
+                        x.id !== a.id &&
+                        x.currency === a.currency &&
+                        !x.archived,
                     )
                   )
-                    throw Error("Proverite postojeće pravilo ili naziv");
-                  b.rules.push({ alias, merchant, category });
-                }
-              });
-            }}
-          >
-            <input name="date" type="date" defaultValue={e.date} required />
-            <input
-              name="merchant"
-              required
-              maxLength={80}
-              placeholder="Opis"
-              defaultValue={
-                e.merchant ||
-                (e.type === "debit"
-                  ? l("Odliv sa računa", "Account debit")
-                  : "")
-              }
-            />
-            {e.available && (
-              <small>
-                {l("Saldo prema banci", "Reported bank balance")}:{" "}
-                {money(e.available.amount, e.available.currency)}
-              </small>
-            )}
-            {crossCurrency && (
-              <p className="out">
-                {l(
-                  "Unesi stvarno zaduženje u valuti izabranog računa sa izvoda banke. Monetra ne pretvara automatski ovaj iznos.",
-                  "Enter the actual debit in the selected account currency from the bank statement. Monetra does not infer the conversion.",
-                )}
-              </p>
-            )}
-            <input
-              key={accountId}
-              name="amount"
-              required
-              inputMode="decimal"
-              placeholder="Iznos"
-              defaultValue={!crossCurrency && e.amount ? e.amount / 100 : ""}
-            />
-            <select
-              name="account"
-              required
-              value={accountId}
-              onChange={(ev) => selectAccount(ev.target.value)}
+                    throw Error(
+                      "Izaberi drugi račun iste valute / Select a different account in the same currency",
+                    );
+                  const cards = data.cards?.filter(
+                    (c) =>
+                      item.last && c.account === a.id && c.last === item.last,
+                  );
+                  book(data, item, {
+                    cardId: cards?.length === 1 ? cards[0].id : undefined,
+                    id: uid(),
+                    type: kind,
+                    category: category || null,
+                    date,
+                    description: merchant,
+                    notes: "",
+                    tags: "",
+                    method:
+                      kind === "move"
+                        ? 3
+                        : a.type === "credit"
+                          ? 2
+                          : a.type === "cash"
+                            ? 0
+                            : 1,
+                    auto: null,
+                    amount,
+                    created: Date.now(),
+                    account: a.id,
+                    currency: a.currency,
+                    fx: snapshot(data, date),
+                    ...(kind === "move"
+                      ? { transfer: { to: v("to"), received: amount } }
+                      : {}),
+                  });
+                  if (v("remember") && category && kind === "out") {
+                    const alias = e.original || e.merchant;
+                    if (
+                      !alias ||
+                      b.rules.some(
+                        (r) => r.alias.toLowerCase() === alias.toLowerCase(),
+                      )
+                    )
+                      throw Error("Proverite postojeće pravilo ili naziv");
+                    b.rules.push({ alias, merchant, category });
+                  }
+                });
+              }}
             >
-              <option value="">
-                {kind === "move"
-                  ? l("Sa računa", "From account")
-                  : l("Račun", "Account")}
-              </option>
-              {accounts}
-            </select>
-            <select
-              value={kind}
-              disabled={move}
-              onChange={(ev) => set(ev.target.value as Tx["type"])}
-            >
-              <option value="out">Trošak</option>
-              <option value="in">Priliv</option>
-              <option value="move">Prenos</option>
-            </select>
-            {kind === "move" ? (
-              <select
+              <input name="date" type="date" defaultValue={e.date} required />
+              <input
+                name="merchant"
                 required
-                name="to"
+                maxLength={80}
+                placeholder="Opis"
                 defaultValue={
-                  e.type === "deposit" ? suggestedAccount(d, e) || "" : ""
+                  e.merchant ||
+                  (e.type === "debit"
+                    ? l("Odliv sa računa", "Account debit")
+                    : "")
                 }
+              />
+              {e.available && (
+                <small>
+                  {l("Saldo prema banci", "Reported bank balance")}:{" "}
+                  {money(e.available.amount, e.available.currency)}
+                </small>
+              )}
+              {crossCurrency && (
+                <p className="out">
+                  {l(
+                    "Unesi stvarno zaduženje u valuti izabranog računa sa izvoda banke. Monetra ne pretvara automatski ovaj iznos.",
+                    "Enter the actual debit in the selected account currency from the bank statement. Monetra does not infer the conversion.",
+                  )}
+                </p>
+              )}
+              <input
+                key={accountId}
+                name="amount"
+                required
+                inputMode="decimal"
+                placeholder="Iznos"
+                defaultValue={!crossCurrency && e.amount ? e.amount / 100 : ""}
+              />
+              <select
+                name="account"
+                required
+                value={accountId}
+                onChange={(ev) => selectAccount(ev.target.value)}
               >
-                <option value="">Na račun iste valute</option>
+                <option value="">
+                  {kind === "move"
+                    ? l("Sa računa", "From account")
+                    : l("Račun", "Account")}
+                </option>
                 {accounts}
               </select>
-            ) : (
               <select
-                key={kind}
-                name="category"
-                required
-                defaultValue={e.category || ""}
+                value={kind}
+                disabled={move}
+                onChange={(ev) => set(ev.target.value as Tx["type"])}
               >
-                <option value="">Kategorija</option>
-                {d.cats
-                  .filter((c) => !c.archived && c.type === kind)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
+                <option value="out">Trošak</option>
+                <option value="in">Priliv</option>
+                <option value="move">Prenos</option>
+              </select>
+              {kind === "move" ? (
+                <select
+                  required
+                  name="to"
+                  defaultValue={
+                    e.type === "deposit" ? suggestedAccount(d, e) || "" : ""
+                  }
+                >
+                  <option value="">Na račun iste valute</option>
+                  {accounts}
+                </select>
+              ) : (
+                <select
+                  key={kind}
+                  name="category"
+                  required
+                  defaultValue={e.category || ""}
+                >
+                  <option value="">Kategorija</option>
+                  {d.cats
+                    .filter((c) => !c.archived && c.type === kind)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </select>
+              )}
+              {kind === "out" && e.type !== "debit" && (
+                <label>
+                  <input type="checkbox" name="remember" />
+                  Zapamti trgovca i kategoriju
+                </label>
+              )}
+              {e.source !== "statement" && (
+                <label>
+                  <input type="checkbox" name="rememberAccount" />
+                  {e.last
+                    ? "Zapamti izvor i ••" + e.last + " za račun"
+                    : l(
+                        "Zapamti račun za poruke bez broja kartice",
+                        "Remember account for messages without card number",
+                      )}
+                </label>
+              )}
+              <button>Potvrdi knjiženje</button>
+            </form>
+            <form
+              onSubmit={(ev) => {
+                ev.preventDefault();
+                const id = String(new FormData(ev.currentTarget).get("link"));
+                void save((data) => {
+                  const x = options(data).events.find((x) => x.id === e.id)!;
+                  const linked = data.transactions.find((t) => t.id === id);
+                  if (!linked) throw Error("Transaction missing");
+                  attachBalance(data, x, linked);
+                  x.posted = id;
+                  x.state = "matched";
+                });
+              }}
+            >
+              <select required name="link" defaultValue={target?.id || ""}>
+                <option value="">Postojeća stavka</option>
+                {d.transactions
+                  .filter(
+                    (t) =>
+                      !e.currency ||
+                      e.currency === t.currency ||
+                      e.available?.currency === t.currency,
+                  )
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.date} {t.description} {money(t.amount, t.currency)}
                     </option>
                   ))}
               </select>
-            )}
-            {kind === "out" && e.type !== "debit" && (
-              <label>
-                <input type="checkbox" name="remember" />
-                Zapamti trgovca i kategoriju
-              </label>
-            )}
-            {e.source !== "statement" && (
-              <label>
-                <input type="checkbox" name="rememberAccount" />
-                {e.last
-                  ? "Zapamti izvor i ••" + e.last + " za račun"
-                  : l(
-                      "Zapamti račun za poruke bez broja kartice",
-                      "Remember account for messages without card number",
-                    )}
-              </label>
-            )}
-            <button>Potvrdi knjiženje</button>
-          </form>
-          <form
-            onSubmit={(ev) => {
-              ev.preventDefault();
-              const id = String(new FormData(ev.currentTarget).get("link"));
-              void save((data) => {
-                const x = options(data).events.find((x) => x.id === e.id)!;
-                const linked = data.transactions.find((t) => t.id === id);
-                if (!linked) throw Error("Transaction missing");
-                attachBalance(data, x, linked);
-                x.posted = id;
-                x.state = "matched";
-              });
-            }}
-          >
-            <select required name="link" defaultValue={target?.id || ""}>
-              <option value="">Postojeća stavka</option>
-              {d.transactions
-                .filter(
-                  (t) =>
-                    !e.currency ||
-                    e.currency === t.currency ||
-                    e.available?.currency === t.currency,
-                )
-                .map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.date} {t.description} {money(t.amount, t.currency)}
-                  </option>
-                ))}
-            </select>
-            <button>Poveži bez knjiženja</button>
-          </form>
-        </>
-      )}
+              <button>Poveži bez knjiženja</button>
+            </form>
+          </>
+        )}
     </details>
   );
 }
-function BalanceReview() {
+function BalanceReview({ reset }: { reset: () => void }) {
   const { d, money, save, l, date } = useApp();
   const checks = balanceChecks(d);
   const pending = pendingBalanceChecks(d).filter(
@@ -552,7 +668,8 @@ function BalanceReview() {
       e.available &&
       !e.posted &&
       !e.risk &&
-      ["review", "unknown", "duplicate"].includes(e.state) &&
+      (e.type === "balance" ||
+        ["review", "unknown", "duplicate"].includes(e.state)) &&
       !balanceAccount(d, e),
   );
   if (!checks.length && !pending.length && !unresolved.length) return null;
@@ -577,18 +694,30 @@ function BalanceReview() {
             a={l("Razlika pre potvrde", "Difference before confirmation")}
             b={money(p.difference, p.account.currency)}
           />
-          <small>
-            {l(
-              "Razlika može uključivati još neproknjiženu transakciju. Potvrdi je ili poveži sa postojećom stavkom.",
-              "The difference may include a transaction not yet booked. Confirm it or match an existing entry.",
-            )}
-          </small>
-          <small>
-            {l(
-              "Otvori odgovarajuću stavku u pregledu događaja ispod.",
-              "Open the corresponding event below.",
-            )}
-          </small>
+          <AdjustReceipt
+            event={p.event}
+            account={p.account.id}
+            bank={p.bank}
+            ledger={p.ledger}
+          />
+          {p.event.type !== "balance" && (
+            <button
+              onClick={() => {
+                reset();
+                const el = document.getElementById(
+                  "receipt-" + p.event.id,
+                ) as HTMLDetailsElement | null;
+                if (el) {
+                  el.open = true;
+                  requestAnimationFrame(() =>
+                    el.scrollIntoView({ block: "start" }),
+                  );
+                }
+              }}
+            >
+              {l("Knjiži ili poveži transakciju", "Post or match transaction")}
+            </button>
+          )}
         </div>
       ))}
       {unresolved.slice(0, 10).map((e) => (
@@ -600,16 +729,50 @@ function BalanceReview() {
             )}
             : {money(e.available!.amount, e.available!.currency)}
           </p>
-          <small>
-            {l(
-              "Izaberi račun u odgovarajućem događaju ispod.",
-              "Select the account on the matching event below.",
-            )}
-          </small>
+          <label>
+            {e.source.startsWith("sms:")
+              ? e.source.split(":").slice(2).join(":")
+              : e.source}{" "}
+            {e.last && "••" + e.last}
+            <select
+              value=""
+              onChange={(ev) => {
+                const id = ev.target.value;
+                if (id)
+                  void save((data) => {
+                    const item = options(data).events.find(
+                      (x) => x.id === e.id,
+                    );
+                    if (item && !item.posted) item.account = id;
+                  });
+              }}
+            >
+              <option value="">
+                {l("Izaberi račun za poređenje", "Select account to compare")}
+              </option>
+              {d.accounts
+                .filter(
+                  (a) =>
+                    !a.archived &&
+                    a.currency === e.available!.currency &&
+                    a.opened <= e.date &&
+                    ["checking", "foreign", "wallet", "savings"].includes(
+                      a.type,
+                    ) &&
+                    !incompatibleCard(d, e.last || "", a.id),
+                )
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name} · {a.currency}
+                  </option>
+                ))}
+            </select>
+          </label>
         </div>
       ))}
-      {checks.map(
-        ({ account, event, bank, ledger, difference, alert, recent }) => {
+      {checks
+        .filter((c) => !pending.some((p) => p.account.id === c.account.id))
+        .map(({ account, event, bank, ledger, difference, alert, recent }) => {
           const show = (n: number) => money(n, account.currency);
           const time = new Date(event.time).toLocaleTimeString(
             d.settings.locale,
@@ -667,6 +830,14 @@ function BalanceReview() {
                         <Review key={x.id} e={x} />
                       ))}
                   </details>
+                  {alert && (
+                    <AdjustReceipt
+                      event={event}
+                      account={account.id}
+                      bank={bank}
+                      ledger={ledger}
+                    />
+                  )}
                   {alert ? (
                     <button
                       onClick={() =>
@@ -691,12 +862,12 @@ function BalanceReview() {
               )}
             </div>
           );
-        },
-      )}
+        })}
     </section>
   );
 }
 export function Inbox({ setup = false }: { setup?: boolean } = {}) {
+  const [saved, setSaved] = useState(false);
   const [panel, choosePanel] = useState("");
   const { d, save, s: preferences, l } = useApp(),
     b = d.inbox,
@@ -754,7 +925,11 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
       l("Obaveštenja i razlike stanja", "Review and balance alerts"),
       s.alerts && s.notifications,
     ],
-    ["links", l("Pravila knjiženja", "Posting rules"), !!b?.mappings.length],
+    [
+      "links",
+      l("Pravila knjiženja", "Posting rules"),
+      !!b?.mappings.length || !!b?.auto,
+    ],
   ] as const;
   return (
     <>
@@ -773,7 +948,10 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
               key={id}
               data-panel={id}
               aria-expanded={panel === id}
-              onClick={() => choosePanel(panel === id ? "" : id)}
+              onClick={() => {
+                setSaved(false);
+                choosePanel(panel === id ? "" : id);
+              }}
             >
               {label}
               <span>
@@ -784,7 +962,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
           ))}
         </section>
       )}
-      {!setup && <BalanceReview />}
+
       {visible("alerts") && bridge?.alerts && (
         <section>
           <h2>{l("Lokalna upozorenja", "Local alerts")}</h2>
@@ -1161,6 +1339,37 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                       </small>
                     </>
                   )}
+                  {s.play && (
+                    <p>
+                      {[
+                        s.pushGranted
+                          ? l(
+                              "Android pristup odobren",
+                              "Android access granted",
+                            )
+                          : l(
+                              "Odobri pristup obaveštenjima",
+                              "Grant notification access",
+                            ),
+                        !s.pushConsented
+                          ? l(
+                              "Potvrdi saglasnost u Monetri",
+                              "Consent in Monetra",
+                            )
+                          : null,
+                        !s.apps.some((k) => !!apps[k])
+                          ? l("Izaberi aplikaciju banke", "Select a bank app")
+                          : s.pushOn && !s.connected
+                            ? l(
+                                "Čeka se veza sa Androidom",
+                                "Waiting for Android connection",
+                              )
+                            : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
                   {s.play ? (
                     Object.keys(apps).length ? (
                       Object.entries(apps).map(([pkg, label]) => (
@@ -1292,6 +1501,13 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
               {visible("links") && (
                 <>
                   {" "}
+                  <h3>{l("Pravila knjiženja", "Posting rules")}</h3>
+                  <small>
+                    {l(
+                      "Veza sa računom ne uključuje praćenje. Za uplate bez broja kartice ostavi četiri cifre prazne.",
+                      "Linking does not enable monitoring. Leave the card field blank for account deposits.",
+                    )}
+                  </small>
                   <p>
                     {l(
                       "Kod prve kupovine proveri predloženi račun i izaberi da zapamtiš vezu. Sledeće pouzdane kupovine mogu se knjižiti kada otvoriš Monetru.",
@@ -1299,6 +1515,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                     )}
                   </p>
                   <form
+                    onChange={() => setSaved(false)}
                     onSubmit={(ev) => {
                       ev.preventDefault();
                       const f = new FormData(ev.currentTarget);
@@ -1318,12 +1535,14 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                               ),
                             );
                           box.mappings = box.mappings.filter(
-                            (m) => m.source !== source || m.last !== last,
+                            (m) =>
+                              !sameBankSource(m.source, source) ||
+                              m.last !== last,
                           );
                           if (account)
                             box.mappings.push({ source, last, account });
                         }
-                      });
+                      }).then((ok) => setSaved(!!ok));
                     }}
                   >
                     <label>
@@ -1337,7 +1556,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                         "Automatically post reliable purchases",
                       )}
                     </label>
-                    <details open={!s.play}>
+                    <details open>
                       <summary>
                         {l(
                           "Ručno povezivanje i prag pouzdanosti",
@@ -1353,7 +1572,17 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                       </label>
                       <select name="source">
                         <option value="">Izvor za povezivanje</option>
-                        {s.apps.map((k) => (
+                        {[
+                          ...new Set([
+                            ...s.apps,
+                            ...smsGroups.map((g) => "sms:direct:" + g[1]),
+                            ...(b?.mappings || []).map((m) => m.source),
+                            ...(b?.events || [])
+                              .map((e) => e.source)
+                              .filter((x) => x !== "statement"),
+                            ...Object.keys(apps),
+                          ]),
+                        ].map((k) => (
                           <option key={k} value={k}>
                             {sourceName(k)}
                           </option>
@@ -1378,6 +1607,11 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                     </details>
                     <button>{l("Sačuvaj podešavanja", "Save settings")}</button>
                   </form>
+                  {saved && (
+                    <p role="status">
+                      {l("Pravila su sačuvana", "Rules saved")}
+                    </p>
+                  )}
                   {b?.mappings.map((m) => (
                     <p key={m.source + m.last}>
                       {sourceName(m.source)} · {m.last} →{" "}
@@ -1412,11 +1646,12 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
       {!setup && (
         <>
           {" "}
+          <BalanceReview reset={() => select("")} />{" "}
           <section>
             {!s.play && <Statements />}
             <h2>Pregled događaja</h2>
             <select value={filter} onChange={(ev) => select(ev.target.value)}>
-              <option value="">Sve</option>
+              <option value="">{l("Sve", "All")}</option>
               {[
                 "review",
                 "unknown",
@@ -1427,15 +1662,18 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                 "matched",
               ].map((k) => (
                 <option key={k} value={k}>
-                  {k}
+                  {l(
+                    eventStates[k as Evidence["state"]][0],
+                    eventStates[k as Evidence["state"]][1],
+                  )}
                 </option>
               ))}
             </select>
-            {b?.events
-              .filter((e) => !filter || e.state === filter)
-              .map((e) => (
-                <Review key={e.id} e={e} />
-              ))}
+            {b?.events.map((e) => (
+              <div hidden={!!filter && filter !== e.state} key={e.id}>
+                <Review e={e} />
+              </div>
+            ))}
             <button
               onClick={async () => {
                 if (
