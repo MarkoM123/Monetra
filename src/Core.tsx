@@ -677,82 +677,93 @@ function Home() {
       )}
       <section>
         <h2>{l("Moji računi", "My accounts")}</h2>
-        {list.map(({ a, balance, alert, stamp, difference, bank }, i) => (
-          <div key={a.id} className="acct">
-            <button
-              style={{
-                borderInlineStart: "4px solid " + (a.color || "var(--accent)"),
-              }}
-              onClick={() => go("details", { account: a.id })}
-            >
-              <Line
-                a={(a.icon || "") + " " + a.name}
-                b={money(balance, a.currency)}
-              />
-              <small>
-                {[
-                  a.institution,
-                  typeName(a.type, l),
-                  ...(d.cards || [])
-                    .filter((c) => c.account === a.id)
-                    .map((c) => c.name + " ••" + (c.last || "")),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
-              {bank !== undefined && (
-                <Line
-                  a={l("Saldo prema banci", "Bank-reported balance")}
-                  b={money(bank, a.currency)}
-                />
-              )}
-              {alert && difference !== undefined && (
-                <strong className="out">
-                  {l("Razlika", "Difference")}: {money(difference, a.currency)}
-                </strong>
-              )}
-              {d.inbox?.events.some(
-                (e) =>
-                  e.account === a.id &&
-                  e.available &&
-                  ["review", "unknown", "duplicate"].includes(e.state),
-              ) && (
-                <small>
-                  {l(
-                    "Novi saldo čeka potvrdu transakcije",
-                    "New balance awaiting transaction review",
-                  )}
-                </small>
-              )}
-              <small>
-                {stamp
-                  ? new Date(stamp).toLocaleString(s.locale) +
-                    " · " +
-                    (alert
-                      ? l("Proveri", "Review")
-                      : difference
-                        ? l("Pregledano", "Reviewed")
-                        : "✓")
-                  : l("Bez provere", "Unchecked")}
-                {!included(a) && l(" · van zbira", " · excluded")}
-              </small>
-            </button>
-            {i > 0 && (
+        {list.map(
+          ({ a, balance, alert, stamp, difference, bank, pending }, i) => (
+            <div key={a.id} className="acct">
               <button
-                aria-label={l("Pomeri gore", "Move up")}
-                onClick={() =>
-                  save((data) => {
-                    const ids = list.map((x) => x.a.id);
-                    ids.splice(i - 1, 0, ...ids.splice(i, 1));
-                    for (const x of data.accounts) x.rank = ids.indexOf(x.id);
-                  })
-                }
+                style={{
+                  borderInlineStart:
+                    "4px solid " + (a.color || "var(--accent)"),
+                }}
+                onClick={() => go("details", { account: a.id })}
               >
-                ↑
+                <Line
+                  a={(a.icon || "") + " " + a.name}
+                  b={money(balance, a.currency)}
+                />
+                <small>
+                  {[
+                    a.institution,
+                    typeName(a.type, l),
+                    ...(d.cards || [])
+                      .filter((c) => c.account === a.id)
+                      .map((c) => c.name + " ••" + (c.last || "")),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+                {bank !== undefined && (
+                  <Line
+                    a={l("Saldo prema banci", "Bank-reported balance")}
+                    b={money(bank, a.currency)}
+                  />
+                )}
+                {(alert || pending) && difference !== undefined && (
+                  <strong className="out">
+                    {pending
+                      ? l(
+                          "Razlika pre potvrde",
+                          "Difference before confirmation",
+                        )
+                      : l("Razlika", "Difference")}
+                    : {money(difference, a.currency)}
+                  </strong>
+                )}
+                {d.inbox?.events.some(
+                  (e) =>
+                    e.account === a.id &&
+                    e.available &&
+                    ["review", "unknown", "duplicate"].includes(e.state),
+                ) && (
+                  <small>
+                    {l(
+                      "Novi saldo čeka potvrdu transakcije",
+                      "New balance awaiting transaction review",
+                    )}
+                  </small>
+                )}
+                <small>
+                  {stamp
+                    ? new Date(stamp).toLocaleString(s.locale) +
+                      " · " +
+                      (pending
+                        ? l("Čeka potvrdu", "Awaiting confirmation")
+                        : alert
+                          ? l("Proveri", "Review")
+                          : difference
+                            ? l("Pregledano", "Reviewed")
+                            : "✓")
+                    : l("Bez provere", "Unchecked")}
+                  {!included(a) && l(" · van zbira", " · excluded")}
+                </small>
               </button>
-            )}
-          </div>
-        ))}
+              {i > 0 && (
+                <button
+                  aria-label={l("Pomeri gore", "Move up")}
+                  onClick={() =>
+                    save((data) => {
+                      const ids = list.map((x) => x.a.id);
+                      ids.splice(i - 1, 0, ...ids.splice(i, 1));
+                      for (const x of data.accounts) x.rank = ids.indexOf(x.id);
+                    })
+                  }
+                >
+                  ↑
+                </button>
+              )}
+            </div>
+          ),
+        )}
         {list.length ? (
           <Actions />
         ) : (
@@ -919,7 +930,13 @@ function Detail({ id }: { id: string }) {
         <Line a={l("Prijavljeno stanje", "Reported")} b={show(bank)} />
         <Line a="Monetra" b={show(ledger)} />
         <Line a={l("Razlika", "Difference")} b={show(difference)} />
-        <Actions account={a.id} event={event} />
+        {x.pending ? (
+          <button className="primary" onClick={() => go("inbox")}>
+            {l("Potvrdi bankarsku transakciju", "Review bank transaction")}
+          </button>
+        ) : (
+          <Actions account={a.id} event={event} />
+        )}
         <form
           key={a.id}
           onSubmit={(e) => {

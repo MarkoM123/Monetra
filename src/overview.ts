@@ -1,5 +1,5 @@
 import { accountBalance } from "./ledger";
-import { balanceChecks } from "./reconcile";
+import { balanceChecks, pendingBalanceChecks } from "./reconcile";
 import { type Data, type Tx } from "./model";
 export function source(d: Data, t: Tx) {
   const e = d.inbox?.events.find((x) => x.posted === t.id);
@@ -15,6 +15,7 @@ export function source(d: Data, t: Tx) {
 }
 export function overview(d: Data) {
   const banks = balanceChecks(d);
+  const pending = pendingBalanceChecks(d);
   return d.accounts
     .filter((a) => !a.archived)
     .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
@@ -22,22 +23,31 @@ export function overview(d: Data) {
       const balance = accountBalance(d, a);
       const b = banks.find((x) => x.account.id === a.id);
       const last = a.checks?.at(-1);
+      const p = pending.find(
+        (x) =>
+          x.account.id === a.id &&
+          x.event.time > (b?.event.time ?? 0) &&
+          x.event.time > (last?.at ?? 0),
+      );
       const manual =
         last && !last.event && last.at >= (b?.event.time ?? 0)
           ? last
           : undefined;
-      const bank = manual?.bank ?? b?.bank;
-      const ledger = manual
-        ? manual.action === "adjust"
-          ? manual.bank
-          : manual.ledger
-        : b?.ledger;
+      const bank = p?.bank ?? manual?.bank ?? b?.bank;
+      const ledger = p
+        ? p.ledger
+        : manual
+          ? manual.action === "adjust"
+            ? manual.bank
+            : manual.ledger
+          : b?.ledger;
       const difference =
         bank !== undefined && ledger !== undefined ? bank - ledger : undefined;
-      const event = manual ? undefined : b?.event;
+      const event = p ? p.event : manual ? undefined : b?.event;
       const resolved =
         manual?.action === "dismiss" || (!manual && b && !b.alert);
       const alert =
+        !p &&
         difference !== undefined &&
         Math.abs(difference) > (a.tolerance || 0) &&
         !resolved;
@@ -49,7 +59,8 @@ export function overview(d: Data) {
         difference,
         alert,
         event,
-        stamp: manual?.at ?? event?.time,
+        pending: !!p,
+        stamp: p?.event.time ?? manual?.at ?? event?.time,
       };
     });
 }

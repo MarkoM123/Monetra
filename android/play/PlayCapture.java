@@ -39,7 +39,7 @@ final class PlayCapture {
         p.edit().putBoolean(channel+"_on",false).putInt(channel+"_consent",0)
             .putBoolean(channel+"_hadGrant",false).commit();
         // Delete unprocessed raw events for this channel. Previously booked ledger entries remain.
-        if(PlayCapturePolicy.SMS.equals(channel))p.edit().remove("notifyDebit").remove("lastSms").apply();
+        if(PlayCapturePolicy.SMS.equals(channel))p.edit().remove("lastSms").apply();
         clearChannel(c,channel);LocalAlerts.clear(c);
     }
     static boolean active(Context c,SharedPreferences p,String channel){

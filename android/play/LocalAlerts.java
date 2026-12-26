@@ -13,13 +13,15 @@ final class LocalAlerts {
         return n.areNotificationsEnabled() && (channel==null || channel.getImportance()!=NotificationManager.IMPORTANCE_NONE);
     }
     static void cancelDebit(Context c){c.getSystemService(NotificationManager.class).cancel(DEBIT,1);}
-    static void debit(Context c){
+    static void debit(Context c){debit(c,false);}
+    static void debit(Context c,boolean test){
         try{
             SharedPreferences p=PlayCapture.prefs(c);
-            if(!p.getBoolean("notifyDebit",false)||!debitAllowed(c))return;
+            if(!p.getBoolean("notifyDebit",true)){diagnose(c,"disabled");return;}
+            if(!debitAllowed(c)){diagnose(c,"blocked");return;}
             boolean sr=p.getBoolean("sr",true);
             NotificationManager n=c.getSystemService(NotificationManager.class);
-            NotificationChannel channel=new NotificationChannel(DEBIT,sr?"Transakcije za proveru":"Transactions to review",NotificationManager.IMPORTANCE_DEFAULT);
+            NotificationChannel channel=new NotificationChannel(DEBIT,sr?"Transakcije za proveru":"Transactions to review",NotificationManager.IMPORTANCE_HIGH);
             channel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
             n.createNotificationChannel(channel);
             Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.SMS_REVIEW")
@@ -27,8 +29,12 @@ final class LocalAlerts {
             PendingIntent open=PendingIntent.getActivity(c,1,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             n.notify(DEBIT,1,new Notification.Builder(c,DEBIT).setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(open)
-                .setContentTitle("Monetra").setContentText(sr?"Nova poruka za proveru.":"New message to review.").build());
-        }catch(Exception ignored){/* A notification failure must never block queue delivery. */}
+                .setContentTitle("Monetra").setContentText(test?(sr?"Probno obaveštenje Monetre.":"Monetra test notification."):(sr?"Stigla je bankarska transakcija. Otvorite Monetru za pregled.":"Bank transaction received. Open Monetra to review.")).build());
+            diagnose(c,"sent");
+        }catch(Exception ignored){diagnose(c,"error");/* A notification failure must never block queue delivery. */}
+    }
+    static void diagnose(Context c,String state){
+        PlayCapture.prefs(c).edit().putString("noticeState",state).putLong("lastNotice",System.currentTimeMillis()).apply();
     }
     static boolean granted(Context c){
         NotificationManager n=c.getSystemService(NotificationManager.class);
@@ -41,15 +47,15 @@ final class LocalAlerts {
     }
     static void notifyAccount(Context c,String id,String event)throws Exception{
         SharedPreferences p=PlayCapture.prefs(c);
-        if(!p.getBoolean("alerts",false)||!granted(c)||!id.matches("[a-zA-Z0-9-]{8,64}"))return;
+        if(!p.getBoolean("alerts",true)||!granted(c)||!id.matches("[a-zA-Z0-9-]{8,64}"))return;
         long now=System.currentTimeMillis();
         String key="sent."+id.hashCode();
         String token=PlayCapture.hash(event);
         if(token.equals(p.getString(key+".event","")))return;
-        if(now-p.getLong(key,0)<p.getInt("interval",60)*60000L)return;
+        if(now-p.getLong(key,0)<p.getInt("interval",5)*60000L)return;
         boolean sr=p.getBoolean("sr",true);
         NotificationManager n=c.getSystemService(NotificationManager.class);
-        NotificationChannel channel=new NotificationChannel(CHANNEL,sr?"Provera stanja":"Balance review",NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel channel=new NotificationChannel(CHANNEL,sr?"Provera stanja":"Balance review",NotificationManager.IMPORTANCE_HIGH);
         channel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
         n.createNotificationChannel(channel);
         Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.REVIEW").putExtra("account",id)
@@ -65,25 +71,38 @@ final class LocalAlerts {
         try{
             SharedPreferences p=PlayCapture.prefs(c);
             p.edit().putLong("lastEvent",time).apply();
-            if(!p.getBoolean("alerts",false)||!granted(c))return;
             BalanceSignal s=BalanceSignal.parse(text);
             if(s==null)return;
+            p.edit().putLong("lastBalanceSignal",time).apply();
+            if(!p.getBoolean("alerts",true)||!granted(c))return;
             String raw=new Vault().open("projection",p.getString("projection",""));
             if(raw==null)return;
             JSONObject obj=new JSONObject(raw);
             long age=time-obj.getLong("time");
             if(age<0||age>86400000L)return;
             JSONArray rows=obj.getJSONArray("rows");
-            JSONObject found=null;
+            // For messages without card endings use an explicit sender-account link if available,
+            // otherwise only a unique account already linked to this sender. Never guess between accounts.
+            JSONObject found=null, fallback=null;
+            boolean ambiguous=false, fallbackAmbiguous=false;
             for(int j=0;j<rows.length();j++){
                 JSONObject row=rows.getJSONObject(j);
-                if(!(row.getString("source").equals(source)||PlayCapturePolicy.yettelSource(source)&&PlayCapturePolicy.yettelSource(row.getString("source")))||!row.getString("last").equals(s.last))continue;
-                if(found!=null)return;
-                found=row;
+                if(!(row.getString("source").equals(source)||PlayCapturePolicy.yettelSource(source)&&PlayCapturePolicy.yettelSource(row.getString("source"))))continue;
+                if(row.getString("last").equals(s.last)){
+                    if(found!=null&&!found.getString("account").equals(row.getString("account")))ambiguous=true;
+                    else found=row;
+                }else if(s.last.isEmpty()){
+                    if(fallback!=null&&!fallback.getString("account").equals(row.getString("account")))fallbackAmbiguous=true;
+                    else fallback=row;
+                }
             }
+            if(ambiguous)return;
+            if(found==null&&!fallbackAmbiguous)found=fallback;
             if(found==null)return;
-            // One message consumes the snapshot. Never chain guesses across delayed or duplicate alerts.
-            p.edit().remove("projection").commit();
+            // Consume every mapping of this account, not the unrelated accounts.
+            JSONArray remaining=new JSONArray();
+            for(int j=0;j<rows.length();j++)if(!rows.getJSONObject(j).getString("account").equals(found.getString("account")))remaining.put(rows.getJSONObject(j));
+            p.edit().putString("projection",new Vault().seal("projection",new JSONObject().put("time",obj.getLong("time")).put("rows",remaining).toString())).commit();
             if(s.mismatch(found.getLong("balance"),found.getLong("tolerance")))notifyAccount(c,found.getString("account"),event);
         }catch(Exception ignored){/* Foreground review remains authoritative. */}
     }

@@ -1,4 +1,4 @@
-import { readAvailable } from "./reconcile";
+import { readAvailable, balanceAccount } from "./reconcile";
 import {
   merchantCategory,
   canonical,
@@ -103,7 +103,7 @@ export function attachBalance(d: Data, e: Evidence, t: Tx) {
       a.id === target && !a.archived && a.currency === e.available?.currency,
   );
   if (!account || (e.account && e.account !== account.id)) {
-    delete e.available;
+    delete e.account;
     return;
   }
   e.account = account.id;
@@ -264,6 +264,8 @@ export function previewMessage(data: Data, source: string, text: string) {
 
 export function suggestedAccount(d: Data, e: Evidence) {
   if (e.account) return e.account;
+  const balance = balanceAccount(d, e);
+  if (balance) return balance.id;
   if (
     !e.last ||
     e.risk ||
