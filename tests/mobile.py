@@ -119,6 +119,11 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  t.fill('[name=pin]','123456')
  click('.primary')
  t.wait_for_selector('nav')
+ t.evaluate("window.dispatchEvent(new Event('monetra-lock'))")
+ expect(t.locator('nav')).not_to_be_visible()
+ t.evaluate("location.hash='alerts'")
+ expect(t.locator('[name=pin]')).to_be_visible()
+ expect(t.locator('nav')).not_to_be_visible()
  ctx.close()
  assert not errors,errors
  print('PASS mobile, CRUD, budget, themes, JSON, routes, PDF, offline restart and writes')

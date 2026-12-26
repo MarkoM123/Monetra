@@ -49,6 +49,7 @@ export const accountTypes = [
   "wallet",
 ] as const;
 const account = z.strictObject({
+  member: id.optional(),
   institution: name.optional(),
   icon: z.string().max(8).optional(),
   color: z
@@ -126,6 +127,7 @@ const asset = z.strictObject({
   sales: z.array(sale),
 });
 const item = {
+  member: id.optional(),
   id,
   type: kind,
   amount,
@@ -175,7 +177,52 @@ const budget = z.strictObject({
   amount,
   currency,
 });
+export const sections = [
+  "balance",
+  "budget",
+  "accounts",
+  "recent",
+  "daily",
+  "upcoming",
+  "payday",
+  "subscriptions",
+  "portfolio",
+] as const;
+const contribution = z.strictObject({
+  id,
+  name,
+  revision: z.int().positive(),
+  income: z.int().nonnegative(),
+  expense: z.int().nonnegative(),
+});
+export const familyPacket = z
+  .strictObject({
+    format: z.literal("monetra-household-1"),
+    group: id,
+    month,
+    first: day,
+    currency,
+    people: z.array(contribution).min(1).max(40),
+  })
+  .refine(
+    (x) =>
+      new Set(x.people.map((p) => p.id)).size === x.people.length &&
+      Number.isSafeInteger(x.people.reduce((n, p) => n + p.income, 0)) &&
+      Number.isSafeInteger(x.people.reduce((n, p) => n + p.expense, 0)),
+  );
 const settings = z.strictObject({
+  family: z
+    .strictObject({
+      group: id,
+      self: id,
+      revision: z.int().nonnegative(),
+      reports: z.array(familyPacket).max(120),
+    })
+    .optional(),
+  members: z.array(z.strictObject({ id, name })).max(40).optional(),
+  homeOrder: z.array(z.enum(sections)).max(sections.length).optional(),
+  homeHidden: z.array(z.enum(sections)).max(sections.length).optional(),
+  reserve: z.strictObject({ currency, amount }).optional(),
   currency,
   first: day,
   pay: day,
@@ -297,6 +344,11 @@ export const schema = baseSchema.superRefine((d, c) => {
       code: "custom",
       message: "Invalid data / Neispravni podaci",
     });
+  const members = new Set(d.settings.members?.map((m) => m.id));
+  if (d.settings.family && !members.has(d.settings.family.self)) fail();
+  if (members.size !== (d.settings.members?.length || 0)) fail();
+  for (const list of [d.accounts, d.transactions, d.rules])
+    for (const x of list) if (x.member && !members.has(x.member)) fail();
   const cats = new Map(d.cats.map((a) => [a.id, a]));
   if (d.settings.rates.EUR !== 1000000) fail();
   for (const rows of [

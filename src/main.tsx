@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { FolderMonitor } from "./FolderSync";
 import { Center } from "./Center";
 import { health, notices } from "./experience";
 import { Inbox, Monitor, status } from "./Inbox";
@@ -146,18 +147,19 @@ function App() {
     filterBy(f);
     location.hash = p;
   };
-  const save: Save = async (edit) => {
+  const save: Save = async (edit, onError) => {
     try {
       const next = await commit(state.revision, edit);
       set(next);
       if (next.data.settings.first !== s.first) select("");
       return true;
     } catch (err) {
-      alert(
+      const report = onError || ((message: string) => alert(message));
+      report(
         err instanceof Error && err.name !== "ZodError"
           ? err.message
           : l(
-              "Proverite unose, datume i kurseve korišćenih valuta.",
+              "Podaci nisu sačuvani. Proveri da li se vrsta, kategorija i datum slažu sa izabranim računom.",
               "Check inputs, dates and rates for currencies in use.",
             ),
       );
@@ -223,7 +225,12 @@ function App() {
             </button>
           </header>
         )}
-        {page !== "setup" && <Monitor />}
+        {page !== "setup" && (
+          <>
+            <Monitor />
+            <FolderMonitor />
+          </>
+        )}
         {nav.indexOf(page) < 4 && (
           <>
             <div className="month">

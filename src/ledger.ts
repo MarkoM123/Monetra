@@ -375,22 +375,57 @@ export function report(d: Data, m: string, now = today()) {
     });
   const actual = totals(d.settings, past);
   const expected = sum(upcoming.map((t) => t.value));
-  const forecastExpense =
-    elapsed && out.length
-      ? actual.expense +
-        Math.round(
-          (sum(
-            out
-              .filter(
-                (t) =>
-                  !t.auto && inferClassification(d, t).frequency === "variable",
-              )
-              .map((t) => convert(d.settings, t)),
-          ) /
-            elapsed) *
-            remaining,
-        ) +
-        expected
+  const observedDays = [...new Set(out.map((t) => t.date))].sort();
+  const variable = (list: Tx[]) =>
+    list
+      .filter(
+        (t) =>
+          t.type === "out" &&
+          !t.auto &&
+          inferClassification(d, t).frequency === "variable",
+      )
+      .map((t) => convert(d.settings, t));
+  const history = [-1, -2, -3].flatMap((offset) => {
+    const month = shift(m, offset),
+      list = rows(d, month);
+    if (
+      new Set(list.filter((t) => t.type === "out").map((t) => t.date)).size < 5
+    )
+      return [];
+    const rate =
+      sum(variable(list)) /
+      days(at(month, d.settings.first), at(shift(month, 1), d.settings.first));
+    return Number.isFinite(rate) ? [rate] : [];
+  });
+  const valuesNow = variable(out).sort((a, b) => a - b);
+  const median = valuesNow[Math.floor(valuesNow.length / 2)];
+  const clipped =
+    valuesNow.length >= 5
+      ? valuesNow.map((n) => Math.min(n, median * 3))
+      : valuesNow;
+  const covered = Math.max(
+    1,
+    days(
+      d.settings.trackingFrom &&
+        d.settings.trackingFrom > start &&
+        d.settings.trackingFrom <= now
+        ? d.settings.trackingFrom
+        : start,
+      now,
+    ) + 1,
+  );
+  const enough =
+    observedDays.length >= 5 &&
+    days(observedDays[0], observedDays.at(-1)!) >= 7 &&
+    covered >= 8;
+  const currentRate = sum(clipped) / covered;
+  const daily = history.length
+    ? (currentRate * 2 + sum(history) / history.length) / 3
+    : currentRate;
+  const forecastExpense = !remaining
+    ? actual.expense
+    : elapsed && enough
+      ? actual.expense + Math.round(daily * remaining) + expected
       : NaN;
   const upcomingIncome = d.rules
     .filter((r) => r.active && r.type === "in")
@@ -431,6 +466,8 @@ export function report(d: Data, m: string, now = today()) {
     unclassified: breakdown("necessity", "unclassified"),
     upcoming,
     forecastExpense,
+    historyMonths: history.length,
+    covered,
     forecastSavings: actual.income + upcomingIncome - forecastExpense,
     allowance,
     budget,

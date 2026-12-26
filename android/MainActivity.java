@@ -3,6 +3,7 @@ package rs.monetra.personal;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.provider.DocumentsContract;
 import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintManager;
@@ -19,6 +20,86 @@ public final class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> upload;
     private String pending;
+    // The user grants access to a dedicated directory. Never edit or delete existing documents.
+    private final java.util.concurrent.ExecutorService familyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private android.content.SharedPreferences folderPrefs(){return getSharedPreferences("household_folder",0);}
+    private String folder(){return folderPrefs().getString("tree","");}
+    private void disconnectFolder(){
+        String old=folder();
+        folderPrefs().edit().clear().apply();
+        if(!old.isEmpty())try{getContentResolver().releasePersistableUriPermission(Uri.parse(old),3);}catch(RuntimeException ignored){}
+    }
+    private void familyReply(String nonce,String value){
+        runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())web.evaluateJavascript(
+            "window.familyReply?.('"+nonce+"',"+(value==null?"null":org.json.JSONObject.quote(value))+")",null);});
+    }
+    private String householdIO(String tree,String prefix,String suffix,String body)throws Exception{
+        if(!resumed||tree.isEmpty()||!tree.equals(folder())||!prefix.matches("monetra-[a-f0-9]{32}-[0-9]{4}-[0-9]{2}-"))throw new IOException();
+        Uri root=Uri.parse(tree);
+        String id=DocumentsContract.getTreeDocumentId(root);
+        android.content.ContentResolver resolver=getContentResolver();
+        if(body!=null){
+            if(!suffix.matches("[a-f0-9]{32}-[0-9]{16}")||body.length()>12000||!body.matches("[A-Za-z0-9+/=]+"))throw new IOException();
+            if(!resumed||!tree.equals(folder()))throw new IOException();
+            Uri file=DocumentsContract.createDocument(resolver,DocumentsContract.buildDocumentUriUsingTree(root,id),"application/octet-stream",prefix+suffix+".mtr");
+            if(file==null)throw new IOException();
+            try(OutputStream stream=resolver.openOutputStream(file,"w")){
+                if(stream==null)throw new IOException();
+                stream.write(body.getBytes(StandardCharsets.US_ASCII));
+            }
+            return "ok";
+        }
+        java.util.Map<String,String> latest=new java.util.HashMap<>();
+        java.util.Map<String,Uri> files=new java.util.HashMap<>();
+        try(android.database.Cursor rows=resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(root,id),
+                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_DOCUMENT_ID},null,null,null)){
+            if(rows==null||rows.getExtras().getBoolean(DocumentsContract.EXTRA_LOADING))throw new IOException();
+            while(rows.moveToNext()){
+                String name=rows.getString(0);
+                if(name==null||!name.startsWith(prefix)||!name.substring(prefix.length()).matches("[a-f0-9]{32}-[0-9]{16}\\.mtr"))continue;
+                String person=name.substring(prefix.length(),prefix.length()+32);
+                if(!latest.containsKey(person)||latest.get(person).compareTo(name)<0){
+                    latest.put(person,name);
+                    files.put(person,DocumentsContract.buildDocumentUriUsingTree(root,rows.getString(1)));
+                }
+                if(files.size()>40)throw new IOException();
+            }
+        }
+        org.json.JSONArray result=new org.json.JSONArray();
+        for(String person:files.keySet()){
+            try(InputStream in=resolver.openInputStream(files.get(person));ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+                if(in==null)throw new IOException();
+                byte[] buffer=new byte[2048];
+                for(int n;(n=in.read(buffer))!=-1;){
+                    if(bytes.size()+n>12000)throw new IOException();
+                    bytes.write(buffer,0,n);
+                }
+                String token=bytes.toString("US-ASCII");
+                if(!token.matches("[A-Za-z0-9+/=]+"))throw new IOException();
+                result.put(new org.json.JSONArray().put(latest.get(person)).put(token));
+            }
+        }
+        return result.toString();
+    }
+    public final class FamilyFolder {
+        @JavascriptInterface public void choose(){
+            runOnUiThread(()->{
+                try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),3);}
+                catch(RuntimeException e){familyReply("choose",null);}
+            });
+        }
+        @JavascriptInterface public void stop(){disconnectFolder();}
+        @JavascriptInterface public void exchange(String nonce,String prefix,String suffix,String data){
+            if(nonce==null||!nonce.matches("[a-f0-9-]{36}"))return;
+            String tree=folder();
+            familyWorker.execute(()->{
+                try{familyReply(nonce,householdIO(tree,prefix,suffix,data));}
+                catch(Exception error){familyReply(nonce,null);}
+            });
+        }
+    }
+
 
     private static WebResourceResponse assetError() {
         return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
@@ -92,6 +173,7 @@ public final class MainActivity extends Activity {
             }
         });
         Distribution.attach(this, web);
+        web.addJavascriptInterface(new FamilyFolder(),"FamilyFolder");
         web.addJavascriptInterface(new Vault(), "LedgerVault");
         web.addJavascriptInterface(new BankBridge(this), "BankInbox");
         registerReceiver(screenOff,new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
@@ -121,7 +203,7 @@ public final class MainActivity extends Activity {
         }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);}
     private final android.os.Handler captureTimer=new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean resumed;
+    private volatile boolean resumed;
     private final Runnable protectScreen=()->getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
     private android.os.CancellationSignal auth;
     private final android.content.BroadcastReceiver screenOff=new android.content.BroadcastReceiver(){
@@ -241,6 +323,16 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request, result, intent);
         Uri uri = result == RESULT_OK && intent != null ? intent.getData() : null;
         if (uri != null && !"content".equals(uri.getScheme())) uri = null;
+        if(request==3){
+            try{
+                if(uri==null||!DocumentsContract.isTreeUri(uri))throw new IOException();
+                if(!folder().equals(uri.toString()))disconnectFolder();
+                getContentResolver().takePersistableUriPermission(uri,3);
+                folderPrefs().edit().putString("tree",uri.toString()).apply();
+                familyReply("choose","ok");
+            }catch(Exception e){familyReply("choose",null);}
+            return;
+        }
         if (request == 1 && upload != null) {
             upload.onReceiveValue(uri == null ? null : new Uri[]{uri});
             upload = null;
@@ -277,6 +369,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         try{unregisterReceiver(screenOff);}catch(IllegalArgumentException ignored){}
         if(auth!=null)auth.cancel();
+        familyWorker.shutdownNow();
         web.destroy();
         super.onDestroy();
     }

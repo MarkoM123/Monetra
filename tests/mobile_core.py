@@ -11,6 +11,14 @@ with sync_playwright() as p:
       const s={play:true,sms:'direct',apps:[],days:7,on:false,connected:true,granted:false,notifications:true};
       window.MonetraNative={isPlay:()=>true,privacy:()=>{}};
       Object.assign(s,JSON.parse(sessionStorage.nativeState||'{}'))
+      window.FamilyFolder={
+        choose:()=>window.familyReply("choose","ok"),
+        stop:()=>document.documentElement.dataset.disconnected="yes",
+        exchange:(id,prefix,suffix,body)=>{
+          if(body){window.outgoing=body;document.documentElement.dataset.published="yes"}
+          window.familyReply(id,body?"ok":"[]")
+        }
+      }
       window.events=[];
       window.BankInbox={
         status:()=>JSON.stringify(s),
@@ -174,5 +182,65 @@ with sync_playwright() as p:
     expect(t.locator('.acct').filter(has_text='Glavni /')).to_have_count(0)
     expect(t.locator('nav .fab')).to_be_visible()
     expect(t.locator('.portfolioWidget')).to_have_count(0)
+    t.locator('nav button').last.click()
+    t.locator('.household > summary').click()
+    t.fill('[name=person]', 'Test A')
+    t.get_by_text('Dodaj člana',exact=True).click()
+    expect(t.locator('.household strong').first).to_have_text('Test A')
+    t.locator('.arrange summary').click()
+    t.locator('[data-block=daily] input').uncheck()
+    expect(t.locator('[data-block=daily] input')).to_be_enabled()
+    expect(t.locator('[data-block=daily] input')).not_to_be_checked()
+    t.evaluate("""() => {window.events=[{id:'credit3000',key:'credit3000',source:'sms:direct:YettelBank',time:Date.now(),text:'Na tvoj tekuci racun je uplaceno 3,000.00 RSD. Trenutno raspolozivo stanje je: 175,000.00 RSD.'}];location.hash='inbox'}""")
+    receipt=t.locator('#receipt-credit3000').last
+    expect(receipt).to_be_visible(timeout=16000)
+    if not receipt.evaluate("node=>node.open"):
+        receipt.locator('summary').click()
+    receipt.locator('[name=account]').select_option(label='Prva · RSD')
+    receipt.locator('[name=category]').select_option(label='Plata')
+    receipt.locator('[name=member]').select_option(label='Test A')
+    date=receipt.locator('[name=date]')
+    actual=date.input_value()
+    date.fill('2001-01-01')
+    post=receipt.get_by_text('Potvrdi knjiženje',exact=True)
+    post.click()
+    expect(receipt.locator('[role=alert]')).to_contain_text('početnog')
+    expect(receipt.locator('[name=amount]')).to_have_value('3000')
+    date.fill(actual)
+    post.click()
+    expect(post).not_to_be_visible()
+    t.locator('nav button').first.click()
+    expect(t.locator('.hero h1')).to_contain_text('381.500')
+    t.reload()
+    expect(t.locator('.hero h1')).to_contain_text('381.500')
+    t.locator('nav button').last.click()
+    t.locator('.household > summary').click()
+    expect(t.locator('.household')).to_contain_text('3.000')
+    sync=t.locator('.household details')
+    sync.locator('summary').click()
+    sync.locator('[name=self]').select_option(label='Test A')
+    sync.locator('[name=password]').fill('example-passphrase')
+    t.evaluate("window.MonetraNative.save=(body,ext)=>{window.familyFile=body;document.documentElement.dataset.exported=ext}")
+    sync.locator('[value=write]').click()
+    expect(t.locator('html')).to_have_attribute('data-exported','json',timeout=14000)
+    assert t.evaluate("JSON.parse(window.familyFile).format==='monetra-encrypted' && !window.familyFile.includes('Test A')")
+    expect(sync).to_contain_text('3.000')
+    expect(sync.locator('[name=password]')).to_have_value('')
+    expect(t.locator('[data-block=daily] input')).not_to_be_checked()
+    # Simulate the bridge in memory after the browser ledger was opened.
+    t.evaluate("""() => {
+      const secrets=new Map()
+      window.LedgerVault={seal:(label,value)=>{
+        const id=crypto.randomUUID();secrets.set(id,value);return id
+      },open:(label,token)=>secrets.get(token)}
+    }""")
+    sync.locator('[name=proof]').set_input_files({"name":"family.json","mimeType":"application/json","buffer":t.evaluate("window.familyFile").encode()})
+    sync.locator('[name=pass]').fill("example-passphrase")
+    sync.get_by_text("Dozvoli razmenu i izaberi folder",exact=True).click()
+    expect(t.locator("html")).to_have_attribute("data-published","yes",timeout=16000)
+    assert t.evaluate("JSON.parse(atob(window.outgoing)).format==='monetra-encrypted' && !localStorage.getItem('family-folder-v1').includes('example-passphrase')")
+    sync.get_by_text("Isključi razmenu",exact=True).click()
+    expect(t.locator("html")).to_have_attribute("data-disconnected","yes")
+    assert t.evaluate("localStorage.getItem('family-folder-v1')===null")
     assert not errors,errors
     b.close()

@@ -34,6 +34,7 @@ export type Editor = {
   account?: string;
   observed?: { time: number; date: string };
   rule?: Rule;
+  suggestion?: Rule;
   cat?: Cat;
   goal?: Goal;
   budget?: Budget;
@@ -42,7 +43,10 @@ export type Editor = {
   dir?: "in" | "out";
 };
 export type Filter = { account?: string; category?: string; type?: string };
-export type Save = (edit: (data: Data) => void | Data) => Promise<boolean>;
+export type Save = (
+  edit: (data: Data) => void | Data,
+  onError?: (message: string) => void,
+) => Promise<boolean>;
 export function format(s: Settings, masked = false) {
   const l = (sr: string, en: string) => (s.lang === "sr" ? sr : en);
   const money = (n: number, c = s.currency) =>

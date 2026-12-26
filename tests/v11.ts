@@ -260,7 +260,10 @@ test("goal allocation reduces unallocated cash only, forecast uses actual transa
   assert.equal(c.netWorth, 9000);
   const r = report(d, "2024-01", "2024-01-10");
   assert.equal(r.actual.expense, 1000);
-  assert.equal(r.forecastExpense, 3100);
+  assert.ok(
+    Number.isNaN(r.forecastExpense),
+    "one expense cannot establish a trend",
+  );
   assert.equal(r.prev, null);
   assert.equal(rows(d, "2024-01").length, 1);
 });

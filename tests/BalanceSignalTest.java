@@ -19,6 +19,8 @@ public class BalanceSignalTest {
         if(incoming==null||!incoming.last.isEmpty()||incoming.amount!=-200000||incoming.bank!=1180000||!incoming.mismatch(1000000,0)||incoming.mismatch(980000,0))throw new AssertionError("Incoming without card");
         BalanceSignal debit=BalanceSignal.parse("Evidentiran je odliv sa racuna ............ u iznosu od 1500 dinara. Raspolozivo stanje 8.200,00 RSD");
         if(debit==null||!debit.last.isEmpty()||debit.amount!=150000||debit.bank!=820000||!debit.mismatch(1000000,0))throw new AssertionError("Outgoing without card");
+        BalanceSignal postedCredit=BalanceSignal.parse("Evidentiran je priliv na racun [redacted] u iznosu od 1.500 RSD. Raspolozivo stanje: 3.500 RSD.");
+        if(postedCredit==null||postedCredit.amount!=-150000||postedCredit.bank!=350000||postedCredit.mismatch(200000,0))throw new AssertionError("BP credit");
         BalanceSignal only=BalanceSignal.parse("Trenutno raspolozivo stanje je: 8.200,00 RSD");
         if(only==null||only.amount!=0||only.bank!=820000||!only.mismatch(1000000,0))throw new AssertionError("Balance-only");
         for(String t:new String[]{"OTP "+p,"Odbijeno "+p,"Rezervisano "+p,p.replace("RSD","EUR"),p+p})
