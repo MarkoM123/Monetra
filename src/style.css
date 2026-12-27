@@ -1022,3 +1022,25 @@ details[id^="receipt-"] {scroll-margin-top: 6rem;}
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+.chartKey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .8rem;
+  margin-bottom: .6rem;
+  font-size: .85rem;
+  font-weight: 600;
+}
+.dayplot b:nth-child(3) {
+  background: #448cde;
+}
+.chartKey label {
+  margin: 0;
+  color: #448cde;
+}
+.sharedExpenses p {
+  overflow-wrap: anywhere;
+}
+.cashTrend { display: block; width: 100%; margin-block: 1rem; }
+[data-masked="true"] :is(.cashTrend, .sharedExpenses, .news) { visibility: hidden; }

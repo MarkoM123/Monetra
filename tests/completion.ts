@@ -343,3 +343,40 @@ test("Two phones exchange only selected items, revise without changing totals an
   schema.parse(a.d);
   schema.parse(b.d);
 });
+
+import { balanceHistory, cashHistory, availableAt } from "../src/ledger";
+test("Daily cash history agrees with as-of balances, including transfers, changes and missing FX", () => {
+  const { d, a, tx } = fixture();
+  d.settings.first = 28;
+  a.opened = "2024-02-01";
+  const b = { ...a, default: false, id: uid(), opening: 0, name: "Wallet" };
+  d.accounts.push(b);
+  d.transactions = [
+    tx("2024-02-23", 2500),
+    tx("2024-02-28", 60000),
+    { ...tx("2024-02-29", 5000), type: "move", category: null, transfer: { to: b.id, received: 5000 } },
+    { ...tx("2024-03-01", 4000), type: "in" },
+  ];
+  a.checks = [{ id: uid(), date: "2024-03-04", at: Date.now(), action: "adjust", reason: "Check", bank: 35000, ledger: 36500 }];
+  for (const p of balanceHistory(d, a, "2024-03-27"))
+    assert.equal(p.balance, accountBalance(d, a, p.date));
+  const list = cashHistory(d, "2024-02");
+  assert.equal(list.length, 29);
+  assert.equal(list[0].balance, 37500);
+  assert.equal(list[1].balance, 37500);
+  for (const p of list) assert.equal(p.balance, availableAt(d, p.date));
+  b.currency = "EUR";
+  assert.equal(Number.isNaN(cashHistory(d, "2024-02")[1].balance), true);
+});
+
+import { breakdown } from "../src/planning";
+test("A single RSD 600 expense has a non-zero day, week, month and year without a fake savings rate", () => {
+  const { d, tx } = fixture();
+  d.transactions.push(tx("2024-02-29", 60000));
+  for (const by of ["day", "week", "month", "year"]) {
+    const result = breakdown(d, "2024-02-01", "2024-02-29", by);
+    assert.equal(result.rate, null);
+    assert.equal(result.data.length, 1);
+    assert.equal(result.data[0].value, 60000);
+  }
+});

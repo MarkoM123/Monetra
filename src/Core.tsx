@@ -1,3 +1,4 @@
+import { CashTrend } from "./CashTrend";
 import { MonthlyReview } from "./MonthlyReview";
 import { Household } from "./Household";
 import { owner } from "./planning";
@@ -12,7 +13,7 @@ import {
   CalendarDays,
   FileText,
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useApp, Context, Bar, pct, Line, Currency, Transactions } from "./ui";
 import {
   type Settings,
@@ -40,7 +41,7 @@ import {
   days,
   sum,
 } from "./finance";
-import { overview, source } from "./overview";
+import { overview, sourceIndex } from "./overview";
 import { Cards } from "./Cards";
 import { Accounts } from "./wealth";
 import { Inbox, status, AdjustReceipt, NoticePrivacy } from "./Inbox";
@@ -1099,6 +1100,7 @@ function Home() {
 }
 function Detail({ id }: { id: string }) {
   const { d, m, save, money, l, go } = useApp();
+  const [limit, more] = useState(30);
   const list = overview(d),
     x = list.find((x) => x.a.id === id) || list[0];
   if (!x) return <Accounts create />;
@@ -1370,7 +1372,8 @@ function Detail({ id }: { id: string }) {
             <Line key={p.date} a={p.date} b={show(p.balance)} />
           ))}
         </details>
-        <Transactions list={ts} />
+        <Transactions list={ts.slice(0, limit)} />
+        {ts.length > limit && <button onClick={() => more(limit + 30)}>{l("Još", "More")}</button>}
       </section>
     </>
   );
@@ -1395,7 +1398,10 @@ function Analysis() {
       </select>
     </label>
   );
-  const transactions = d.transactions.filter(
+  const data = useMemo(() => {
+    if (!Object.values(f).some(Boolean)) return d;
+    const source = f.source ? sourceIndex(d) : null;
+    const transactions = d.transactions.filter(
     (t) =>
       (!f.member || owner(d, t) === f.member) &&
       (!f.account || t.account === f.account || t.transfer?.to === f.account) &&
@@ -1409,9 +1415,10 @@ function Analysis() {
       (!f.type || t.type === f.type) &&
       (!f.currency || t.currency === f.currency) &&
       (!f.category || t.category === f.category) &&
-      (!f.source || source(d, t) === f.source),
-  );
-  const data = { ...d, transactions };
+      (!source || source(t) === f.source),
+    );
+    return { ...d, transactions };
+  }, [d, f]);
   return (
     <>
       <section>
@@ -1490,6 +1497,7 @@ function Analysis() {
       ) : null}
       <Context.Provider value={{ ...ctx, d: data }}>
         <MonthlyReview filtered={Object.values(f).some(Boolean)} />
+        {data === d && <CashTrend />}
         <Insights />
         <Dashboard analytics />
       </Context.Provider>

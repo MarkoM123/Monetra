@@ -4,7 +4,6 @@ import {
   convert,
   days,
   period,
-  rows,
   shift,
   spent,
   sum,
@@ -17,8 +16,16 @@ export function monthly(d: Data, selected: string, now = today()) {
   const s = d.settings,
     current = period(now, s.first);
   const m = selected >= current ? shift(current, -1) : selected;
-  const entries = rows(d, m),
-    prior = rows(d, shift(m, -1)),
+  const buckets = new Map<string, Data["transactions"]>();
+  const startMonth = shift(m, -5);
+  for (const t of d.transactions) {
+    const key = period(t.date, s.first);
+    if (key < startMonth || key > m) continue;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key)!.push(t);
+  }
+  const entries = buckets.get(m) || [],
+    prior = buckets.get(shift(m, -1)) || [],
     categories = aggregate(d, entries);
   const previous = aggregate(d, prior);
   const changes = categories
@@ -53,7 +60,7 @@ export function monthly(d: Data, selected: string, now = today()) {
     }));
   const history = Array.from({ length: 6 }, (_, i) => shift(m, i - 5))
     .map((month) => {
-      const list = rows(d, month).filter((t) => t.type !== "move");
+      const list = (buckets.get(month) || []).filter((t) => t.type !== "move");
       return { month, count: list.length, ...totals(s, list) };
     })
     .filter((x) => x.count);
@@ -77,7 +84,7 @@ export function monthly(d: Data, selected: string, now = today()) {
     top: categories[0],
     largest: costs[0],
     budgets,
-    previous: previous.length ? totals(s, prior) : null,
+    previous: prior.some((t) => t.type !== "move") ? totals(s, prior) : null,
     count: entries.filter((x) => x.type !== "move").length,
     ...totals(s, entries),
   };

@@ -186,6 +186,7 @@ export function breakdown(d: Data, from: string, to: string, by: string) {
   for (const t of entries) {
     if (t.type !== "out") continue;
     const k =
+      by === "day" ? t.date :
       by === "merchant"
         ? merchant(t.description)
         : by === "account"
@@ -212,7 +213,7 @@ export function breakdown(d: Data, from: string, to: string, by: string) {
     value: totals(d.settings, list).expense,
   }));
   data.sort(
-    ["week", "month", "year"].includes(by)
+    ["day", "week", "month", "year"].includes(by)
       ? (a, b) => a.id.localeCompare(b.id)
       : (a, b) => b.value - a.value,
   );

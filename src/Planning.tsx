@@ -376,6 +376,7 @@ export function Insights() {
             ["merchant", "Trgovci", "Merchants"],
             ["account", "Računi", "Accounts"],
             ["category", "Kategorije", "Categories"],
+            ["day", "Dani", "Days"],
             ["week", "Nedelje", "Weeks"],
             ["month", "Meseci", "Months"],
             ["year", "Godine", "Years"],
@@ -476,13 +477,7 @@ export function Insights() {
                       />
                     </div>
                   </summary>
-                  <Transactions list={x.list.slice(0, 30)} />
-                  {x.list.length > 30 && (
-                    <small>
-                      {l("Prikazano 30 od ", "Showing 30 of ")}
-                      {x.list.length}
-                    </small>
-                  )}
+                  <GroupItems list={x.list} />
                 </details>
               ))}
               {limit < result.data.length && (
@@ -495,5 +490,18 @@ export function Insights() {
         </>
       )}
     </details>
+  );
+}
+
+function GroupItems({ list }: { list: Parameters<typeof Transactions>[0]["list"] }) {
+  const { l } = useApp();
+  const [count, more] = useState(30);
+  return (
+    <>
+      <Transactions list={list.slice(0, count)} />
+      {count < list.length && (
+        <button onClick={() => more(count + 30)}>{l("Još", "More")}</button>
+      )}
+    </>
   );
 }

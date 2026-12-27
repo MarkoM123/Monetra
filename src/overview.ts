@@ -8,6 +8,12 @@ export function eventSource(e: Evidence) {
       ? "SMS"
       : "push";
 }
+export function sourceIndex(d: Data) {
+  const sourceByTx = new Map<string, string>();
+  for (const e of d.inbox?.events || [])
+    if (e.posted && !sourceByTx.has(e.posted)) sourceByTx.set(e.posted, eventSource(e));
+  return (t: Tx) => sourceByTx.get(t.id) ?? (t.auto ? "recurring" : "manual");
+}
 export function source(d: Data, t: Tx) {
   const e = d.inbox?.events.find((x) => x.posted === t.id);
   return e ? eventSource(e) : t.auto ? "recurring" : "manual";
