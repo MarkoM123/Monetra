@@ -1,7 +1,7 @@
-import { owner } from "./planning";
+import { historyRows, invalidRange } from "./history";
 import { Suggestions } from "./Planning";
-import { source } from "./overview";
-import { useState } from "react";
+import { Review } from "./Inbox";
+import { useState, useMemo } from "react";
 import { ArrowUp, ArrowDown, Plus, PenLine } from "lucide-react";
 import {
   Bar,
@@ -13,38 +13,35 @@ import {
   ordered,
   type Filter,
 } from "./ui";
-import {
-  rows,
-  today,
-  days,
-  shift,
-  spent,
-  forecast,
-  totals,
-  convert,
-  matches,
-} from "./finance";
+import { rows, today, days, shift, spent, forecast } from "./finance";
 import { uid, type Tx } from "./model";
 export function History({ filter }: { filter: Filter }) {
   const { d, s, l, m, methods, types, money } = useApp();
-  const [f, set] = useState<Record<string, string>>({
+  const [applied, apply] = useState<Record<string, string>>({
       group: "date",
       ...filter,
     }),
     [page, paginate] = useState(0);
+  const [draft, edit] = useState<Record<string, string> | null>(null);
+  const f = draft || applied;
+  const review = applied.status === "review";
+  const pendingMode = f.status === "review";
   function field(k: string) {
     return {
       value: f[k] || "",
       onChange: (e: { target: { value: string } }) => {
-        set({ ...f, [k]: e.target.value });
-        paginate(0);
+        if (draft) edit({ ...draft, [k]: e.target.value });
+        else {
+          apply({ ...applied, [k]: e.target.value });
+          paginate(0);
+        }
       },
     };
   }
   const name = (t: Tx) =>
     d.cats.find((a) => a.id === t.category)?.name || types.move;
   const group = (t: Tx) =>
-    f.group === "date"
+    applied.group === "date"
       ? (t.date === today()
           ? l("Danas, ", "Today, ")
           : days(t.date, today()) === 1
@@ -55,188 +52,240 @@ export function History({ filter }: { filter: Filter }) {
           month: "long",
           year: "numeric",
         })
-      : f.group === "cat"
+      : applied.group === "cat"
         ? name(t)
         : "";
-  const list = (f.all ? d.transactions.slice() : rows(d, m))
-    .filter(
-      (t) =>
-        (!f.member || owner(d, t) === f.member) &&
-        (!f.account ||
-          t.account === f.account ||
-          t.transfer?.to === f.account) &&
-        (!f.card || t.cardId === f.card) &&
-        (!f.source || source(d, t) === f.source) &&
-        (!f.type || t.type === f.type) &&
-        (!f.category || matches(d, t, f.category)) &&
-        (!f.method || t.method === +f.method) &&
-        (!f.from || t.date >= f.from) &&
-        (!f.to || t.date <= f.to) &&
-        (!f.min ||
-          convert(s, t) >= Math.round(+f.min.replace(",", ".") * 100)) &&
-        (!f.max ||
-          convert(s, t) <= Math.round(+f.max.replace(",", ".") * 100)) &&
-        [name(t), t.description, t.notes, t.tags]
-          .join(" ")
-          .toLowerCase()
-          .includes((f.q || "").toLowerCase()),
-    )
-    .sort(
-      (a, b) =>
-        (f.group === "cat"
-          ? name(a).localeCompare(name(b))
-          : f.group === "date"
-            ? b.date.localeCompare(a.date)
-            : 0) ||
-        (f.sort === "high"
-          ? convert(s, b) - convert(s, a)
-          : f.sort === "low"
-            ? convert(s, a) - convert(s, b)
-            : f.sort === "old"
-              ? a.date.localeCompare(b.date)
-              : b.date.localeCompare(a.date)) ||
-        b.created - a.created,
-    );
-  const daily = new Map<string, number>();
-  for (const t of list)
-    if (t.type === "out")
-      daily.set(t.date, (daily.get(t.date) ?? 0) + convert(s, t));
-  const active = Object.keys(f).filter(
-    (k) => !["sort", "group", "q"].includes(k) && f[k],
+  const { list, daily, v, pending } = useMemo(
+    () => historyRows(d, m, applied),
+    [d, m, applied],
+  );
+  const count = review ? pending.length : list.length;
+  const active = Object.keys(applied).filter(
+    (k) => !["sort", "group", "q"].includes(k) && applied[k],
   ).length;
-  const v = totals(s, list),
-    last = Math.max(0, Math.ceil(list.length / 30) - 1),
+  const last = Math.max(0, Math.ceil(count / 30) - 1),
     p = Math.min(page, last);
   return (
     <section>
       <h2>
-        {l("Transakcije", "Transactions")} · {list.length}
+        {l("Transakcije", "Transactions")} · {count}
       </h2>
       <input
         placeholder={l("Pretraži transakcije", "Search transactions")}
         {...field("q")}
       />
-      <details open={!!filter.category || !!filter.type}>
-        <summary>
-          {l("Filteri i sortiranje", "Filters and sorting")}
-          {active ? " · " + active : ""}
-        </summary>
-        <select {...field("all")}>
-          <option value="">{l("Izabrani mesec", "Selected month")}</option>
-          <option value="1">{l("Svi meseci", "All months")}</option>
-        </select>
-        {s.members?.length ? (
-          <select aria-label={l("Član", "Member")} {...field("member")}>
-            <option value="">{l("Svi članovi", "All members")}</option>
-            <option value="shared">{l("Zajedničko", "Shared")}</option>
-            {s.members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
-        <select {...field("account")}>
-          <option value="">{l("Svi računi", "All accounts")}</option>
-          {d.accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <select {...field("card")}>
-          <option value="">{l("Sve kartice", "All cards")}</option>
-          {d.cards?.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <select {...field("source")}>
-          <option value="">{l("Svi izvori", "All sources")}</option>
-          {["manual", "SMS", "push", "recurring", "statement"].map((v, i) => (
-            <option key={v} value={v}>
-              {l(["Ručno", "SMS", "Obaveštenje", "Ponavljanje", "Izvod"][i], v)}
-            </option>
-          ))}
-        </select>
-        <select {...field("category")}>
-          <option value="">{l("Sve kategorije", "All categories")}</option>
-          {categories(d, "in", true)}
-          {categories(d, "out", true)}
-        </select>
-        <div className="pair">
-          <select {...field("type")}>
-            <option value="">{l("Svi tipovi", "All types")}</option>
-            {Object.entries(types).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
-              </option>
-            ))}
-          </select>
-          <select {...field("method")}>
-            <option value="">{l("Plaćanje", "Payment")}</option>
-            {methods.map((v, i) => (
-              <option key={v} value={i}>
-                {v}
-              </option>
-            ))}
-          </select>
-          <label>
-            {l("Od", "From")}
-            <input type="date" {...field("from")} />
-          </label>
-          <label>
-            {l("Do", "To")}
-            <input type="date" {...field("to")} />
-          </label>
-          {["min", "max"].map((k) => (
-            <input
-              key={k}
-              placeholder={k + " " + s.currency}
-              inputMode="decimal"
-              {...field(k)}
-            />
-          ))}
-          <select {...field("sort")}>
-            <option value="">{l("Najnovije", "Latest")}</option>
-            <option value="old">{l("Najstarije", "Oldest")}</option>
-            <option value="high">↓ {s.currency}</option>
-            <option value="low">↑ {s.currency}</option>
-          </select>
-          <select {...field("group")}>
-            <option value="">{l("Grupiši", "Group")}</option>
-            <option value="date">{l("Datum", "Date")}</option>
-            <option value="cat">{l("Kategorija", "Category")}</option>
-          </select>
-        </div>
-        <button
-          onClick={() => {
-            set({});
-            paginate(0);
+      <button onClick={() => edit({ ...applied })}>
+        {l("Filteri i sortiranje", "Filters and sorting")}
+        {active ? " · " + active : ""}
+      </button>
+      {draft && (
+        <dialog
+          aria-label={l("Filteri", "Filters")}
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
           }}
+          onCancel={() => edit(null)}
         >
-          {l("Obriši filtere", "Clear filters")}
-        </button>
-      </details>
-      <Line
-        a={<span className="in">+ {money(v.income)}</span>}
-        b={<span className="out">− {money(v.expense)}</span>}
-      />
-      {!list.length && <Transactions list={[]} />}
-      {list.slice(p * 30, p * 30 + 30).map((t, i, a) => (
-        <div key={t.id}>
-          {f.group && (!i || group(t) !== group(a[i - 1])) && (
-            <h3>
-              {group(t)}
-              {f.group === "date" && daily.has(t.date) && (
-                <small className="out">{money(daily.get(t.date)!)}</small>
+          <header>
+            <strong>{l("Filteri", "Filters")}</strong>
+            <button onClick={() => edit(null)}>{l("Otkaži", "Cancel")}</button>
+          </header>
+          <select aria-label={l("Status", "Status")} {...field("status")}>
+            <option value="">{l("Evidentirano", "Recorded")}</option>
+            <option value="review">
+              {l("Čeka potvrdu", "Awaiting confirmation")}
+            </option>
+          </select>
+          <input
+            placeholder={l("Trgovac", "Merchant")}
+            {...field("merchant")}
+          />
+
+          <select {...field("all")}>
+            <option value="">{l("Izabrani mesec", "Selected month")}</option>
+            <option value="1">{l("Svi meseci", "All months")}</option>
+          </select>
+          {s.members?.length ? (
+            <select aria-label={l("Član", "Member")} {...field("member")}>
+              <option value="">{l("Svi članovi", "All members")}</option>
+              <option value="shared">{l("Zajedničko", "Shared")}</option>
+              {s.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          <select {...field("account")}>
+            <option value="">{l("Svi računi", "All accounts")}</option>
+            {d.accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <select {...field("card")}>
+            <option value="">{l("Sve kartice", "All cards")}</option>
+            {d.cards?.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <select {...field("source")}>
+            <option value="">{l("Svi izvori", "All sources")}</option>
+            <option value="auto">
+              {l("Automatski izvori", "Automatic sources")}
+            </option>
+            {["manual", "SMS", "push", "recurring", "statement"].map((v, i) => (
+              <option
+                disabled={pendingMode && (v === "manual" || v === "recurring")}
+                key={v}
+                value={v}
+              >
+                {l(
+                  ["Ručno", "SMS", "Obaveštenje", "Ponavljanje", "Izvod"][i],
+                  v,
+                )}
+              </option>
+            ))}
+          </select>
+          <select {...field("category")}>
+            <option value="">{l("Sve kategorije", "All categories")}</option>
+            {categories(d, "in", true)}
+            {categories(d, "out", true)}
+          </select>
+          <div className="pair">
+            <select {...field("type")}>
+              <option value="">{l("Svi tipovi", "All types")}</option>
+              {Object.entries(types).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <select disabled={pendingMode} {...field("method")}>
+              <option value="">{l("Plaćanje", "Payment")}</option>
+              {methods.map((v, i) => (
+                <option key={v} value={i}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <label>
+              {l("Od", "From")}
+              <input type="date" {...field("from")} />
+            </label>
+            <label>
+              {l("Do", "To")}
+              <input type="date" {...field("to")} />
+            </label>
+            {["min", "max"].map((k) => (
+              <input
+                key={k}
+                placeholder={k + " " + s.currency}
+                inputMode="decimal"
+                {...field(k)}
+              />
+            ))}
+            <select {...field("sort")}>
+              <option value="">{l("Najnovije", "Latest")}</option>
+              <option value="old">{l("Najstarije", "Oldest")}</option>
+              <option disabled={pendingMode} value="high">
+                ↓ {s.currency}
+              </option>
+              <option disabled={pendingMode} value="low">
+                ↑ {s.currency}
+              </option>
+            </select>
+            <select disabled={pendingMode} {...field("group")}>
+              <option value="">{l("Grupiši", "Group")}</option>
+              <option value="date">{l("Datum", "Date")}</option>
+              <option value="cat">{l("Kategorija", "Category")}</option>
+            </select>
+          </div>
+          {invalidRange(f) && (
+            <p role="alert">
+              {l(
+                "Proveri redosled datuma i iznose sa najviše dve decimale.",
+                "Check date order and amounts with up to two decimal places.",
               )}
-            </h3>
+            </p>
           )}
-          <Transactions list={[t]} />
-        </div>
-      ))}
+          {pendingMode && (
+            <small>
+              {l(
+                "Filter iznosa uključuje samo poruke u glavnoj valuti.",
+                "Amount filters only include messages in the main currency.",
+              )}
+            </small>
+          )}
+          <footer>
+            <button onClick={() => edit({ group: "date", q: applied.q })}>
+              {l("Obriši filtere", "Clear filters")}
+            </button>
+            <button
+              disabled={invalidRange(f)}
+              onClick={() => {
+                apply(
+                  pendingMode
+                    ? {
+                        ...f,
+                        method: "",
+                        group: "date",
+                        source: ["manual", "recurring"].includes(f.source)
+                          ? ""
+                          : f.source,
+                        sort: f.sort === "old" ? "old" : "",
+                      }
+                    : f,
+                );
+                edit(null);
+                paginate(0);
+              }}
+            >
+              {l("Primeni", "Apply")}
+            </button>
+          </footer>
+        </dialog>
+      )}
+      {review ? (
+        <>
+          <p>
+            {l(
+              "Čeka potvrdu · nije uračunato u stanje",
+              "Awaiting confirmation · excluded from balances",
+            )}
+          </p>
+          {!count && (
+            <p>{l("Nema poruka za potvrdu.", "No messages to confirm.")}</p>
+          )}
+          {pending.slice(p * 30, p * 30 + 30).map((e) => (
+            <Review key={e.id} e={e} />
+          ))}
+        </>
+      ) : (
+        <>
+          <Line
+            a={<span className="in">+ {money(v.income)}</span>}
+            b={<span className="out">− {money(v.expense)}</span>}
+          />
+          {!list.length && <Transactions list={[]} />}
+          {list.slice(p * 30, p * 30 + 30).map((t, i, a) => (
+            <div key={t.id}>
+              {applied.group && (!i || group(t) !== group(a[i - 1])) && (
+                <h3>
+                  {group(t)}
+                  {applied.group === "date" && daily.has(t.date) && (
+                    <small className="out">{money(daily.get(t.date)!)}</small>
+                  )}
+                </h3>
+              )}
+              <Transactions list={[t]} />
+            </div>
+          ))}
+        </>
+      )}{" "}
       {last > 0 && (
         <header>
           <button disabled={!p} onClick={() => paginate(p - 1)}>

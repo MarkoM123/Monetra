@@ -244,7 +244,7 @@ export function AdjustReceipt({
     </form>
   );
 }
-function Review({ e }: { e: Evidence }) {
+export function Review({ e }: { e: Evidence }) {
   const { d, save, money, l } = useApp();
   const move = ["withdrawal", "repayment", "transfer", "cardTransfer"].includes(
     e.type,
@@ -995,8 +995,20 @@ function BalanceReview({ reset }: { reset: () => void }) {
     </section>
   );
 }
-export function Inbox({ setup = false }: { setup?: boolean } = {}) {
+export function Inbox({
+  setup = false,
+  receipt,
+}: { setup?: boolean; receipt?: string } = {}) {
   const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!receipt || setup) return;
+    const entry = document.getElementById("receipt-" + receipt);
+    if (entry instanceof HTMLDetailsElement) {
+      entry.open = true;
+      entry.scrollIntoView({ block: "start" });
+      entry.querySelector("summary")?.focus({ preventScroll: true });
+    }
+  }, [receipt, setup]);
   const [panel, choosePanel] = useState("");
   const { d, save, s: preferences, l } = useApp(),
     b = d.inbox,

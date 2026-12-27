@@ -293,7 +293,7 @@ function App() {
             }}
           />
         ) : page === "inbox" ? (
-          <Inbox />
+          <Inbox receipt={filter.receipt} />
         ) : [
             "home",
             "analytics",

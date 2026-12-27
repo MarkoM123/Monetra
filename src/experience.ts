@@ -54,6 +54,7 @@ export function notices(
     time: number;
     title: string;
     target: string;
+    receipt?: string;
     account?: string;
     tx?: Tx;
     value?: number;
@@ -75,6 +76,7 @@ export function notices(
     if (["review", "duplicate", "unknown"].includes(e.state))
       result.push({
         id: "e:" + e.id,
+        receipt: e.id,
         group: 2,
         time: e.time,
         title:

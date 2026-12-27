@@ -70,7 +70,11 @@ export function Center({
               {x.tx ? (
                 <Transactions list={[x.tx]} />
               ) : (
-                <button onClick={() => go(x.target, { account: x.account })}>
+                <button
+                  onClick={() =>
+                    go(x.target, { account: x.account, receipt: x.receipt })
+                  }
+                >
                   {x.title}{" "}
                   {x.value !== undefined && x.currency
                     ? money(x.value, x.currency)

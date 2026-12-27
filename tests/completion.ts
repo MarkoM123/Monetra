@@ -171,3 +171,83 @@ test("fees are proposed with an expense category and never posted on their own",
   );
   assert.equal(d.transactions.length, 0);
 });
+
+import { historyRows, invalidRange } from "../src/history";
+import { notices } from "../src/experience";
+test("Pending SMS is searchable and deep linked but never enters the ledger totals", () => {
+  const { d, a, tx } = fixture();
+  const entry = tx(today(), 33000);
+  d.transactions.push(entry);
+  const source = "sms:direct:Yettel.Bank";
+  options(d).mappings.push({ source, last: "", account: a.id });
+  const e = ingest(d, {
+    id: uid(),
+    time: Date.now(),
+    source,
+    key: uid(),
+    text: "Na tvoj tekuci racun je uplaceno 3,000.00 RSD. Trenutno raspolozivo stanje je: 3,500.00 RSD.",
+  })!;
+  const f = {
+    status: "review",
+    source: "SMS",
+    account: a.id,
+    min: "3000",
+    max: "3000,00",
+    type: "in",
+    all: "1",
+  };
+  const result = historyRows(d, "", f);
+  assert.deepEqual(
+    result.pending.map((x) => x.id),
+    [e.id],
+  );
+  assert.equal(
+    notices(d, "ok", 30).find((x) => x.receipt === e.id)?.target,
+    "inbox",
+  );
+  assert.equal(result.v.net, 0);
+  assert.equal(historyRows(d, "", { all: "1" }).v.net, -33000);
+  for (const change of [
+    { source: "manual" },
+    { type: "out" },
+    { account: uid() },
+    { min: "3000,01" },
+    { max: "2999,99" },
+  ])
+    assert.equal(historyRows(d, "", { ...f, ...change }).pending.length, 0);
+  assert.ok(invalidRange({ min: "10", max: "9" }));
+  assert.ok(invalidRange({ from: "2026-12-01", to: "2026-01-01" }));
+  assert.ok(invalidRange({ max: "3,000.00" }));
+});
+test("History search, daily totals and chronological order across 100 to 50000 rows", () => {
+  const { d, tx } = fixture(),
+    base = tx("2026-12-01");
+  for (const count of [100, 1000, 10000, 50000]) {
+    d.transactions = Array.from({ length: count }, (_, i) => ({
+      ...base,
+      id: String(i),
+      created: i,
+      date: i % 2 ? "2026-12-02" : "2026-12-01",
+      description: i % 2 ? "Štednja" : "Shop",
+    }));
+    const start = performance.now();
+    const result = historyRows(d, "2026-12", {
+      group: "date",
+      sort: "old",
+      all: "1",
+    });
+    assert.equal(result.list.length, count);
+    assert.equal(result.list[0].created, 0);
+    assert.equal(result.daily.get("2026-12-02"), count * 50);
+    assert.equal(
+      historyRows(d, "", { all: "1", merchant: "stednja", source: "manual" })
+        .list.length,
+      count / 2,
+    );
+    console.info(
+      count,
+      "history rows, sort and search ms",
+      Math.round(performance.now() - start),
+    );
+  }
+});

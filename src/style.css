@@ -1016,3 +1016,4 @@ button {
 .explore .track {
   margin-top: 6px;
 }
+details[id^="receipt-"] {scroll-margin-top: 6rem;}

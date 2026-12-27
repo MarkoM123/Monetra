@@ -1,17 +1,16 @@
 import { accountBalance } from "./ledger";
 import { balanceChecks, pendingBalanceChecks } from "./reconcile";
-import { type Data, type Tx } from "./model";
+import { type Data, type Tx, type Evidence } from "./model";
+export function eventSource(e: Evidence) {
+  return e.source === "statement"
+    ? "statement"
+    : e.source.startsWith("sms:")
+      ? "SMS"
+      : "push";
+}
 export function source(d: Data, t: Tx) {
   const e = d.inbox?.events.find((x) => x.posted === t.id);
-  return e
-    ? e.source === "statement"
-      ? "statement"
-      : e.source.startsWith("sms:")
-        ? "SMS"
-        : "push"
-    : t.auto
-      ? "recurring"
-      : "manual";
+  return e ? eventSource(e) : t.auto ? "recurring" : "manual";
 }
 export function overview(d: Data) {
   const banks = balanceChecks(d);

@@ -42,7 +42,12 @@ export type Editor = {
   parent?: string;
   dir?: "in" | "out";
 };
-export type Filter = { account?: string; category?: string; type?: string };
+export type Filter = {
+  receipt?: string;
+  account?: string;
+  category?: string;
+  type?: string;
+};
 export type Save = (
   edit: (data: Data) => void | Data,
   onError?: (message: string) => void,
