@@ -139,6 +139,7 @@ Svako uređuje svoje stavke. Poništi izbor namene i sinhronizuj isti period da 
 
 - U **Profil → PIN, biometrija i zaključavanje** prvo podesi PIN. Unesi ga i izaberi **Uključi biometriju**. Kada jednom potvrdiš aktivaciju, Android automatski pokreće proveru pri ulasku u zaključanu Monetru. Android 11 i noviji zahtevaju registrovanu jaku biometriju za ovu opciju. Telefon bira odgovarajući senzor i može zatražiti dodatnu potvrdu. Ako otkažeš, možeš ponoviti proveru, koristiti PIN ili zaključavanje uređaja.
 - U porukama, pretrazi i pravilima za trgovce možeš koristiti srpsku ćirilicu i latinicu. Nazivi koje uneseš ostaju na izabranom pismu. Dozvoljeni pošiljaoci i identifikatori aplikacija proveravaju se odvojeno.
+- U **Pravila za trgovce** izaberi **Dodaj pravilo** ili otvori postojeće pravilo. Upisuješ naziv iz poruke, željeni prikaz i kategoriju. Izmena važi za buduće poruke. Za obračun između poslednje dve plate izaberi **Analiza → Poređenje perioda i potrošnja → Između dve plate**. Poređenje koristi prethodni ceo ciklus plate.
 - U **Profil → Trenutno stanje → Istorija provera** možeš poništiti poslednju korekciju dok nema novije provere. Pregledaj novo stanje pre potvrde. Razlog i vreme poništavanja ostaju u istoriji. Proveri ponovo eventualnu bankarsku poruku.
 - U **Profil → Pomoć → Prijavi problem** izaberi oblast, pregledaj podatke i kopiraj tekst ako želiš da ga proslediš podršci. Aplikacija ništa ne šalje automatski.
 

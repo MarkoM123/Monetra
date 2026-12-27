@@ -2,7 +2,7 @@ import { merchantKey } from "./serbian";
 import { MemberField } from "./Household";
 import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
-import { Line, Transactions, useApp, shortTime } from "./ui";
+import { Line, Transactions, useApp, shortTime, categories } from "./ui";
 import {
   confirmDifference,
   latestCheck,
@@ -548,7 +548,7 @@ export function Review({ e }: { e: Evidence }) {
                         (r) => merchantKey(r.alias) === merchantKey(alias),
                       )
                     )
-                      throw Error("Proverite postojeće pravilo ili naziv");
+                      throw Error(l("Proveri postojeće pravilo ili naziv", "Check the existing rule or name"));
                     b.rules.push({ alias, merchant, category });
                   }
                 }, showError).finally(() => busy(false));
@@ -1428,19 +1428,22 @@ export function Inbox({
                           form.reset();
                         }}
                       >
-                        <h3>SMS banke</h3>
+                        <h3>{l("SMS banke", "Bank SMS")}</h3>
                         <small>
                           {s.play
                             ? l(
                                 "Unesi tačan naziv ili broj pošiljaoca novih SMS poruka svoje banke. Naziv nije dokaz identiteta banke.",
                                 "Enter the exact name or number of your bank's new SMS sender. A sender label is not proof of identity.",
                               )
-                            : "Izaberi samo svoju banku. Unesi tačan naziv pošiljaoca iz obaveštenja aplikacije " +
-                              (apps[s.sms] || s.sms) +
-                              ". Naziv ne potvrđuje identitet banke. Skriveni tekst se ne može obraditi."}
+                            : l(
+                              "Izaberi samo svoju banku. Unesi tačan naziv pošiljaoca iz obaveštenja aplikacije " +
+                                (apps[s.sms] || s.sms) + ". Naziv ne potvrđuje identitet banke. Skriveni tekst se ne može obraditi.",
+                              "Select your bank only. Enter the exact sender shown in " +
+                                (apps[s.sms] || s.sms) + ". The name does not verify the bank. Hidden text cannot be read.",
+                            )}
                         </small>
                         <label>
-                          Pošiljalac
+                          {l("Pošiljalac", "Sender")}
                           <input
                             name="sender"
                             maxLength={80}
@@ -1732,14 +1735,14 @@ export function Inbox({
                         )}
                       </summary>
                       <label>
-                        Minimalni rezultat
+                        {l("Prag pouzdanosti", "Confidence threshold")}
                         <select name="score" defaultValue={b?.threshold || 100}>
                           <option>100</option>
                           <option>80</option>
                         </select>
                       </label>
                       <select name="source">
-                        <option value="">Izvor za povezivanje</option>
+                        <option value="">{l("Izvor za povezivanje", "Source to link")}</option>
                         {[
                           ...new Set([
                             ...s.apps,
@@ -1760,10 +1763,10 @@ export function Inbox({
                         name="last"
                         maxLength={4}
                         pattern="[0-9]{4}"
-                        placeholder="Poslednje 4 ili prazno za poruke bez broja"
+                        placeholder={l("Poslednje 4 ili prazno za poruke bez broja", "Last 4 or leave blank if not provided")}
                       />
                       <select name="account">
-                        <option value="">Ukloni vezu</option>
+                        <option value="">{l("Ukloni vezu", "Remove link")}</option>
                         {d.accounts
                           .filter((a) => !a.archived && a.type !== "cash")
                           .map((a) => (
@@ -1792,23 +1795,7 @@ export function Inbox({
           ) : (
             <small>{l("Praćenje obaveštenja zahteva Android aplikaciju.", "Notification monitoring requires Android.")}</small>
           )}
-          {!setup && (
-            <>
-              {" "}
-              {b?.rules.map((r, i) => (
-                <button
-                  key={i}
-                  onClick={() =>
-                    save((data) => {
-                      options(data).rules.splice(i, 1);
-                    })
-                  }
-                >
-                  {r.alias} → {r.merchant} ×
-                </button>
-              ))}
-            </>
-          )}
+          {!setup && visible("links") && <MerchantRules />}
         </section>
       )}
       {!setup && (
@@ -1846,7 +1833,8 @@ export function Inbox({
               onClick={async () => {
                 if (
                   confirm(
-                    "Obrisati red i sve događaje, uključujući veze sa izvodima? Knjiženja ostaju.",
+                    l("Obrisati red i sve događaje, uključujući veze sa izvodima? Knjiženja ostaju.",
+                      "Clear the queue and all events, including statement links? Posted entries are kept."),
                   ) &&
                   (await save((data) => {
                     options(data).events = [];
@@ -1855,7 +1843,7 @@ export function Inbox({
                   bridge?.ack("*");
               }}
             >
-              Obriši događaje
+              {l("Obriši događaje", "Clear events")}
             </button>
           </section>
         </>
@@ -1883,5 +1871,75 @@ export function NoticePrivacy() {
         )}
       </small>
     </label>
+  );
+}
+
+function MerchantRules() {
+  const { d, l, save } = useApp();
+  const rules = d.inbox?.rules || [];
+  const [editing, edit] = useState<number | null>(null);
+  const [message, notify] = useState("");
+  return (
+    <details className="merchantRules">
+      <summary>{l("Pravila za trgovce", "Merchant rules")} · {rules.length}</summary>
+      <p>{l(
+        "Pravila važe za sledeće poruke. Ćirilični i latinični zapis istog naziva dele pravilo. Ranije transakcije ostaju sačuvane.",
+        "Rules apply to future messages. Serbian Cyrillic and Latin spellings share a rule. Previous entries are kept.",
+      )}</p>
+      {Array.from({ length: rules.length + 1 }, (_, i) => {
+        const rule = rules[i];
+        return <details key={JSON.stringify([i, rule])} open={editing === i}
+          onToggle={(ev) => {
+            if (ev.currentTarget.open) edit(i);
+            else edit((active) => active === i ? null : active);
+          }}>
+          <summary>{rule ? rule.alias + " → " + rule.merchant : l("Dodaj pravilo", "Add rule")}</summary>
+          {editing === i && <form onChange={() => notify("")} onSubmit={async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const f = new FormData(form);
+            const alias = String(f.get("alias") || "").trim();
+            const merchant = String(f.get("merchant") || "").trim();
+            const category = String(f.get("category") || "");
+            const ok = await save((data) => {
+              const list = options(data).rules;
+              if (!alias || !merchant || list.some((r, n) =>
+                i !== n && merchantKey(r.alias) === merchantKey(alias)))
+                throw Error(l("Proveri naziv i postojeća pravila.", "Check the name and existing rules."));
+              if (!data.cats.some((c) => c.id === category && !c.archived && c.type === "out"))
+                throw Error(l("Izaberi kategoriju rashoda.", "Select an expense category."));
+              list[i] = {alias, merchant, category};
+            }, notify);
+            if (ok) {
+              form.reset();
+              edit(null);
+              notify(l("Pravilo je sačuvano.", "Rule saved."));
+            }
+          }}>
+            <label>{l("Naziv u poruci", "Name in message")}
+              <input required maxLength={120} name="alias" defaultValue={rule?.alias} />
+            </label>
+            <label>{l("Prikaži kao", "Display as")}
+              <input required maxLength={80} name="merchant" defaultValue={rule?.merchant} />
+            </label>
+            <label>{l("Kategorija", "Category")}
+              <select required name="category" defaultValue={rule?.category || ""}>
+                <option value="">{l("Izaberi kategoriju", "Choose a category")}</option>
+                {categories(d,"out",false,rule?.category)}
+              </select>
+            </label>
+            <button type="submit">{l("Sačuvaj pravilo", "Save rule")}</button>
+            {rule && <button type="button" onClick={async () => {
+              if (!confirm(l("Obrisati pravilo za ", "Delete rule for ") + rule.alias + "?")) return;
+              if (await save((data) => { options(data).rules.splice(i,1); }, notify)) {
+                edit(null);
+                notify(l("Pravilo je obrisano.", "Rule deleted."));
+              }
+            }}>{l("Obriši pravilo", "Delete rule")}</button>}
+          </form>}
+        </details>;
+      })}
+      <p role="status">{message}</p>
+    </details>
   );
 }

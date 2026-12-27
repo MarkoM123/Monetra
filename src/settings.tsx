@@ -314,20 +314,20 @@ export function Preferences() {
                   await encryptBackup(JSON.stringify(v), password),
                   "json",
                 );
-              else alert("Proverite lozinku i dostupnost kopije");
+              else alert(l("Proveri lozinku i dostupnost kopije", "Check your password and backup availability"));
             }}
           >
-            Šifrovani izvoz pre migracije baze
+            {l("Šifrovani izvoz pre migracije baze", "Encrypted export before database migration")}
           </button>
         )}
         <button
           onClick={async () => {
-            if (confirm("Obrisati lokalne kontrolne kopije?"))
+            if (confirm(l("Obrisati lokalne kontrolne kopije?", "Delete local recovery copies?")))
               for (const id of ["v1", "before-restore", "before-vault"])
                 await removeCheckpoint(id);
           }}
         >
-          Obriši kontrolne kopije
+          {l("Obriši kontrolne kopije", "Delete recovery copies")}
         </button>
         <div className="actions">
           <button

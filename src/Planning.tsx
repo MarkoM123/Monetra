@@ -5,6 +5,7 @@ import {
   obligations,
   runway,
   breakdown,
+  closedPayPeriod,
   type Block,
 } from "./planning";
 import { useApp, Line, Transactions, pct, decimal } from "./ui";
@@ -312,7 +313,9 @@ export function Insights() {
     month = period(current, s.first) === m;
   const last = month ? current : offset(at(shift(m, 1), s.first), -1);
   const payMonth = period(last, s.pay);
-  const from =
+  const cycle = useMemo(() => range === "cycle" && !s.noPay
+    ? closedPayPeriod(last, s.pay) : null, [range, last, s.noPay, s.pay]);
+  const from = cycle ? cycle.from :
     range === "custom"
       ? start
       : range === "pay"
@@ -322,15 +325,16 @@ export function Insights() {
           : range === "week"
             ? offset(last, -6)
             : at(shift(m, 1 - Number(range)), s.first);
-  const to = range === "custom" ? end : last;
+  const to = cycle ? cycle.to : range === "custom" ? end : last;
   const valid = !!from && !!to && from <= to && to <= current;
   const result = useMemo(() => breakdown(d, from, to, by), [d, from, to, by]);
   const previous = useMemo(
     () =>
       valid
-        ? breakdown(d, offset(from, -days(from, to) - 1), offset(from, -1), by)
+        ? breakdown(d, cycle?.previousFrom ?? offset(from, -days(from, to) - 1),
+            cycle?.previousTo ?? offset(from, -1), by)
         : null,
-    [valid, d, from, to, by],
+    [valid, d, from, to, by, cycle],
   );
   const peak = result.data.reduce((v, x) => Math.max(v, x.value), 1);
   return (
@@ -355,9 +359,10 @@ export function Insights() {
             ["6", "6 meseci", "6 months"],
             ["12", "Godina", "Year"],
             ["pay", "Od plate", "Since payday"],
+            ["cycle", "Između dve plate", "Last full pay cycle"],
             ["custom", "Izaberi datume", "Custom dates"],
           ]
-            .filter(([id]) => id !== "pay" || !s.noPay)
+            .filter(([id]) => !["pay", "cycle"].includes(id) || !s.noPay)
             .map(([id, sr, en]) => (
               <option value={id} key={id}>
                 {l(sr, en)}
@@ -442,7 +447,7 @@ export function Insights() {
                 previous.expense > 0 &&
                 Number.isFinite(previous.expense) && (
                   <Line
-                    a={
+                    a={cycle ? l("Promena prema prethodnom ciklusu plate", "Change vs prior pay cycle") :
                       l(
                         "Promena rashoda prema prethodnih ",
                         "Expense change vs prior ",

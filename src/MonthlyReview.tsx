@@ -70,6 +70,14 @@ export function MonthlyReview({ filtered }: { filtered: boolean }) {
                 b={money(Math.abs(b.left), b.currency)}
               />
             ))}
+          {r.topLabel && (
+            <Line a={l("Najveći zbir po opisu · ", "Highest named expense total · ") + r.topLabel.name}
+              b={money(r.topLabel.value)} />
+          )}
+          {r.weekendShare !== null && (
+            <Line a={l("Udeo rashoda vikendom", "Weekend share of expenses")}
+              b={pct(r.weekendShare)} />
+          )}
           {r.changes.slice(0, 2).map((x) => (
             <p key={x.name}>
               {x.name} · +{money(x.delta)} ({pct(x.percent)}){" "}

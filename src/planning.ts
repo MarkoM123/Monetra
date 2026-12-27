@@ -218,3 +218,17 @@ export function breakdown(d: Data, from: string, to: string, by: string) {
   );
   return { entries, data, ...totals(d.settings, entries) };
 }
+
+// The last completed cycle excludes the next salary date. Compute both
+// boundaries independently so a February payday can move back to the 31st.
+export function closedPayPeriod(asOf: string, payday: number) {
+  const endMonth = period(asOf, payday);
+  const before = (date: string) =>
+    new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
+  const from = at(shift(endMonth, -1), payday);
+  return {
+    from, to: before(at(endMonth, payday)),
+    previousFrom: at(shift(endMonth, -2), payday),
+    previousTo: before(from),
+  };
+}

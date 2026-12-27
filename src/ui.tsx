@@ -352,7 +352,7 @@ export function Sheet({
       >
         <header>
           <h2>{title}</h2>
-          <button type="button" aria-label="Close" onClick={() => open(null)}>
+          <button type="button" aria-label={l("Zatvori", "Close")} onClick={() => open(null)}>
             <X />
           </button>
         </header>
@@ -362,7 +362,7 @@ export function Sheet({
             <button
               type="button"
               className="out"
-              aria-label="Delete"
+              aria-label={l("Obriši", "Delete")}
               onClick={() => {
                 if (confirm(l("Trajno obrisati?", "Permanently delete?")))
                   remove();

@@ -370,7 +370,7 @@ test("Daily cash history agrees with as-of balances, including transfers, change
   assert.equal(Number.isNaN(cashHistory(d, "2024-02")[1].balance), true);
 });
 
-import { breakdown } from "../src/planning";
+import { breakdown, closedPayPeriod } from "../src/planning";
 test("A single RSD 600 expense has a non-zero day, week, month and year without a fake savings rate", () => {
   const { d, tx } = fixture();
   d.transactions.push(tx("2024-02-29", 60000));
@@ -498,4 +498,30 @@ test("receipt search and monthly merchant groups preserve custom names in either
     assert.equal(historyRows(d,"",{all:"1",merchant}).list.length,2);
   assert.equal(breakdown(d,date,date,"merchant").data.length,1);
   assert.equal(d.transactions[0].description,"Љиљан џез");
+});
+
+test("Completed payday cycles remain adjacent for leap days, short months and year changes", () => {
+  assert.deepEqual(closedPayPeriod("2024-03-31",31), {
+    from:"2024-02-29", to:"2024-03-30", previousFrom:"2024-01-31", previousTo:"2024-02-28",
+  });
+  assert.deepEqual(closedPayPeriod("2026-01-14",15), {
+    from:"2025-11-15",to:"2025-12-14", previousFrom:"2025-10-15",previousTo:"2025-11-14",
+  });
+  assert.equal(closedPayPeriod("2025-03-12",31).to,"2025-02-27");
+});
+test("Monthly insights require multiple days and group Serbian labels without rewriting them", () => {
+  const {d,tx}=fixture();
+  d.settings.first=1;
+  const review=()=>monthly(d,"2024-03","2024-04-02");
+  d.transactions.push({...tx("2024-03-02",60000),description:"Макси"});
+  assert.equal(review().weekendShare, null);
+  assert.equal(review().topLabel, null);
+  d.transactions.push({...tx("2024-03-09",30000),description:"Maxi"});
+  for (const date of ["04","05","06","07"])
+    d.transactions.push({...tx("2024-03-"+date,2500),description:"Lidl"});
+  assert.equal(review().weekendShare,90);
+  assert.deepEqual(review().topLabel,{name:"Макси",value:90000,count:2});
+  d.transactions.push({...tx("2024-03-11",80000),description:"Lidl"});
+  assert.equal(review().weekendShare,null);
+  assert.equal(review().topLabel,null);
 });

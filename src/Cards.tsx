@@ -85,7 +85,7 @@ export function Cards({ setup = false }: { setup?: boolean } = {}) {
             name="cardName"
             placeholder={l("Naziv kartice", "Card name")}
           />
-          <select name="network" aria-label="Network">
+          <select name="network" aria-label={l("Kartična mreža", "Network")}>
             {["Visa", "Mastercard", "Dina", "Other"].map((n) => (
               <option value={n} key={n}>{n === "Other" ? l("Ostalo", "Other") : n}</option>
             ))}
