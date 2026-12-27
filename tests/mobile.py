@@ -134,6 +134,56 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  t.evaluate("location.hash='alerts'")
  expect(t.locator('[name=pin]')).to_be_visible()
  expect(t.locator('nav')).not_to_be_visible()
+ # Exercise the browser side of the Android authentication contract.
+ t.on('dialog',lambda d:d.accept())
+ t.evaluate("""() => {
+   window.MonetraNative={
+     available:()=>true,
+     authenticate:(nonce,enroll,credential)=>{window.requested={nonce,enroll,credential}},
+     protect:()=>{window.protectedCount=(window.protectedCount||0)+1}
+   }
+ }""")
+ t.locator('main:visible [name=pin]').fill('874235')
+ t.locator('main:visible button.primary').click()
+ expect(t.locator('nav')).to_be_visible()
+ click('nav button:last-child')
+ click('button[data-page=protection]')
+ t.fill('#notice-protection [name=pin]','874235')
+ click('button[value=bio]')
+ t.wait_for_function("window.requested?.enroll===true")
+ t.evaluate("window.monetraAuth(window.requested.nonce,true)")
+ expect(t.locator('button[value=bio]')).to_contain_text("Isključi biometriju")
+ t.locator('#notice-protection select').select_option('0')
+ t.evaluate("window.dispatchEvent(new Event('monetra-background'))")
+ expect(t.locator('nav')).not_to_be_visible()
+ assert t.evaluate("window.protectedCount>0")
+ t.evaluate("window.dispatchEvent(new Event('monetra-resume'))")
+ unlock=t.get_by_role("button",name="Otključaj",exact=True)
+ unlock.click()
+ assert t.evaluate("!window.requested.enroll&&!window.requested.credential")
+ t.evaluate("window.monetraAuth('unrelated',true)")
+ expect(unlock).to_be_disabled()
+ t.evaluate("window.monetraAuth(window.requested.nonce,false)")
+ expect(unlock).to_be_enabled()
+ expect(t.locator("nav")).not_to_be_visible()
+ unlock.click()
+ t.evaluate("""() => {
+    window.oldNonce=window.requested.nonce
+    window.dispatchEvent(new Event('monetra-lock'))
+ }""")
+ expect(unlock).to_be_enabled()
+ unlock.click()
+ t.evaluate("window.monetraAuth(window.oldNonce,true)")
+ expect(t.locator("nav")).not_to_be_visible()
+ expect(unlock).to_be_disabled()
+ t.evaluate("window.monetraAuth(window.requested.nonce,true)")
+ expect(t.locator("nav")).to_be_visible()
+ t.evaluate("window.dispatchEvent(new Event('monetra-lock'))")
+ t.get_by_role('button',name='Zaključavanje uređaja',exact=True).click()
+ assert t.evaluate("window.requested.credential===true")
+ t.evaluate("window.monetraAuth(window.requested.nonce,true)")
+ expect(t.locator("nav")).to_be_visible()
+ print("PASS simulated native auth, cancellation, stale result, lock, PIN fallback and device credential")
  ctx.close()
  assert not errors,errors
  print('PASS mobile, CRUD, budget, themes, JSON, routes, PDF, offline restart and writes')

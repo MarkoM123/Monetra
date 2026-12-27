@@ -5,6 +5,9 @@ import { uid } from "./model";
 import { useApp } from "./ui";
 const key = "finance:screen:" + location.pathname;
 const locked = () => !!localStorage.getItem(key);
+// Results started before a fresh lock must never open the next session.
+let lockSequence = 0;
+let cancelPrompt: (() => void) | undefined;
 async function digest(pin: string, salt: string) {
   const encode = new TextEncoder();
   const secret = await crypto.subtle.importKey(
@@ -59,26 +62,29 @@ function promptUser(enroll = false, credential = false) {
     const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) =>
       x.toString(16).padStart(2, "0"),
     ).join("");
-    const timer = setTimeout(() => window.monetraAuth?.(nonce, false), 60000);
+    const cancel = () => window.monetraAuth?.(nonce, false);
+    cancelPrompt = cancel;
+    const timer = setTimeout(cancel, 60000);
     window.monetraAuth = (n, ok) => {
       if (n === nonce) {
         clearTimeout(timer);
+        cancelPrompt = undefined;
         delete window.monetraAuth;
         resolve(ok && !document.hidden);
       }
     };
-    native.authenticate(
-      nonce,
-      enroll,
-      credential,
-      localStorage.getItem("ui-lang") || "sr",
-    );
+    try {
+      native.authenticate(nonce, enroll, credential, localStorage.getItem("ui-lang") || "sr");
+    } catch {
+      cancel();
+    }
   });
 }
 async function writePin(pin: string, expected: string | null) {
+  const start = lockSequence;
   const salt = uid();
   const record = salt + ":" + (await digest(pin, salt));
-  if (document.hidden || document.querySelector("[data-ledger][inert]") ||
+  if (start !== lockSequence || document.hidden || document.querySelector("[data-ledger][inert]") ||
       localStorage.getItem(key) !== expected) throw Error("Screen changed");
   localStorage.setItem(key, vault() ? "sealed:" + seal("screen", record) : record);
 }
@@ -105,13 +111,14 @@ export function LockSettings() {
             f = new FormData(form, (e.nativeEvent as SubmitEvent).submitter),
             pin = String(f.get("pin"));
           if (busy) return;
+          const start = lockSequence;
           tell("");
           wait(true);
           try {
             if (enabled) {
               if (!(await check(pin)))
                 return tell(l("Pogrešan PIN ili sačekaj pre novog pokušaja.", "Incorrect PIN or try again later."));
-              if (document.hidden || form.closest("[inert]")) return;
+              if (start !== lockSequence || document.hidden || !form.isConnected || form.closest("[inert]")) return;
               if (changing) {
                 const next = String(f.get("nextPin"));
                 if (next !== f.get("again") || !/^[0-9]{6,12}$/.test(next))
@@ -124,7 +131,7 @@ export function LockSettings() {
               } else if (f.get("action") === "bio") {
                 if (!active && !(await promptUser(true)))
                   return tell(l("Biometrija nije potvrđena", "Biometrics not verified"));
-                if (form.closest("[inert]") || !locked()) return;
+                if (start !== lockSequence || !form.isConnected || form.closest("[inert]") || !locked()) return;
                 if (active) localStorage.removeItem(bio);
                 else localStorage.setItem(bio, "1");
                 toggle(!active);
@@ -251,14 +258,15 @@ export function Gate({ children }: { children: ReactNode }) {
     [attempts, setAttempts] = useState(0);
   useEffect(() => {
     let timer = 0;
+    let away = 0;
     const reset = () => {
+      if (away || document.hidden) return;
       clearTimeout(timer);
       timer = window.setTimeout(visibilityLock, 300000);
     };
     reset();
     const inputs = ["keydown", "pointerdown", "scroll"];
     inputs.forEach((k) => window.addEventListener(k, reset));
-    let away = 0;
     function background() {
       if (!locked() || away) return;
       away = Date.now();
@@ -286,6 +294,8 @@ export function Gate({ children }: { children: ReactNode }) {
     window.addEventListener("monetra-resume", resume);
     window.addEventListener("monetra-background", background);
     function visibilityLock() {
+      ++lockSequence;
+      cancelPrompt?.();
       window.MonetraNative?.protect?.();
       if (locked()) {
         document.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((el) => { el.value = ""; });
@@ -325,9 +335,12 @@ export function Gate({ children }: { children: ReactNode }) {
                   key={String(device)}
                   disabled={checking}
                   onClick={async () => {
+                    const start = lockSequence;
                     setChecking(true);
                     try {
-                      if (await promptUser(false, device)) {
+                      const verified = await promptUser(false, device);
+                      if (start !== lockSequence || document.hidden) return;
+                      if (verified) {
                         setEver(true);
                         set(false);
                         fail(false);
@@ -357,6 +370,7 @@ export function Gate({ children }: { children: ReactNode }) {
                 e.preventDefault();
                 const form = e.currentTarget;
                 if (checking) return;
+                const start = lockSequence;
                 setChecking(true);
                 try {
                   if (attempts >= 3)
@@ -366,10 +380,10 @@ export function Gate({ children }: { children: ReactNode }) {
                         Math.min(30000, 1000 * 2 ** Math.min(attempts - 2, 5)),
                       ),
                     );
-                  if (
-                    (await check(String(new FormData(form).get("pin")))) &&
-                    !document.hidden
-                  ) {
+                  if (start !== lockSequence || document.hidden) return;
+                  const verified = await check(String(new FormData(form).get("pin")));
+                  if (start !== lockSequence || document.hidden) return;
+                  if (verified) {
                     fail(false);
                     setAttempts(0);
                     setEver(true);
@@ -387,7 +401,11 @@ export function Gate({ children }: { children: ReactNode }) {
               }}
             >
               <Pin />
-              {error && <p className="out">Pogrešan PIN / Incorrect PIN</p>}
+              {error && <p className="out" role="alert">
+                {localStorage.getItem("ui-lang") === "en"
+                  ? "Incorrect PIN or try again later."
+                  : "Pogrešan PIN ili sačekaj pre novog pokušaja."}
+              </p>}
               <button disabled={checking} className="primary">
                 PIN →
               </button>

@@ -96,13 +96,13 @@ EN · Compact home, monthly budget and quick entry from the navigation bar. Acti
 1. Na svakom telefonu dodaj sopstveno različito ime i dodeli mu račune. Svaki račun uključi na samo jednom telefonu. Nedodeljene stavke se izostavljaju.
 2. Izaberite isti mesec, valutu i početni dan obračuna. U **Porodični budžet → Razmena između telefona** prvi član bira svoje ime, unosi posebnu jaku porodičnu lozinku i izvozi izveštaj u zajedničku fasciklu. Lozinku prenesite odvojenim putem.
 3. Na drugom telefonu izaberi svoje ime, unesi lozinku i prvo uvezi taj fajl. Proveri imena pre potvrde. Izvezi dopunjeni izveštaj i uvezi ga na prvom telefonu. Ponavljaj za svaki telefon i mesec. Ako je drugi uređaj već kreirao zasebno domaćinstvo, napuštanje briše njegove lokalne porodične izveštaje.
-4. Razmena je ručna. Poslednji pregled sadrži imena i mesečne zbirove prihoda i rashoda, bez pojedinačnih transakcija. Prikaz ne menja lično stanje. Član sa lozinkom može menjati izveštaj. Napuštanje ne opoziva izvezene kopije. Ne kopiraj isti aktivni profil na dva telefona. Ne koristi opciju obnove baze za porodični fajl.
+4. Ručni izvoz podrazumevano sadrži imena i mesečne zbirove prihoda i rashoda. Možeš posebno odabrati troškove koje želiš da podeliš. Prikaz ne menja lično stanje. Član sa lozinkom može menjati izveštaj. Napuštanje ne opoziva izvezene kopije. Ne kopiraj isti aktivni profil na dva telefona. Ne koristi opciju obnove baze za porodični fajl.
 
 ### Automatska razmena na Androidu
 
 Nakon prve ručne razmene otvori **Profil → Porodični budžet → Razmena između telefona → Automatska razmena**. Na svakom telefonu potvrdi domaćinstvo njegovim šifrovanim porodičnim JSON izveštajem i lozinkom. Izaberi posebnu praznu fasciklu koju isti servis sinhronizuje na oba telefona. Servis mora podržavati Androidov izbor fascikle, trajni pristup za čitanje i upis i očuvanje imena fajlova. Dve obične lokalne fascikle sa istim imenom nisu povezane.
 
-Dok je Monetra otvorena i otključana proverava tekući obračunski period na dva minuta. Dodirni **Proveri sada** za raniju proveru. Potvrda poslednje provere govori o čitanju fascikle, ne potvrđuje da je drugi telefon preuzeo promenu. Promeni jedan probni iznos na prvom telefonu i proveri zbir na drugom. U izveštaju se dele imena i zbirovi. Po uređaju dodeli samo sopstvene račune. Stavke bez člana se ne prenose. Istoriju ranijih meseci možeš osvežiti ručno.
+Dok je Monetra otvorena i otključana proverava tekući obračunski period na dva minuta. Dodirni **Sinhronizuj period** za ručnu razmenu izabranog meseca. Potvrda poslednje provere govori o čitanju fascikle, ne potvrđuje da je drugi telefon preuzeo promenu. Promeni jedan probni iznos na prvom telefonu i proveri zbir na drugom. U izveštaju se dele imena, zbirovi i stavke koje posebno odabereš. Po uređaju dodeli samo sopstvene račune. Stavke bez člana se ne prenose. Istoriju ranijih meseci možeš osvežiti ručno.
 
 **Isključi razmenu** uklanja lokalnu vezu sa fasciklom. Stari fajlovi ostaju. Za uklanjanje člana ukini mu pristup kod pružaoca skladišta i pokreni novo domaćinstvo sa novom lozinkom. Članovi koji znaju lozinku mogu menjati izveštaje. Koristi poseban folder samo za pouzdane članove. Ako automatika nije podržana, nastavi ručni izvoz i uvoz.
 
@@ -111,3 +111,36 @@ Dok je Monetra otvorena i otključana proverava tekući obračunski period na dv
 Kada dva poznata računa prijave isti iznos u istoj valuti za najviše deset minuta istog dana, u pregledu događaja proveri predlog prenosa. **Potvrdi jedan prenos bez rashoda** povezuje obe poruke i menja stanja bez stvaranja prihoda ili troška. Ako postoji više kandidata, proveri ručno.
 
 U Analizi otvori **Završen mesec** za poslednji završen obračunski period ili izaberi raniji mesec sa prometom. Poredi prihode, rashode, neto štednju i kumulativnu potrošnju. Budžetski limiti se prikazuju za ceo pregled bez filtera. Projekcija tekućeg meseca zahteva rashode tokom bar pet različitih dana raspoređenih kroz najmanje osam dana.
+
+
+## Dopune za sledeću verziju Full
+
+### Deljeni troškovi
+
+Prvo ažurirajte Monetru na svim telefonima. U porodičnoj razmeni izaberi člana, zatim **Izaberi svoje troškove**. Za svaki rashod koji želiš da deliš odaberi namenu. Možeš podeliti do 32 stavke po članu i periodu. Deli se datum, iznos u glavnoj valuti i namena, uz identifikator za praćenje izmena. Naziv računa, trgovac, beleške i izvorna bankarska poruka ostaju na telefonu.
+
+Svako uređuje svoje stavke. Poništi izbor namene i sinhronizuj isti period da ukloniš stavku iz sledećeg pregleda. Ako promeniš mesec transakcije, osveži prethodni period i proveri izbor u novom mesecu. Ranije preuzete kopije ostaju dostupne. Zbir deljenih troškova je deo ukupnih rashoda. Tuđe stavke ne knjiže se na tvoje račune.
+
+### Provera poruka i zaštita
+
+- U zvonu se vide prekid i povratak praćenja koje je aplikacija registrovala. Ako izostane očekivana poruka, u **Profil → Provera rada** proveri izabrane kanale i dozvole.
+- U **Profil → Bezbednost i privatnost** izaberi prikaz Android obaveštenja. Detalji su podrazumevano skriveni. Možeš uključiti vrstu ili vrstu sa iznosom za prepoznate dinarske poruke. Pregled mogu videti aplikacije sa pristupom obaveštenjima.
+- U **Profil → PIN, biometrija i zaključavanje** izaberi **Promeni PIN**. Potrebni su stari PIN i dva unosa novog PIN-a. Za promenu biometrije koristi Monetra PIN.
+- Za snimke ekrana izaberi pet minuta ili dozvolu do zaključavanja. Prva dozvola ističe i odlaskom u pozadinu. Druga se može nastaviti nakon povratka u otključanu aplikaciju. Zaključavanje prekida obe dozvole. Dugme **Blokiraj snimke odmah** prekida ih ručno.
+
+### Analiza i kursevi
+
+- U **Analiza → Po danima** dodirni stub za detalje i najveći rashod. Uključi **Prenosi** da vidiš i prebačene iznose. Prenosi ne uvećavaju potrošnju. Pregled **Kretanje ukupnog stanja** koristi račune uključene u raspoloživa sredstva, pre izdvajanja za ciljeve. Ako nedostaje istorijski kurs, na grafikonu ostaje praznina.
+- U **Profil → Istorijski kursevi** izaberi datum i unesi koliko jedinica svake valute vredi 1 EUR. Pri izmeni prazna polja zadržavaju ranije vrednosti. Na Androidu je unos ručni. Postojeća knjiženja zadržavaju prvobitne kurseve.
+- Ako **Analiza** prijavi da nedostaje kurs za knjiženu stavku, otvori je, proveri datum, valutu i predložene vrednosti, pa izaberi **Dopuni kurs**. Potvrda popunjava samo prazna polja te transakcije.
+- Za podelu ručnog rashoda u unosu izaberi **Više opcija → Podeli trošak** i unesi iznos za drugu kategoriju. Za podržane ručne izmene dugme **Poništi izmenu** dostupno je do 15 sekundi ili do sledećeg upisa.
+
+### Beleške za interno izdanje
+
+**SR**
+
+Pouzdanija obrada poruka Poštanske štedionice i Yettel Bank, pregled prekida praćenja i kontrola privatnosti obaveštenja. Podela troška, poništavanje ručnog unosa, grafikon ukupnog stanja i istorijski kursevi. Promena PIN-a i opcija deljenja izabranih porodičnih troškova. Pre deljenja stavki ažurirajte sve telefone u domaćinstvu.
+
+**EN**
+
+Improved Poštanska štedionica and Yettel Bank message handling, monitoring history and notification privacy. Split expenses, undo manual entries, chart your balance and enter historical exchange rates. Change your PIN and choose specific expenses to share with your household. Update every phone before sharing individual expenses.

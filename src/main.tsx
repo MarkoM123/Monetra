@@ -60,12 +60,21 @@ function App() {
         localStorage.mask === "1" ||
         (sessionStorage.autoHidden !== "1" && localStorage.maskStart === "1"),
     ),
-    [history, log] = useState(() => readIncidents(localStorage.serviceHistory)),
+    [history, log] = useState(() => {
+      const saved = readIncidents(localStorage.serviceHistory);
+      return window.BankInbox ? recordIncidents(saved, problems(status()),
+        Number(localStorage.noticeDays) || 30, Date.now()) : saved;
+    }),
     [system, change] = useState(() => health(status())),
     [retention, retain] = useState(Number(localStorage.noticeDays) || 30),
-    [flags, update] = useState<Record<string, number>>(() =>
-      JSON.parse(localStorage.noticeFlags || "{}"),
-    );
+    [flags, update] = useState<Record<string, number>>(() => {
+      try {
+        const saved = JSON.parse(localStorage.noticeFlags || "{}");
+        if (saved && typeof saved === "object" && !Array.isArray(saved))
+          return Object.fromEntries(Object.entries(saved).filter(([,v]) => v === 1 || v === 2)) as Record<string, number>;
+      } catch { /* Damaged display preferences must not block the ledger. */ }
+      return {};
+    });
   useEffect(() => {
     if (!window.BankInbox) return;
     function refresh() {
@@ -159,7 +168,7 @@ function App() {
   function mark(ids: string[], n: number) {
     const next = { ...flags };
     for (const id of ids) next[id] = n;
-    localStorage.noticeFlags = JSON.stringify(next);
+    try { localStorage.noticeFlags = JSON.stringify(next); } catch { /* memory only */ }
     update(next);
   }
   if (!state || error) return <main>{error || "…"}</main>;
@@ -281,7 +290,7 @@ function App() {
           <>
             <div className="month">
               <button
-                aria-label="Previous"
+                aria-label={l("Prethodni mesec", "Previous")}
                 onClick={() => select(shift(m, -1))}
               >
                 <ChevronLeft />
@@ -290,7 +299,7 @@ function App() {
                 {month(m)}
                 <input
                   type="month"
-                  aria-label="Month"
+                  aria-label={l("Mesec", "Month")}
                   value={m}
                   min="1001-01"
                   max="9998-12"
@@ -299,10 +308,10 @@ function App() {
                   }}
                 />
               </label>
-              <button aria-label="Next" onClick={() => select(shift(m, 1))}>
+              <button aria-label={l("Sledeći mesec", "Next")} onClick={() => select(shift(m, 1))}>
                 <ChevronRight />
               </button>
-              <button aria-label="Today" onClick={() => select("")}>
+              <button aria-label={l("Danas", "Today")} onClick={() => select("")}>
                 <CalendarDays />
               </button>
             </div>
