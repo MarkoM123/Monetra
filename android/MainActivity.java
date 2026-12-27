@@ -204,7 +204,13 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);}
     private final android.os.Handler captureTimer=new android.os.Handler(android.os.Looper.getMainLooper());
     private volatile boolean resumed;
-    private final Runnable protectScreen=()->getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    private boolean captureUntilLock;
+    private int captureEpoch;
+    private final Runnable protectScreen=()->{
+        captureEpoch++;
+        captureUntilLock=false;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    };
     private android.os.CancellationSignal auth;
     private final android.content.BroadcastReceiver screenOff=new android.content.BroadcastReceiver(){
         @Override public void onReceive(android.content.Context c,Intent i){
@@ -263,24 +269,38 @@ public final class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public void screenshotMode(String lang){
+        @JavascriptInterface public void resumeCapture(){
+            runOnUiThread(()->{
+                if(captureUntilLock && resumed && !isFinishing() && !isDestroyed() &&
+                    !getSystemService(android.app.KeyguardManager.class).isDeviceLocked())
+                    getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            });
+        }
+        @JavascriptInterface public void screenshotMode(String lang){askCapture(lang,false);}
+        @JavascriptInterface public void sessionCapture(String lang){askCapture(lang,true);}
+        private void askCapture(String lang,boolean session){
             runOnUiThread(()->{
                 if(!resumed || isFinishing() || isDestroyed())return;
                 boolean sr="sr".equals(lang);
+                final int epoch=captureEpoch;
                 boolean secure=(getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0;
-                if(!secure){
+                if(!secure && captureUntilLock==session){
                     captureTimer.removeCallbacks(protectScreen);protectScreen.run();
                     Toast.makeText(MainActivity.this,sr?"Zaštita uključena":"Screen protected",Toast.LENGTH_SHORT).show();return;
                 }
                 new android.app.AlertDialog.Builder(MainActivity.this)
-                    .setTitle(sr?"Dozvoli snimke na 5 minuta?":"Allow screenshots for 5 minutes?")
-                    .setMessage(sr?"Snimci i deljenje ekrana mogu otkriti finansijske podatke. Zaštita se vraća kada napustiš aplikaciju ili posle 5 minuta. Ponovi ovu radnju da je odmah vratiš.":"Screenshots and sharing may expose financial data. Protection returns on leaving the app or after 5 minutes. Tap again to restore it immediately.")
+                    .setTitle(session?(sr?"Dozvoli do zaključavanja?":"Allow until lock?"):
+                        (sr?"Dozvoli snimke na 5 minuta?":"Allow screenshots for 5 minutes?"))
+                    .setMessage(session?(sr?"Snimanje i deljenje ekrana mogu otkriti finansijske podatke. Dozvola traje do zaključavanja Monetre ili telefona, ručnog isključivanja ili restarta aplikacije.":"Screen capture may expose financial data. Access ends on app or phone lock, manual cancellation or restart."):
+                        sr?"Snimci i deljenje ekrana mogu otkriti finansijske podatke. Zaštita se vraća kada napustiš aplikaciju ili posle 5 minuta. Ponovi ovu radnju da je odmah vratiš.":"Screenshots and sharing may expose financial data. Protection returns on leaving the app or after 5 minutes. Tap again to restore it immediately.")
                     .setNegativeButton(android.R.string.cancel,null)
                     .setPositiveButton(sr?"Dozvoli":"Allow",(dialog,which)->{
-                        if(!resumed || isFinishing() || isDestroyed())return;
+                        if(!resumed || isFinishing() || isDestroyed() || epoch!=captureEpoch ||
+                            getSystemService(android.app.KeyguardManager.class).isDeviceLocked())return;
                         captureTimer.removeCallbacks(protectScreen);
+                        captureUntilLock=session;
                         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-                        captureTimer.postDelayed(protectScreen,300000L);
+                        if(!session)captureTimer.postDelayed(protectScreen,300000L);
                         Toast.makeText(MainActivity.this,sr?"Snimci su omogućeni":"Screenshots enabled",Toast.LENGTH_SHORT).show();
                     }).show();
             });
@@ -354,7 +374,9 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume(){super.onResume(); resumed=true; if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('monetra-resume'))",null); Distribution.resume(this);}
     @Override protected void onPause() {
-        resumed=false; captureTimer.removeCallbacks(protectScreen); protectScreen.run();
+        resumed=false; captureEpoch++; captureTimer.removeCallbacks(protectScreen);
+        // Never allow a snapshot in Recents. Only a still-unlocked session can resume capture.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('monetra-background'))", null);
         super.onPause();
     }
@@ -369,6 +391,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         try{unregisterReceiver(screenOff);}catch(IllegalArgumentException ignored){}
         if(auth!=null)auth.cancel();
+        captureTimer.removeCallbacks(protectScreen);
         familyWorker.shutdownNow();
         web.destroy();
         super.onDestroy();

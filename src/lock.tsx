@@ -75,9 +75,19 @@ function promptUser(enroll = false, credential = false) {
     );
   });
 }
+async function writePin(pin: string, expected: string | null) {
+  const salt = uid();
+  const record = salt + ":" + (await digest(pin, salt));
+  if (document.hidden || document.querySelector("[data-ledger][inert]") ||
+      localStorage.getItem(key) !== expected) throw Error("Screen changed");
+  localStorage.setItem(key, vault() ? "sealed:" + seal("screen", record) : record);
+}
 export function LockSettings() {
   const { l } = useApp(),
     [enabled, set] = useState(locked),
+    [changing, change] = useState(false),
+    [message, tell] = useState(""),
+    [busy, wait] = useState(false),
     [active, toggle] = useState(!!localStorage.getItem(bio));
   return (
     <section>
@@ -94,37 +104,49 @@ export function LockSettings() {
           const form = e.currentTarget,
             f = new FormData(form, (e.nativeEvent as SubmitEvent).submitter),
             pin = String(f.get("pin"));
-          if (enabled) {
-            if (!(await check(pin)))
-              return alert(l("Pogrešan PIN", "Incorrect PIN"));
-            if (f.get("action") === "bio") {
-              if (!active && !(await promptUser(true)))
-                return alert(
-                  l("Biometrija nije potvrđena", "Biometrics not verified"),
-                );
-              if (active) localStorage.removeItem(bio);
-              else localStorage.setItem(bio, "1");
-              toggle(!active);
-              form.reset();
-              return;
+          if (busy) return;
+          tell("");
+          wait(true);
+          try {
+            if (enabled) {
+              if (!(await check(pin)))
+                return tell(l("Pogrešan PIN ili sačekaj pre novog pokušaja.", "Incorrect PIN or try again later."));
+              if (document.hidden || form.closest("[inert]")) return;
+              if (changing) {
+                const next = String(f.get("nextPin"));
+                if (next !== f.get("again") || !/^[0-9]{6,12}$/.test(next))
+                  return tell(l("Novi PIN se ne poklapa", "New PIN mismatch"));
+                const old = localStorage.getItem(key);
+                if (!old) return;
+                await writePin(next, old);
+                change(false);
+                tell(l("PIN je promenjen", "PIN changed"));
+              } else if (f.get("action") === "bio") {
+                if (!active && !(await promptUser(true)))
+                  return tell(l("Biometrija nije potvrđena", "Biometrics not verified"));
+                if (form.closest("[inert]") || !locked()) return;
+                if (active) localStorage.removeItem(bio);
+                else localStorage.setItem(bio, "1");
+                toggle(!active);
+              } else if (f.get("action") === "disable") {
+                localStorage.removeItem(bio);
+                toggle(false);
+                localStorage.removeItem(timeout);
+                localStorage.removeItem(key);
+              }
+            } else {
+              if (pin !== f.get("again"))
+                return tell(l("PIN se ne poklapa", "PIN mismatch"));
+              localStorage.setItem(timeout, "30");
+              await writePin(pin, null);
             }
-            localStorage.removeItem(bio);
-            toggle(false);
-            localStorage.removeItem(timeout);
-            localStorage.removeItem(key);
-          } else {
-            if (pin !== f.get("again"))
-              return alert(l("PIN se ne poklapa", "PIN mismatch"));
-            localStorage.setItem(timeout, "30");
-            const salt = uid();
-            const record = salt + ":" + (await digest(pin, salt));
-            localStorage.setItem(
-              key,
-              vault() ? "sealed:" + seal("screen", record) : record,
-            );
+            form.reset();
+            set(locked());
+          } catch {
+            tell(l("Zaštita nije promenjena.", "Protection was not changed."));
+          } finally {
+            wait(false);
           }
-          form.reset();
-          set(locked());
         }}
       >
         {!crypto.subtle && (
@@ -136,8 +158,24 @@ export function LockSettings() {
           </p>
         )}
         <Pin />
-        {!enabled && <Pin repeat />}
-        {enabled && window.MonetraNative?.available && (
+        {changing && (
+          <label>
+            {l("Novi PIN", "New PIN")}
+            <Pin name="nextPin" />
+          </label>
+        )}
+        {(!enabled || changing) && <Pin repeat />}
+        {enabled && (
+          <button type="button" disabled={busy} onClick={(e) => {
+            e.currentTarget.form?.reset();
+            tell("");
+            change(!changing);
+          }}>
+            {changing ? l("Otkaži", "Cancel") : l("Promeni PIN", "Change PIN")}
+          </button>
+        )}
+        {message && <p role="status">{message}</p>}
+        {enabled && !changing && window.MonetraNative?.available && (
           <>
             <small>
               {l(
@@ -146,7 +184,7 @@ export function LockSettings() {
               )}
             </small>
             {active || window.MonetraNative.available() ? (
-              <button name="action" value="bio">
+              <button name="action" value="bio" disabled={busy}>
                 <Fingerprint />
                 {active
                   ? l("Isključi biometriju", "Disable biometrics")
@@ -162,8 +200,8 @@ export function LockSettings() {
             )}
           </>
         )}
-        <button name="action" value="disable" disabled={!crypto.subtle}>
-          {enabled
+        <button name="action" value={changing ? "change" : "disable"} disabled={busy || !crypto.subtle}>
+          {changing ? l("Sačuvaj novi PIN", "Save new PIN") : enabled
             ? l("Isključi PIN", "Disable PIN")
             : l("Uključi PIN", "Enable PIN")}
         </button>
@@ -190,7 +228,7 @@ export function LockSettings() {
     </section>
   );
 }
-function Pin({ repeat = false }) {
+function Pin({ repeat = false, name = "pin" }) {
   return (
     <input
       required
@@ -199,7 +237,7 @@ function Pin({ repeat = false }) {
       maxLength={12}
       inputMode="numeric"
       type="password"
-      name={repeat ? "again" : "pin"}
+      name={repeat ? "again" : name}
       autoComplete="off"
       placeholder={repeat ? "PIN × 2" : "PIN (6–12)"}
     />
@@ -235,6 +273,8 @@ export function Gate({ children }: { children: ReactNode }) {
         Date.now() - away >= Number(localStorage.getItem(timeout)) * 1000
       )
         visibilityLock();
+      else if (!document.hidden && !document.querySelector("[data-ledger][inert]"))
+        window.MonetraNative?.resumeCapture?.();
       away = 0;
       reset();
     }
@@ -246,8 +286,9 @@ export function Gate({ children }: { children: ReactNode }) {
     window.addEventListener("monetra-resume", resume);
     window.addEventListener("monetra-background", background);
     function visibilityLock() {
+      window.MonetraNative?.protect?.();
       if (locked()) {
-        window.MonetraNative?.protect?.();
+        document.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((el) => { el.value = ""; });
         document
           .querySelector("dialog[open]")
           ?.dispatchEvent(new Event("cancel"));

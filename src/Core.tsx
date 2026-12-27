@@ -609,6 +609,16 @@ function Profile() {
                     )}
                   </button>
                 )}
+                {window.MonetraNative?.sessionCapture && (
+                  <>
+                    <button type="button" className="route" onClick={() => window.MonetraNative?.sessionCapture?.(s.lang)}>
+                      {l("Dozvoli snimke do zaključavanja", "Allow screenshots until lock")}
+                    </button>
+                    <button type="button" className="route" onClick={() => window.MonetraNative?.protect?.()}>
+                      {l("Blokiraj snimke odmah", "Block screenshots now")}
+                    </button>
+                  </>
+                )}
                 <label className="widgetChoice">
                   <input
                     type="checkbox"

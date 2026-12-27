@@ -9,6 +9,8 @@ interface Window {
       credential: boolean,
       lang: string,
     ): void;
+    sessionCapture?(lang: string): void;
+    resumeCapture?(): void;
     screenshotMode?(lang: string): void;
     buildInfo?(): string;
     print(): void;
