@@ -1,4 +1,4 @@
-import { textKey } from "./serbian";
+import { merchantKey } from "./serbian";
 import {
   advance,
   at,
@@ -34,7 +34,7 @@ export function recurring(d: Data, now = today()) {
       owner(d, t),
       t.account,
       t.currency,
-      textKey(t.description),
+      merchantKey(t.description),
     ]);
   const known = new Set(d.rules.filter((r) => r.type === "out").map(key));
   const groups = new Map<string, Tx[]>();
@@ -47,7 +47,7 @@ export function recurring(d: Data, now = today()) {
       !active.has(t.account) ||
       t.date < start ||
       t.date > now ||
-      textKey(t.description).length < 3
+      merchantKey(t.description).length < 3
     )
       continue;
     const k = key(t);
@@ -187,7 +187,7 @@ export function breakdown(d: Data, from: string, to: string, by: string) {
     const k =
       by === "day" ? t.date :
       by === "merchant"
-        ? textKey(t.description)
+        ? merchantKey(t.description)
         : by === "account"
           ? t.account
           : by === "year"

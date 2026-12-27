@@ -23,6 +23,10 @@ export function bankText(text: string) {
 export function textKey(text: string) {
   return latinText(text).toLowerCase().replace(/\s+/g, " ").trim();
 }
+// Match only supported merchant spellings, keeping the branch or city suffix.
+export function merchantKey(text: string) {
+  return textKey(text).replace(/^maksi(?=\s|$)/, "maxi").replace(/^ideja(?=\s|$)/, "idea");
+}
 // Loose matching is for finding a record, never for identifying its sender.
 export function searchKey(text: string) {
   return textKey(text).normalize("NFD").replace(/\p{M}/gu, "")

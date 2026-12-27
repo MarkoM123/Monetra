@@ -1,4 +1,4 @@
-import { bankText, textKey } from "./serbian";
+import { bankText, merchantKey, textKey } from "./serbian";
 import { readAvailable, balanceAccount } from "./reconcile";
 import {
   merchantCategory,
@@ -22,13 +22,13 @@ export function options(d: Data): NonNullable<Data["inbox"]> {
 
 export function classify(d: Data, e: Evidence) {
   const box = options(d);
-  const original = textKey(e.original || e.merchant);
-  const key = textKey(e.merchant);
-  let rules = box.rules.filter((r) => textKey(r.alias) === original);
-  if (!rules.length) rules = box.rules.filter((r) => textKey(r.alias) === key);
+  const original = merchantKey(e.original || e.merchant);
+  const key = merchantKey(e.merchant);
+  let rules = box.rules.filter((r) => merchantKey(r.alias) === original);
+  if (!rules.length) rules = box.rules.filter((r) => merchantKey(r.alias) === key);
   // Old backups may contain two spellings with conflicting rules.
   if (rules.some((r) => r.category !== rules[0].category ||
-      textKey(r.merchant) !== textKey(rules[0].merchant))) return;
+      merchantKey(r.merchant) !== merchantKey(rules[0].merchant))) return;
   const rule = rules[0];
   if (rule) {
     e.merchant = rule.merchant;
@@ -38,7 +38,7 @@ export function classify(d: Data, e: Evidence) {
   const past = new Set(
     d.transactions
       .filter(
-        (t) => t.type === "out" && textKey(t.description) === key,
+        (t) => t.type === "out" && merchantKey(t.description) === key,
       )
       .map((t) => t.category),
   );
@@ -282,7 +282,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     previous.last === e.last &&
     e.last &&
     previous.source === e.source &&
-    textKey(previous.merchant) === textKey(e.merchant) &&
+    merchantKey(previous.merchant) === merchantKey(e.merchant) &&
     previous.amount === e.amount &&
     previous.available &&
     previous.available.currency === e.currency &&
@@ -334,7 +334,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
       (t) =>
         t.type === "out" &&
         e.merchant &&
-        textKey(canonical(t.description)) === textKey(e.merchant) &&
+        merchantKey(canonical(t.description)) === merchantKey(e.merchant) &&
         t.currency === e.currency &&
         t.amount === e.amount &&
         t.date <= e.date &&

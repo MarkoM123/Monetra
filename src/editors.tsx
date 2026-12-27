@@ -1,4 +1,4 @@
-import { textKey } from "./serbian";
+import { merchantKey } from "./serbian";
 import { MemberField } from "./Household";
 import { canDivide, divide, frequent } from "./entry";
 import { source } from "./overview";
@@ -157,7 +157,7 @@ export function Entry({
           item.category &&
           item.category !== tx?.category &&
           !d.inbox?.rules.some(
-            (r) => textKey(r.alias) === textKey(alias),
+            (r) => merchantKey(r.alias) === merchantKey(alias),
           ) &&
           confirm(
             l("Zapamtiti kategoriju za ", "Remember category for ") +
