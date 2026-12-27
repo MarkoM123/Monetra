@@ -109,9 +109,7 @@ export function Accounts({
                   icon: val(f, "icon"),
                   color: val(f, "color"),
                   included: val(f, "type") !== "credit" && f.has("included"),
-                  ...(val(f, "institution")
-                    ? { institution: val(f, "institution") }
-                    : {}),
+                  institution: val(f, "institution").trim() || undefined,
                   name: val(f, "name"),
                   type: val(f, "type") as Account["type"],
                   currency: (edit?.currency ||
@@ -124,8 +122,15 @@ export function Accounts({
                 };
                 if (
                   await save((data) => {
-                    data.accounts = data.accounts.filter((x) => x.id !== a.id);
-                    data.accounts.push(a);
+                    // Browser storage reloads accounts by UUID. Preserve the displayed
+                    // order across edits and append new accounts after the current ones.
+                    const ordered = [...data.accounts].sort((x, y) =>
+                      (x.rank ?? 0) - (y.rank ?? 0));
+                    const i = ordered.findIndex((x) => x.id === a.id);
+                    if (i >= 0) ordered[i] = a;
+                    else ordered.push(a);
+                    ordered.forEach((x, rank) => { x.rank = rank; });
+                    data.accounts = ordered;
                   })
                 )
                   add(false);
@@ -241,6 +246,7 @@ export function Accounts({
       )}
       {d.accounts
         .filter((a) => !setup || !a.archived)
+        .sort((x, y) => (x.rank ?? 0) - (y.rank ?? 0))
         .map((a) => (
           <section key={a.id}>
             <h3>
