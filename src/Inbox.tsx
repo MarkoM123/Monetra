@@ -262,6 +262,10 @@ export function Review({ e }: { e: Evidence }) {
   const target = d.transactions.find((t) => t.id === e.related);
   const [accountId, selectAccount] = useState(suggestedAccount(d, e) || "");
   const account = d.accounts.find((a) => a.id === accountId);
+  const cash = d.accounts.filter(
+    (a) => a.type === "cash" && !a.archived && a.opened <= e.date &&
+      a.currency === (account?.currency || e.currency) && a.id !== accountId,
+  );
   const crossCurrency =
     !!e.currency && !!account && e.currency !== account.currency;
   const accounts = d.accounts
@@ -608,8 +612,13 @@ export function Review({ e }: { e: Evidence }) {
                 <select
                   required
                   name="to"
+                  key={accountId}
                   defaultValue={
-                    e.type === "deposit" ? suggestedAccount(d, e) || "" : ""
+                    e.type === "deposit"
+                      ? suggestedAccount(d, e) || ""
+                      : e.type === "withdrawal" && cash.length === 1
+                        ? cash[0].id
+                        : ""
                   }
                 >
                   <option value="">

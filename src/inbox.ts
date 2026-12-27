@@ -323,6 +323,14 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
       Math.abs(days(t.date, e.date)) <= 5 &&
       (!a || t.account === a.id || t.transfer?.to === a.id),
   );
+  // An accepted balance correction may already include a late card receipt.
+  // Ask for review rather than applying the same debit for a second time.
+  const adjusted = a?.checks?.some((c) =>
+    c.action === "adjust" &&
+    c.ledger - c.bank === e.amount &&
+    Math.abs(days(c.date, e.date)) <= 1 &&
+    (!e.available || e.available.amount === c.bank),
+  );
   e.related = prior?.posted || match?.id;
   b.events.unshift(e);
   if (["failed", "pending", "balance"].includes(e.type)) e.state = "ignored";
@@ -337,7 +345,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
         t.date <= e.date &&
         (!a || t.account === a.id),
     )?.id;
-  } else if (e.related) e.state = "duplicate";
+  } else if (e.related || adjusted) e.state = "duplicate";
   else if (e.type === "unknown" || !e.amount || !e.currency)
     e.state = "unknown";
   else if (

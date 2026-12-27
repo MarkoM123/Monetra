@@ -216,6 +216,10 @@ export function namedBankAccount(
 /** A reported balance is provisional until the owner chooses how to resolve it. */
 export function pendingBalanceChecks(d: Data) {
   const done = balanceChecks(d);
+  const postedAt = new Map<string, number>();
+  for (const e of d.inbox?.events || [])
+    if (e.posted && e.source !== "statement")
+      postedAt.set(e.posted, Math.min(e.time, postedAt.get(e.posted) ?? Infinity));
   const latest = new Map<
     string,
     { event: Evidence; account: Data["accounts"][number] }
@@ -256,8 +260,7 @@ export function pendingBalanceChecks(d: Data) {
           (t) =>
             t.date < event.date ||
             (t.date === event.date &&
-              (d.inbox?.events.find((x) => x.posted === t.id)?.time ??
-                t.created) <= event.time),
+              (postedAt.get(t.id) ?? t.created) <= event.time),
         ),
       },
       account,

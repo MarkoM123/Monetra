@@ -291,3 +291,32 @@ test("Unlinked Yettel card suggests only a unique named bank and does not auto-p
   assert.equal(pendingBalanceChecks(d)[0].account.id, a.id);
   assert.equal(d.transactions.length, 0);
 });
+
+test("BPŠ card receipts keep grouped purchase and balance separate, ATM stays a transfer", () => {
+  for (const n of ["1.500", "1.500,00", "1\u00a0500", "1500.00", "1500,00"]) {
+    const { d, a, b } = setup();
+    const source = "sms:direct:POSTED";
+    b.mappings.push({ source, last: "1234", account: a.id });
+    const receipt = (shop: string) => ({
+      ...raw("Plaćeno kart.br. ****1234 / 23 - " + shop +
+        " / Beograd / RSD " + n + " / Raspoloživo: RSD 48.838"),
+      source,
+    });
+    const item = ingest(d, receipt("Maxi"))!;
+    assert.equal(item.state, "automatic", n);
+    assert.equal(item.amount, 150000);
+    assert.equal(item.available?.amount, 4883800);
+    assert.equal(balanceChecks(d)[0].difference, 0);
+    assert.equal(ingest(d, receipt("ATM"))!.type, "withdrawal");
+    assert.equal(d.transactions.length, 1);
+    assert.equal(ingest(d, receipt("Maxi"))!.state, "duplicate");
+  }
+});
+test("A late push after a balance adjustment must go to review", () => {
+  const { d, a } = setup();
+  const e = ingest(d, raw("Karticom ****1234 trenutno raspoloživo 50.000,00 RSD"))!;
+  confirmDifference(d, e.id, a.id, 5000000, 5033800, "Checked");
+  assert.equal(ingest(d, raw(text, 1000))?.state, "duplicate");
+  assert.equal(d.transactions.length, 0);
+  assert.equal(accountBalance(d, a), 5000000);
+});
