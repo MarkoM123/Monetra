@@ -3,6 +3,8 @@ interface Window {
   MonetraNative?: {
     protect?(): void;
     available?(): boolean;
+    canPrompt?(): boolean;
+    cancelAuthentication?(nonce: string): void;
     authenticate?(
       nonce: string,
       enroll: boolean,

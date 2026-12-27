@@ -1048,3 +1048,42 @@ details[id^="receipt-"] {scroll-margin-top: 6rem;}
 .acct .reviewBalance { color: var(--amber); }
 .dayplot button[aria-pressed="true"] small { font-weight: 700; color: var(--text); }
 .cashTrendKey { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+
+/* Full-screen gate stays independent of the ledger and the navigation bar. */
+main.lockScreen {
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  color: var(--text);
+  background: radial-gradient(ellipse at 50% 2%,var(--hero),transparent 62%),var(--bg);
+  padding: max(22px,env(safe-area-inset-top)) 24px max(22px,env(safe-area-inset-bottom));
+}
+.lockPanel { width: min(100%,342px); text-align:center; }
+.lockBrand { display:flex; align-items:center; justify-content:center; gap:10px; font-size:23px; font-weight:750; letter-spacing:-.6px; }
+.lockBrand img { border-radius:12px; }
+.lockSymbol { display:grid; place-items:center; width:84px; height:84px; margin:clamp(24px,6vh,56px) auto 20px; background:var(--hero); border-radius:30px; color:var(--accent); border:1px solid var(--line); }
+.lockPanel h1 { font-size:clamp(25px,7vw,30px); margin:0; letter-spacing:-.65px; }
+.lockPanel p { margin:8px 0 24px; font-size:15px; }
+.lockPanel button { gap:10px; width:100%; min-height:50px; font-size:16px; border-radius:16px; }
+.unlockBio { background:var(--solid); color:#082722; }
+.unlockBio:disabled { opacity:.86; }
+.lockPin { display:block; text-align:left; margin:22px 0 12px; font-weight:600; }
+.lockPin input { text-align:center; font-size:19px; letter-spacing:.2em; height:54px; border-radius:16px; }
+.lockPin input::placeholder { font-size:15px; letter-spacing:0; color:var(--dim); }
+.lockPanel .unlockBio + form .primary { color:var(--accent); border:1px solid var(--line); background:var(--card); }
+.lockPanel .unlockDevice { font-weight:500; font-size:14px; color:var(--dim); margin-top:10px; }
+.lockPanel p[role=alert] { margin:8px 0 12px; }
+@media(max-height:560px) {
+  main.lockScreen { padding-block:12px; }
+  .lockSymbol { display:none; }
+  .lockBrand { margin-bottom:16px; font-size:19px; }
+  .lockPanel h1 { font-size:22px; }
+  .lockPanel p,.lockPin { margin:6px 0 12px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .lockSymbol[data-waiting=true] { animation: biometricPulse 1.8s ease-in-out infinite; }
+  @keyframes biometricPulse { 50% { box-shadow:0 0 0 9px #65e6c115; } }
+}

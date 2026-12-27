@@ -179,6 +179,7 @@ function App() {
     current = period(today(), s.first),
     m = selected || current;
   localStorage.setItem("ui-lang", s.lang);
+  localStorage.setItem("ui-theme", s.theme);
   document.documentElement.dataset.masked = String(masked);
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.lang = l("sr-Latn", "en");

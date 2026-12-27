@@ -339,4 +339,85 @@ with sync_playwright() as p:
     expect(t.locator("html")).to_have_attribute("data-disconnected","yes")
     assert t.evaluate("localStorage.getItem('family-folder-v1')===null")
     assert not errors,errors
+    t.close()
+    # Test the React/native boundary on a fresh profile, without SMS data or the mock vault.
+    t=b.new_page(viewport={'width':360,'height':800},is_mobile=True,has_touch=True)
+    t.on("pageerror",lambda e:errors.append(str(e)))
+    t.add_init_script("""{
+      window.requests=[]; window.cancelled=[];
+      window.ready=sessionStorage.defer!=='yes';
+      window.MonetraNative={
+        isPlay:()=>true, available:()=>sessionStorage.unavailable!=='yes',
+        canPrompt:()=>window.ready,
+        cancelAuthentication:(id)=>window.cancelled.push(id),
+        authenticate:(id,enroll,device)=>{
+          requests.push({id,enroll,device})
+          document.documentElement.dataset.requests=String(requests.length)
+        },
+      }
+    }""")
+    t.goto(os.environ['TEST_URL']+'#settings')
+    panel=t.locator("#notice-protection")
+    panel.locator("[name=pin]").fill("614285")
+    panel.locator("[name=again]").fill("614285")
+    panel.get_by_text("Uključi PIN",exact=True).click()
+    expect(panel.locator("[value=bio]")).to_be_enabled()
+    t.reload()
+    expect(t.locator(".lockScreen")).to_be_visible()
+    assert t.evaluate("requests.length===0")
+    t.fill(".lockPin input","614285")
+    t.locator(".lockPanel form button").click()
+    panel.locator("[name=pin]").fill("614285")
+    panel.locator("[value=bio]").click()
+    expect(t.locator("html")).to_have_attribute("data-requests","1")
+    assert t.evaluate("requests[0].enroll && !requests[0].device")
+    t.evaluate("window.monetraAuth(requests[0].id,true)")
+    expect(panel.locator("[value=bio]")).to_contain_text("Isključi")
+    t.reload()
+    expect(t.locator("html")).to_have_attribute("data-requests","1")
+    assert t.evaluate("!requests[0].enroll && !requests[0].device")
+    expect(t.locator("[data-ledger]")).to_have_count(0)
+    expect(t.locator(".unlockBio")).to_be_disabled()
+    shot("18-auto-unlock")
+    t.evaluate("""() => {
+      window.monetraAuth(requests[0].id,false)
+      for (const name of ['monetra-ready','monetra-resume','monetra-ready'])
+        window.dispatchEvent(new Event(name))
+    }""")
+    expect(t.locator(".unlockBio")).to_be_enabled()
+    expect(t.locator(".lockPanel [role=status]")).to_contain_text("Pokušaj ponovo")
+    assert t.evaluate("requests.length===1")
+    shot("19-pin-fallback")
+    t.locator(".unlockBio").click()
+    t.evaluate("window.monetraAuth(requests[1].id,true)")
+    expect(t.locator("nav")).to_be_visible()
+    # The warm, unlocked app retains its grace period.
+    t.evaluate("""() => {
+      for(const n of ['monetra-background','monetra-resume','monetra-ready'])
+        window.dispatchEvent(new Event(n))
+    }""")
+    expect(t.locator("nav")).to_be_visible()
+    assert t.evaluate("requests.length===2")
+    t.evaluate("sessionStorage.defer='yes'")
+    t.reload()
+    expect(t.locator(".lockScreen")).to_be_visible()
+    assert t.evaluate("requests.length===0")
+    t.evaluate("""() => {
+      window.ready=true
+      window.dispatchEvent(new Event('monetra-ready'))
+      window.dispatchEvent(new Event('monetra-resume'))
+    }""")
+    expect(t.locator("html")).to_have_attribute("data-requests","1")
+    t.evaluate("window.dispatchEvent(new Event('monetra-lock'))")
+    expect(t.locator(".unlockBio")).to_be_enabled()
+    assert t.evaluate("cancelled[0]===requests[0].id")
+    t.evaluate("sessionStorage.defer='no';sessionStorage.unavailable='yes'")
+    t.reload()
+    expect(t.locator(".lockPanel [role=status]")).to_contain_text("nije dostupna")
+    assert t.evaluate("requests.length===0")
+    t.fill(".lockPin input","614285")
+    t.locator(".lockPanel form button").click()
+    expect(t.locator('nav')).to_be_visible()
+    assert not errors,errors
+    print("PASS automatic biometric prompt on cold entry, delayed focus, no loop after cancellation, consent and PIN fallback")
     b.close()

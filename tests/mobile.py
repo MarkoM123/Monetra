@@ -162,7 +162,7 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  assert t.evaluate("window.protectedCount>0")
  t.evaluate("window.dispatchEvent(new Event('monetra-resume'))")
  unlock=t.get_by_role("button",name="Otključaj",exact=True)
- unlock.click()
+ expect(unlock).to_be_disabled()
  assert t.evaluate("!window.requested.enroll&&!window.requested.credential")
  t.evaluate("window.monetraAuth('unrelated',true)")
  expect(unlock).to_be_disabled()

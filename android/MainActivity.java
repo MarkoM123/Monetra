@@ -203,7 +203,14 @@ public final class MainActivity extends Activity {
         }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);}
     private final android.os.Handler captureTimer=new android.os.Handler(android.os.Looper.getMainLooper());
-    private volatile boolean resumed;
+    private volatile boolean resumed, focused;
+    private String authNonce;
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        focused=hasFocus;
+        if(hasFocus && resumed && web!=null && !isDestroyed())
+            web.evaluateJavascript("window.dispatchEvent(new Event('monetra-ready'))",null);
+    }
     private boolean captureUntilLock;
     private int captureEpoch;
     private final Runnable protectScreen=()->{
@@ -224,6 +231,18 @@ public final class MainActivity extends Activity {
     }
     public final class Documents {
         @JavascriptInterface public void protect(){runOnUiThread(protectScreen);}
+        @JavascriptInterface public boolean canPrompt(){
+            return resumed && focused && !getSystemService(android.app.KeyguardManager.class).isDeviceLocked();
+        }
+        @JavascriptInterface public void cancelAuthentication(String nonce){
+            runOnUiThread(()->{
+                if(auth!=null && authNonce!=null && authNonce.equals(nonce)){
+                    android.os.CancellationSignal old=auth;
+                    auth=null; authNonce=null;
+                    old.cancel();
+                }
+            });
+        }
         @JavascriptInterface public boolean available(){
             if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30)return false;
             try{return getSystemService(android.hardware.biometrics.BiometricManager.class).canAuthenticate(15)==0;}
@@ -232,17 +251,22 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void authenticate(String nonce,boolean enroll,boolean credential,String lang){
             if(nonce==null||!nonce.matches("[a-f0-9]{32}"))return;
             runOnUiThread(()->{
-                if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30||!resumed||auth!=null){result(nonce,false);return;}
+                if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30||!canPrompt()||auth!=null){result(nonce,false);return;}
                 try{
                     boolean sr="sr".equals(lang);
+                    authNonce=nonce;
                     android.hardware.biometrics.BiometricPrompt.Builder builder=new android.hardware.biometrics.BiometricPrompt.Builder(MainActivity.this)
-                        .setTitle("Monetra").setAllowedAuthenticators(credential?android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL:android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);
-                    if(!credential)builder.setNegativeButton(sr?"Otkaži":"Cancel",getMainExecutor(),(d,i)->{auth=null;result(nonce,false);});
+                        .setTitle("Monetra")
+                        .setSubtitle(enroll?(sr?"Uključi biometriju":"Enable biometrics"):(sr?"Otključaj aplikaciju":"Unlock app"))
+                        .setConfirmationRequired(enroll || credential)
+                        .setAllowedAuthenticators(credential?android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL:android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);
+                    if(!credential)builder.setNegativeButton(sr?"Otkaži":"Cancel",getMainExecutor(),(d,i)->{if(nonce.equals(authNonce)){auth=null;authNonce=null;result(nonce,false);}});
                     android.hardware.biometrics.BiometricPrompt prompt=builder.build();
                     android.hardware.biometrics.BiometricPrompt.AuthenticationCallback cb=new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
-                        @Override public void onAuthenticationError(int code,CharSequence msg){auth=null;result(nonce,false);}
+                        @Override public void onAuthenticationError(int code,CharSequence msg){if(nonce.equals(authNonce)){auth=null;authNonce=null;result(nonce,false);}}
                         @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult r){
-                            auth=null;
+                            if(!nonce.equals(authNonce))return;
+                            auth=null; authNonce=null;
                             try{
                                 if(!credential)r.getCryptoObject().getCipher().doFinal(nonce.getBytes(StandardCharsets.UTF_8));
                                 result(nonce,true);
@@ -265,7 +289,7 @@ public final class MainActivity extends Activity {
                     javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
                     cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,store.getKey(alias,null));
                     prompt.authenticate(new android.hardware.biometrics.BiometricPrompt.CryptoObject(cipher),auth,getMainExecutor(),cb);
-                }catch(Exception ignored){auth=null;result(nonce,false);}
+                }catch(Exception ignored){if(nonce.equals(authNonce)){auth=null;authNonce=null;result(nonce,false);}}
             });
         }
 
