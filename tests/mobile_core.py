@@ -23,6 +23,8 @@ with sync_playwright() as p:
       window.events=[];
       window.BankInbox={
         status:()=>JSON.stringify(s),
+        previewMode:()=>s.preview||'private',
+        setPreviewMode:(v)=>{s.preview=v},
         apps:()=>JSON.stringify({'rs.yettelbank.app':'Yettel Bank'}),
         settingsChannel:(c)=>{s[c+'Granted']=true;s[c+'Consented']=true;s.granted=true},
         configurePlay:(sms,push,names)=>{s.apps=JSON.parse(names);s.smsOn=sms;s.pushOn=push;s.on=sms||push;return true},
@@ -80,6 +82,9 @@ with sync_playwright() as p:
     t.get_by_role('button',name='Saglasnost i pristup obaveštenjima').click()
     t.get_by_role('button',name='Uključi push',exact=True).click()
     t.locator('[data-panel=alerts]').click()
+    expect(t.locator('[name=noticePrivacy]:visible')).to_have_value("private")
+    t.locator('[name=noticePrivacy]:visible').select_option("kind")
+    assert t.evaluate("window.BankInbox.previewMode()")=="kind"
     t.get_by_text("Uključi ili ažuriraj upozorenja").click()
     t.locator('[data-panel=links]').click()
     expect(t.locator("select[name=source]")).to_be_visible()
@@ -257,7 +262,7 @@ with sync_playwright() as p:
     assert t.evaluate("localStorage.getItem('family-folder-v1')===null")
     # A real outage must survive reload, and only a new interruption adds a second record.
     t.evaluate("window.serviceState.connected=false")
-    t.wait_for_function("JSON.parse(localStorage.serviceHistory).some(x=>x.issue==='listener'&&!x.end)")
+    expect(t.locator('[data-health]')).to_have_attribute("data-health", "partial", timeout=9000)
     t.locator('[aria-label="Obaveštenja"]').click()
     outage=t.locator(".news").filter(has_text="Prekinuta veza sa bankarskim obaveštenjima")
     expect(outage).to_have_count(1)

@@ -1,6 +1,6 @@
 # Monetra – Politika privatnosti (Android Google Play izdanje)
 
-**Poslednja izmena: 26. decembar 2026.**
+**Poslednja izmena: 27. decembar 2026.**
 **Developer / kontakt za privatnost:** Marko Milinkovic, markomilinkovic10@gmail.com.  
 Odnosi se na Android izdanje aplikacije Monetra distribuirano preko Google Play-a, uključujući interni test. Ne opisuje druga izdanja ili veb-sajt.
 
@@ -41,4 +41,7 @@ Opciono praćenje odobravate svojom saglasnošću, koju možete povući bez gubi
 Interni test namenjen je pozvanim punoletnim testerima; aplikacija nije projektovana za decu. Politika se preispituje kada se promene dozvole, čuvanje ili integracije. Nova verzija ima datum i dostupna je u aplikaciji i na javnom URL-u politike. Za pitanja o privatnosti koristite kontakt developera.
 
 ## Lokalna upozorenja o stanju
-U Android Full izdanju slanje upozorenja je opciono i odvojeno od pristupa obaveštenjima banke. Na Androidu 13 i novijim sistem traži dozvolu za slanje. Ako uključite ovu opciju, aplikacija na telefonu čuva šifrovani sažetak povezanih RSD računa (izvor, poslednje četiri cifre, lokalni identifikator, evidentirano stanje, vreme i prag). Za pozadinsku procenu koristi se najviše jedan odgovarajući događaj tokom 24 sata od osvežavanja sažetka. Stariji sažetak se ne koristi i zamenjuje se pri sledećem osvežavanju. Isključivanje lokalnih upozorenja uklanja sažetak. Aplikacija pamti vreme poslednjeg događaja i obaveštavanja radi ograničavanja ponavljanja. Upozorenje ne navodi banku, račun ni iznos i ne menja stanje. Upozorenja možete isključiti u Profilu, u delu za banke i dozvole. Lite izdanje nema prijem SMS poruka, praćenje bankarskih obaveštenja niti slanje ovih upozorenja.
+U Android Full izdanju slanje upozorenja je opciono i odvojeno od pristupa obaveštenjima banke. Na Androidu 13 i novijim sistem traži dozvolu za slanje. Ako uključite ovu opciju, aplikacija na telefonu čuva šifrovani sažetak povezanih RSD računa (izvor, poslednje četiri cifre, lokalni identifikator, evidentirano stanje, vreme i prag). Za pozadinsku procenu koristi se najviše jedan odgovarajući događaj tokom 24 sata od osvežavanja sažetka. Stariji sažetak se ne koristi i zamenjuje se pri sledećem osvežavanju. Isključivanje lokalnih upozorenja uklanja sažetak. Aplikacija pamti vreme poslednjeg događaja i obaveštavanja radi ograničavanja ponavljanja. Upozorenje o razlici ne navodi banku, račun ni iznos i ne menja stanje. Upozorenja možete isključiti u Profilu, u delu za banke i dozvole. Lite izdanje nema prijem SMS poruka, praćenje bankarskih obaveštenja niti slanje ovih upozorenja.
+
+## Privatnost obaveštenja
+Obaveštenja o novoj poruci podrazumevano skrivaju finansijske detalje. Za prepoznate RSD poruke možete posebno uključiti prikaz smera ili smera i iznosa. Android i aplikacije kojima ste dozvolili pristup obaveštenjima mogu videti taj sadržaj. Monetra zahteva skrivanje obaveštenja na zaključanom ekranu. Podešavanja su u Profilu, u delu za bezbednost i privatnost. Vreme i vrsta prekida praćenja čuvaju se lokalno. Istorija sadrži najviše 200 prekida, a završeni prekidi uklanjaju se po izabranom roku od 7, 30, 90 ili 365 dana.

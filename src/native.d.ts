@@ -19,6 +19,8 @@ interface Window {
 }
 interface Window {
   BankInbox?: {
+    previewMode?(): string;
+    setPreviewMode?(mode: string, lang: string): void;
     localNotice?(channel: string, key: string, lang: string): void;
     notificationSettings?(lang: string): void;
     testNotification?(lang: string): void;

@@ -43,7 +43,7 @@ import {
 import { overview, source } from "./overview";
 import { Cards } from "./Cards";
 import { Accounts } from "./wealth";
-import { Inbox, status, AdjustReceipt } from "./Inbox";
+import { Inbox, status, AdjustReceipt, NoticePrivacy } from "./Inbox";
 import { Statements } from "./Statements";
 import { Dashboard } from "./dashboard";
 const typeName = (t: string, l: (sr: string, en: string) => string) =>
@@ -589,6 +589,12 @@ function Profile() {
                 <summary>
                   {l("Bezbednost i privatnost", "Security and privacy")}
                 </summary>
+                <NoticePrivacy />
+                {window.BankInbox?.notificationSettings && (
+                  <button className="route" onClick={() => window.BankInbox?.notificationSettings?.(s.lang)}>
+                    {l("Android · grupe obaveštenja", "Android notification channels")}
+                  </button>
+                )}
                 {window.MonetraNative?.screenshotMode && (
                   <button
                     type="button"

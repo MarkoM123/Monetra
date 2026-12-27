@@ -83,8 +83,10 @@ export function Monitor() {
       if (busy || !bridge || document.hidden) return;
       busy = true;
       try {
-        const target = bridge.review?.();
+        // Accept navigation only while the unlocked application is visible.
+        const target = document.querySelector("[data-ledger][inert]") ? "" : bridge.review?.();
         if (target === ":alerts") go("alerts");
+        else if (target?.startsWith(":receipt:")) go("inbox", { receipt: target.slice(9) });
         else if (target === ":sms-review") go("inbox");
         else if (target && d.accounts.some((a) => a.id === target))
           go("details", { account: target });
@@ -1016,20 +1018,21 @@ export function Inbox({
   receipt,
 }: { setup?: boolean; receipt?: string } = {}) {
   const [saved, setSaved] = useState(false);
+  const { d, save, s: preferences, l } = useApp(),
+    b = d.inbox,
+    [s, set] = useState(status),
+    [filter, select] = useState("");
   useEffect(() => {
     if (!receipt || setup) return;
+    select("");
     const entry = document.getElementById("receipt-" + receipt);
     if (entry instanceof HTMLDetailsElement) {
       entry.open = true;
       entry.scrollIntoView({ block: "start" });
       entry.querySelector("summary")?.focus({ preventScroll: true });
     }
-  }, [receipt, setup]);
+  }, [receipt, setup, d.inbox?.events.length]);
   const [panel, choosePanel] = useState("");
-  const { d, save, s: preferences, l } = useApp(),
-    b = d.inbox,
-    [s, set] = useState(status),
-    [filter, select] = useState("");
   useEffect(() => {
     if (!bridge) return;
     const refresh = () => set(status());
@@ -1134,6 +1137,7 @@ export function Inbox({
               )}
             </button>
           )}
+          <NoticePrivacy />
           {bridge.notificationSettings && (
             <button
               onClick={() => bridge.notificationSettings?.(preferences.lang)}
@@ -1211,8 +1215,8 @@ export function Inbox({
               </label>
               <small>
                 {l(
-                  "Bez iznosa u obaveštenju. U Monetri proveri uplatu, odliv ili kartičnu kupovinu.",
-                  "No amount in the notification. Review the deposit, debit or card purchase in Monetra.",
+                  "Za knjiženje proveri podatke u Monetri.",
+                  "Check the details in Monetra before posting.",
                 )}
               </small>
               {s.notifyDebit && !s.debitAllowed && (
@@ -1256,7 +1260,7 @@ export function Inbox({
                 type="button"
                 onClick={() => bridge.alerts?.(false, 60, d.settings.lang)}
               >
-                {l("Isključi upozorenja", "Disable alerts")}
+                {l("Isključi upozorenja o stanju", "Disable balance alerts")}
               </button>
             )}
           </form>
@@ -1860,5 +1864,27 @@ export function Inbox({
         </>
       )}
     </>
+  );
+}
+
+export function NoticePrivacy() {
+  const { l, s } = useApp();
+  if (!bridge?.setPreviewMode || !bridge.previewMode) return null;
+  return (
+    <label>
+      {l("Privatnost Android obaveštenja", "Android notification privacy")}
+      <select name="noticePrivacy" defaultValue={bridge.previewMode()}
+        onChange={(e) => bridge.setPreviewMode?.(e.target.value, s.lang)}>
+        <option value="private">{l("Sakrij sve detalje", "Hide all details")}</option>
+        <option value="kind">{l("Prikaži vrstu bez iznosa", "Show type only")}</option>
+        <option value="amount">{l("Prikaži vrstu i iznos", "Show type and amount")}</option>
+      </select>
+      <small>
+        {l(
+          "Samo za prepoznate RSD poruke. Pregled može biti vidljiv drugim aplikacijama sa pristupom obaveštenjima. Grupe podešavaš nezavisno u Androidu.",
+          "Recognized RSD receipts only. Other apps with notification access may see previews. Manage each group separately in Android.",
+        )}
+      </small>
+    </label>
   );
 }

@@ -267,7 +267,7 @@ export function Gate({ children }: { children: ReactNode }) {
   return (
     <>
       {ever && (
-        <div hidden={show} inert={show}>
+        <div data-ledger="" hidden={show} inert={show}>
           {children}
         </div>
       )}

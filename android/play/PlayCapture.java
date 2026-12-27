@@ -112,7 +112,7 @@ final class PlayCapture {
                 if(PlayCapturePolicy.SMS.equals(channel)){
                     p.edit().putLong("lastSms",now).apply();countSms(p,"smsAccepted");
                 }
-                LocalAlerts.debit(c);
+                LocalAlerts.debit(c,false,id,text);
                 LocalAlerts.inspect(c,source,text,now,id);
             }
             // Bound pending raw storage even if the app stays closed. Signal truncation without logging content.

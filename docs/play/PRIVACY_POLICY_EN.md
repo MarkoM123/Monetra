@@ -1,6 +1,6 @@
 # Monetra – Privacy Policy (Android Google Play edition)
 
-**Last updated: 26 December 2026.**
+**Last updated: 27 December 2026.**
 **Developer / privacy contact:** Marko Milinkovic, markomilinkovic10@gmail.com.  
 **Scope:** Monetra Android app distributed through Google Play, including the internal test. This does not describe other Monetra editions or the website.
 
@@ -41,4 +41,7 @@ You control the optional notification tracking by consent, which can be withdraw
 This internal test is intended for invited adults; it is not designed for children. Review the notice when permissions, storage or integrations change. A new version will be dated and made available in the app and at the public policy URL. Contact the developer for privacy questions. 
 
 ## Local balance alerts
-Android Full offers optional prompts separately from bank notification access. Android 13 and higher require permission to post alerts. When enabled, a locally encrypted summary of linked RSD accounts contains the source, last four digits, local identifier, ledger balance, time and tolerance. A background estimate uses at most one matching event within 24 hours of refresh. An older summary is ignored and replaced on refresh. Switching alerts off removes the summary. Last event and notification times help limit repetition. A prompt omits the bank, account and amount and cannot change the ledger. Disable alerts in Profile under banks and permissions. Lite does not receive SMS, listen to bank notifications or issue these alerts.
+Android Full offers optional prompts separately from bank notification access. Android 13 and higher require permission to post alerts. When enabled, a locally encrypted summary of linked RSD accounts contains the source, last four digits, local identifier, ledger balance, time and tolerance. A background estimate uses at most one matching event within 24 hours of refresh. An older summary is ignored and replaced on refresh. Switching alerts off removes the summary. Last event and notification times help limit repetition. A balance prompt omits the bank, account and amount and cannot change the ledger. Disable alerts in Profile under banks and permissions. Lite does not receive SMS, listen to bank notifications or issue these alerts.
+
+## Notification privacy
+New message notifications hide financial details by default. You can opt to display the direction or direction and amount for recognized RSD receipts. Android and apps with notification access may see these details. Monetra requests that Android hide notifications on the lock screen. Manage previews under Profile, Security and privacy. The type and time of monitoring interruptions are stored locally. History is limited to 200 incidents. Resolved incidents expire after your selected 7, 30, 90 or 365 days.

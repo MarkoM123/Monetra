@@ -7,6 +7,10 @@ public class BalanceSignalTest {
         String posted="Placeno kart.br. ****0000 / 213 - MAXI 641 / NOVI BEOGRAD RS / RSD 329.96 / Raspolozivo: RSD 12,345.67";
         BalanceSignal b=BalanceSignal.parse(posted);
         if(b==null||b.amount!=32996||b.bank!=1234567||!b.last.equals("0000")||!b.mismatch(1300000,0)||b.mismatch(1267563,0))throw new AssertionError("POSTED reconciliation");
+        if(!BalanceSignal.preview("amount",false,b).equals("Debit · 329.96 RSD"))throw new AssertionError("amount");
+        if(!BalanceSignal.preview("kind",false,b).equals("Debit"))throw new AssertionError("kind");
+        if(!BalanceSignal.preview("private",false,b).equals(BalanceSignal.preview("unexpected",false,null)))throw new AssertionError("privacy");
+        if(BalanceSignal.preview("amount",true,null).contains("RSD"))throw new AssertionError("unknown");
         for(String paid:new String[]{"1.500","1.500,00","1500,00","1500.00","1\u00a0500"}){
             BalanceSignal local=BalanceSignal.parse(posted.replace("329.96",paid).replace("12,345.67","48.838"));
             if(local==null||local.amount!=150000||local.bank!=4883800)throw new AssertionError("Domestic POSTED grouping");

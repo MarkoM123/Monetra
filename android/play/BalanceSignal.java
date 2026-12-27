@@ -76,5 +76,16 @@ final class BalanceSignal {
         if(c.find()||a.find())return null;
         return new BalanceSignal(last,amount,minor(b.group(1)));
     }
+    static String preview(String mode,boolean sr,BalanceSignal signal){
+        String hidden=sr?"Novo obaveštenje. Otvori Monetru.":"New notification. Open Monetra.";
+        if(!"kind".equals(mode)&&!"amount".equals(mode))return hidden;
+        if(signal==null||signal.amount==0)return sr?"Bankarska poruka za pregled.":"Bank message to review.";
+        String kind=signal.amount<0?(sr?"Priliv":"Deposit"):(sr?"Odliv":"Debit");
+        if(!"amount".equals(mode))return kind;
+        java.util.Locale locale=sr?java.util.Locale.forLanguageTag("sr-Latn-RS"):java.util.Locale.UK;
+        java.text.NumberFormat format=java.text.NumberFormat.getNumberInstance(locale);
+        format.setMinimumFractionDigits(2);
+        return kind+" · "+format.format(BigDecimal.valueOf(signal.amount,2).abs())+" RSD";
+    }
     boolean mismatch(long ledger,long tolerance){return Math.abs(bank-(ledger-amount))>tolerance;}
 }
