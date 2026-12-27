@@ -52,7 +52,8 @@ export async function replicate(
     x &&
     x.name === self.name &&
     x.income === self.income &&
-    x.expense === self.expense;
+    x.expense === self.expense &&
+    JSON.stringify(x.items || []) === JSON.stringify(self.items || []);
   const needsUpload = !same(mine);
   const before = old?.people.find((x) => x.id === current.self);
   if (!needsUpload && same(before)) {

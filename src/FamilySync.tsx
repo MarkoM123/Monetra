@@ -1,3 +1,4 @@
+import { SharedExpenses } from "./SharedExpenses";
 import { FolderSettings, disconnect } from "./FolderSync";
 import { useState } from "react";
 import { exchange } from "./family";
@@ -25,8 +26,8 @@ export function FamilySync() {
       </p>
       <p>
         {l(
-          "Delite imena i mesečne zbirove svih učesnika. Svaki račun dodelite samo jednom članu na jednom telefonu. Zajedničke stavke bez člana se preskaču. Svako sa lozinkom može menjati izveštaj.",
-          "Shares all participant names and monthly totals. Assign each account to one person on one phone. Unassigned entries are skipped. Anyone with the password can edit a report.",
+          "Delite imena, mesečne zbirove i posebno označene troškove svih učesnika. Svaki račun dodelite samo jednom članu na jednom telefonu. Zajedničke stavke bez člana se preskaču. Svako sa lozinkom može menjati izveštaj.",
+          "Shares participant names, monthly totals and individually selected expenses. Assign each account to one person on one phone. Unassigned entries are skipped. Anyone with the password can edit a report.",
         )}
       </p>
       <form
@@ -47,7 +48,7 @@ export function FamilySync() {
             if (pwd.length < 12) throw Error();
             let input;
             if (reading) {
-              if (!(file instanceof File) || !file.size || file.size > 100000)
+              if (!(file instanceof File) || !file.size || file.size > 500000)
                 throw Error();
               input = familyPacket.parse(
                 JSON.parse(await decryptBackup(await file.text(), pwd)),
@@ -58,6 +59,8 @@ export function FamilySync() {
                     input.month +
                     " · " +
                     input.people.map((p) => p.name).join(", ") +
+                    l(" · deljeni troškovi ", " · shared expenses ") +
+                    input.people.reduce((n, p) => n + (p.items?.length || 0), 0) +
                     "?",
                 )
               )
@@ -136,6 +139,7 @@ export function FamilySync() {
         </button>
         <p role="status">{status}</p>
       </form>
+      {s.family && <SharedExpenses />}
       {s.family && window.FamilyFolder && <FolderSettings />}
       {report && (
         <>

@@ -297,3 +297,49 @@ test("Listener outages persist across restarts and recur only after recovery", (
   assert.deepEqual(problems(revoked), ["sms"]);
   assert.deepEqual(readIncidents("broken"), []);
 });
+
+import { selectExpense, sharedExpenses } from "../src/family";
+import { familyPacket } from "../src/model";
+test("Two phones exchange only selected items, revise without changing totals and withdraw without duplicate spending", async () => {
+  const a = fixture("A"), b = fixture("B"), m = "2025-10", pwd = "synthetic-household";
+  const purchase = a.tx(m + "-03", 45000);
+  purchase.notes = "Private note";
+  a.d.transactions.push(purchase, a.tx(m + "-04", 15000));
+  const invite = exchange(a.d, m, a.id);
+  assert.ok(!("items" in invite.people[0]));
+  exchange(b.d, m, b.id, invite);
+  const publish = async () => {
+    const next = await replicate(a.d, m, pwd, files);
+    assert.ok(next.body);
+    a.d.settings.family = next.family;
+    files = [[prefixFor(invite.group, m) + next.suffix + ".mtr", next.body]];
+    b.d.settings.family = (await replicate(b.d, m, pwd, files)).family;
+    const peer = b.d.settings.family.reports[0].people.find((p) => p.id === a.id)!;
+    assert.equal(peer.expense, 60000);
+    assert.equal(b.d.transactions.length, 0);
+    assert.equal((await replicate(a.d, m, pwd, files)).body, null);
+    return peer;
+  };
+  let files: string[][] = [];
+  selectExpense(a.d, m, purchase.id, "food");
+  const first = await publish();
+  assert.equal(first.items?.length, 1);
+  assert.equal(first.items?.[0].amount, 45000);
+  for (const value of [purchase.id, purchase.description, purchase.notes, a.a.id])
+    assert.ok(!JSON.stringify(first).includes(value));
+  selectExpense(a.d, m, purchase.id, "home");
+  const revised = await publish();
+  assert.equal(revised.items?.[0].purpose, "home");
+  assert.equal(revised.items?.[0].id, first.items?.[0].id);
+  assert.ok(revised.revision > first.revision);
+  const item = revised.items![0];
+  assert.throws(() => familyPacket.parse({ ...invite, people: [{ ...revised, items: [item, item] }] }));
+  assert.throws(() => familyPacket.parse({ ...invite, people: [{ ...revised, items: [{ ...item, amount: 60001 }] }] }));
+  assert.throws(() => selectExpense(a.d, "2025-09", purchase.id, "kids"));
+  assert.throws(() => selectExpense(b.d, m, purchase.id, "kids"));
+  selectExpense(a.d, m, purchase.id);
+  assert.equal((await publish()).items, undefined);
+  assert.equal(sharedExpenses(a.d, m).length, 0);
+  schema.parse(a.d);
+  schema.parse(b.d);
+});

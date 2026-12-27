@@ -137,6 +137,16 @@ with sync_playwright() as p:
     t.reload()
     expect(t.locator("h2").filter(has_text="Obaveštenja")).to_be_visible()
     expect(t.locator(".news .item")).to_have_count(0)
+    # A real outage must survive reload, and only a new interruption adds a second record.
+    t.evaluate("window.serviceState.connected=false")
+    expect(t.locator('[data-health]')).to_have_attribute("data-health", "partial", timeout=9000)
+    t.locator('[aria-label="Obaveštenja"]').click()
+    outage=t.locator(".news").filter(has_text="Prekinuta veza sa bankarskim obaveštenjima")
+    expect(outage).to_have_count(1)
+    t.evaluate("window.serviceState.connected=true")
+    expect(outage).to_contain_text("Završeno",timeout=8000)
+    t.reload()
+    expect(t.locator(".news").filter(has_text="Završeno")).to_have_count(1)
     t.locator('nav button').first.click()
     expect(t.locator('.hero h1')).to_contain_text('384.500')
     t.locator("nav .fab").click()
@@ -245,6 +255,15 @@ with sync_playwright() as p:
     expect(sync).to_contain_text('3.000')
     expect(sync.locator('[name=password]')).to_have_value('')
     expect(t.locator('[data-block=daily] input')).not_to_be_checked()
+    t.locator(".household > label").filter(has_text="Novčanik").locator("select").select_option(label="Test A")
+    sync.get_by_text("Izaberi svoje troškove",exact=True).click()
+    shared=sync.locator("[name=shareExpense]").first
+    expect(shared).to_have_value("")
+    shared.select_option("food")
+    expect(shared).to_have_value("food")
+    expect(sync.locator(".sharedExpenses strong")).to_contain_text("500")
+    shared.select_option("")
+    expect(sync.locator(".sharedExpenses strong")).to_have_count(0)
     # Simulate the bridge in memory after the browser ledger was opened.
     t.evaluate("""() => {
       const secrets=new Map()
@@ -260,15 +279,5 @@ with sync_playwright() as p:
     sync.get_by_text("Isključi razmenu",exact=True).click()
     expect(t.locator("html")).to_have_attribute("data-disconnected","yes")
     assert t.evaluate("localStorage.getItem('family-folder-v1')===null")
-    # A real outage must survive reload, and only a new interruption adds a second record.
-    t.evaluate("window.serviceState.connected=false")
-    expect(t.locator('[data-health]')).to_have_attribute("data-health", "partial", timeout=9000)
-    t.locator('[aria-label="Obaveštenja"]').click()
-    outage=t.locator(".news").filter(has_text="Prekinuta veza sa bankarskim obaveštenjima")
-    expect(outage).to_have_count(1)
-    t.evaluate("window.serviceState.connected=true")
-    expect(outage).to_contain_text("Završeno",timeout=8000)
-    t.reload()
-    expect(t.locator(".news").filter(has_text="Završeno")).to_have_count(1)
     assert not errors,errors
     b.close()
