@@ -129,6 +129,10 @@ jobs:
           name: play-verified-web-assets
           path: dist/
           if-no-files-found: error
+      - name: Android 35 Full QA install, restart and configuration changes
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 12
+        run: bash tests/android-smoke.sh
 
   signed-candidate:
     # Owner-operated only. Never access private upload credentials from PRs or unprotected branches.
