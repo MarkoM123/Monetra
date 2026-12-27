@@ -1,5 +1,5 @@
 import { vault, seal, unseal } from "./vault";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Fingerprint, LockKeyhole, ScanFace, Smartphone, ArrowRight } from "lucide-react";
 import { uid } from "./model";
 import { useApp } from "./ui";
@@ -313,7 +313,7 @@ export function Gate({ children }: { children: ReactNode }) {
       setRequest("");
     }
   }, [enter]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     let timer = 0;
     let away = 0;
     const reset = () => {
@@ -411,69 +411,73 @@ export function Gate({ children }: { children: ReactNode }) {
                : enrolled ? l("Otključaj svoje finansije.", "Unlock your finances.")
                : l("Za nastavak unesi Monetra PIN.", "Enter your Monetra PIN to continue.")}
             </p>
-            {enrolled && (
-              <button type="button" className="unlockBio" aria-label={l("Otključaj", "Unlock")}
-                disabled={checking} onClick={() => void verify(false)}>
-                <Fingerprint size={23} />
-                {request === "bio" ? l("Provera je u toku", "Verifying") : l("Otključaj", "Unlock")}
-              </button>
-            )}
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const form = e.currentTarget;
-                if (busy.current || !atGate.current) return;
-                armed.current = false;
-                busy.current = true;
-                notify("");
-                setRequest("pin");
-                const start = lockSequence;
-                setChecking(true);
-                try {
-                  if (attempts >= 3)
-                    await new Promise((r) =>
-                      setTimeout(
-                        r,
-                        Math.min(30000, 1000 * 2 ** Math.min(attempts - 2, 5)),
-                      ),
-                    );
-                  if (start !== lockSequence || document.hidden) return;
-                  const verified = await check(String(new FormData(form).get("pin")));
-                  if (start !== lockSequence || document.hidden) return;
-                  if (verified) {
-                    enter();
-                  } else {
-                    form.reset();
-                    fail(true);
-                    setAttempts((a) => a + 1);
-                  }
-                } catch {
-                  fail(true);
-                } finally {
-                  busy.current = false;
-                  setRequest("");
-                  setChecking(false);
-                }
-              }}
-            >
-              <label className="lockPin">
-                <span>Monetra PIN</span>
-                <Pin />
-              </label>
-              {error && <p className="out" role="alert">
-                {localStorage.getItem("ui-lang") === "en"
-                  ? "Incorrect PIN or try again later."
-                  : "Pogrešan PIN ili sačekaj pre novog pokušaja."}
-              </p>}
-              <button disabled={checking} className="primary">
-                {l("Nastavi PIN-om", "Continue with PIN")} <ArrowRight size={18} />
-              </button>
-            </form>
-            {enrolled && (
-              <button type="button" className="unlockDevice" disabled={checking}
-                onClick={() => void verify(true)}>
-                <Smartphone size={17} />{l("Zaključavanje uređaja", "Device lock")}
-              </button>
+            {request !== "bio" && request !== "device" && (
+              <>
+                {enrolled && (
+                  <button type="button" className="unlockBio" aria-label={l("Otključaj", "Unlock")}
+                    disabled={checking} onClick={() => void verify(false)}>
+                    <Fingerprint size={23} />
+                    {l("Otključaj", "Unlock")}
+                  </button>
+                )}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    if (busy.current || !atGate.current) return;
+                    armed.current = false;
+                    busy.current = true;
+                    notify("");
+                    setRequest("pin");
+                    const start = lockSequence;
+                    setChecking(true);
+                    try {
+                      if (attempts >= 3)
+                        await new Promise((r) =>
+                          setTimeout(
+                            r,
+                            Math.min(30000, 1000 * 2 ** Math.min(attempts - 2, 5)),
+                          ),
+                        );
+                      if (start !== lockSequence || document.hidden) return;
+                      const verified = await check(String(new FormData(form).get("pin")));
+                      if (start !== lockSequence || document.hidden) return;
+                      if (verified) {
+                        enter();
+                      } else {
+                        form.reset();
+                        fail(true);
+                        setAttempts((a) => a + 1);
+                      }
+                    } catch {
+                      fail(true);
+                    } finally {
+                      busy.current = false;
+                      setRequest("");
+                      setChecking(false);
+                    }
+                  }}
+                >
+                  <label className="lockPin">
+                    <span>Monetra PIN</span>
+                    <Pin />
+                  </label>
+                  {error && <p className="out" role="alert">
+                    {localStorage.getItem("ui-lang") === "en"
+                      ? "Incorrect PIN or try again later."
+                      : "Pogrešan PIN ili sačekaj pre novog pokušaja."}
+                  </p>}
+                  <button disabled={checking} className="primary">
+                    {l("Nastavi PIN-om", "Continue with PIN")} <ArrowRight size={18} />
+                  </button>
+                </form>
+                {enrolled && (
+                  <button type="button" className="unlockDevice" disabled={checking}
+                    onClick={() => void verify(true)}>
+                    <Smartphone size={17} />{l("Zaključavanje uređaja", "Device lock")}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </main>

@@ -377,7 +377,9 @@ with sync_playwright() as p:
     expect(t.locator("html")).to_have_attribute("data-requests","1")
     assert t.evaluate("!requests[0].enroll && !requests[0].device")
     expect(t.locator("[data-ledger]")).to_have_count(0)
-    expect(t.locator(".unlockBio")).to_be_disabled()
+    expect(t.locator(".lockSymbol[data-waiting=true]")).to_be_visible()
+    expect(t.locator(".lockPanel button, .lockPanel input")).to_have_count(0)
+    expect(t.locator(".lockPanel [role=status]")).to_contain_text("Potvrdi lice")
     shot("18-auto-unlock")
     t.evaluate("""() => {
       window.monetraAuth(requests[0].id,false)
