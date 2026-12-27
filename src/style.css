@@ -1044,3 +1044,7 @@ details[id^="receipt-"] {scroll-margin-top: 6rem;}
 }
 .cashTrend { display: block; width: 100%; margin-block: 1rem; }
 [data-masked="true"] :is(.cashTrend, .sharedExpenses, .news) { visibility: hidden; }
+
+.acct .reviewBalance { color: var(--amber); }
+.dayplot button[aria-pressed="true"] small { font-weight: 700; color: var(--text); }
+.cashTrendKey { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }

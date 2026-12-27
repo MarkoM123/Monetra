@@ -748,7 +748,7 @@ function BalanceReview({ reset }: { reset: () => void }) {
       !e.risk,
   );
   const checks = balanceChecks(d);
-  const pending = pendingBalanceChecks(d).filter(
+  const pending = pendingBalanceChecks(d, checks).filter(
     (p) =>
       p.event.time >
       (checks.find((c) => c.account.id === p.account.id)?.event.time ?? 0),

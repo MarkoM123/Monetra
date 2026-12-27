@@ -214,8 +214,7 @@ export function namedBankAccount(
 }
 
 /** A reported balance is provisional until the owner chooses how to resolve it. */
-export function pendingBalanceChecks(d: Data) {
-  const done = balanceChecks(d);
+export function pendingBalanceChecks(d: Data, done = balanceChecks(d)) {
   const postedAt = new Map<string, number>();
   for (const e of d.inbox?.events || [])
     if (e.posted && e.source !== "statement")
@@ -279,7 +278,8 @@ export function confirmDifference(
   ledger: number,
   reason: string,
 ) {
-  const current = [...pendingBalanceChecks(d), ...balanceChecks(d)].find(
+  const checked = balanceChecks(d);
+  const current = [...pendingBalanceChecks(d, checked), ...checked].find(
     (x) => x.account.id === accountId && x.event.id === id,
   );
   const entry = d.inbox?.events.find((x) => x.id === id);

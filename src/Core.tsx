@@ -932,7 +932,7 @@ function Home() {
                         />
                       )}
                       {(alert || pending) && difference !== undefined && (
-                        <strong className="out">
+                        <strong className={pending ? "reviewBalance" : "out"}>
                           {pending
                             ? l(
                                 "Razlika pre potvrde",
@@ -942,20 +942,7 @@ function Home() {
                           : {money(difference, a.currency)}
                         </strong>
                       )}
-                      {d.inbox?.events.some(
-                        (e) =>
-                          e.account === a.id &&
-                          e.available &&
-                          ["review", "unknown", "duplicate"].includes(e.state),
-                      ) && (
-                        <small>
-                          {l(
-                            "Novi saldo čeka potvrdu transakcije",
-                            "New balance awaiting transaction review",
-                          )}
-                        </small>
-                      )}
-                      <small>
+                      <small className={pending ? "reviewBalance" : undefined}>
                         {stamp
                           ? new Date(stamp).toLocaleString(
                               l("sr-Latn-RS", "en"),
@@ -973,7 +960,7 @@ function Home() {
                                 ? l("Proveri", "Review")
                                 : difference
                                   ? l("Pregledano", "Reviewed")
-                                  : "✓")
+                                  : l("Usklađeno ✓", "Matched ✓"))
                           : l("Ručno evidentiranje", "Manual")}
                         {!included(a) && l(" · van zbira", " · excluded")}
                       </small>

@@ -533,7 +533,7 @@ function Daily({ ts }: { ts: Tx[] }) {
                 style={{ height: n && Number.isFinite(n) ? Math.max(2, (100 * n) / scale) + "%" : 0 }}
               />
             ))}
-            <small>{i % 5 === 0 ? x.day.slice(-2) : ""}</small>
+            <small>{i % 5 === 0 || x.day === key || i === latest ? x.day.slice(-2) : ""}</small>
           </button>
         ))}
       </div>
@@ -545,7 +545,7 @@ function Daily({ ts }: { ts: Tx[] }) {
           <Line a={l("Prihodi", "Income")} b={money(selected.income)} />
           <Line a={l("Rashodi", "Expenses")} b={money(selected.expense)} />
           {moves && <Line a={l("Prenosi", "Transfers")} b={money(transfers[values.indexOf(selected)])} />}
-          {largest && <Line a={l("Najveći trošak", "Largest expense")} b={money(convert(s, largest))} />}
+          {expenses.length > 1 && largest && <Line a={l("Najveći trošak", "Largest expense")} b={money(convert(s, largest))} />}
           <Transactions list={selected.list.slice(0, limit)} />
           {selected.list.length > limit && (
             <button onClick={() => more(limit + 20)}>{l("Još", "More")}</button>

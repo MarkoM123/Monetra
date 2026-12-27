@@ -139,7 +139,10 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  t.evaluate("""() => {
    window.MonetraNative={
      available:()=>true,
-     authenticate:(nonce,enroll,credential)=>{window.requested={nonce,enroll,credential}},
+     authenticate:(nonce,enroll,credential)=>{
+       window.requested={nonce,enroll,credential}
+       document.documentElement.dataset.enrollment=String(enroll)
+     },
      protect:()=>{window.protectedCount=(window.protectedCount||0)+1}
    }
  }""")
@@ -150,7 +153,7 @@ with tempfile.TemporaryDirectory() as profile,sync_playwright() as p:
  click('button[data-page=protection]')
  t.fill('#notice-protection [name=pin]','874235')
  click('button[value=bio]')
- t.wait_for_function("window.requested?.enroll===true")
+ expect(t.locator("html")).to_have_attribute("data-enrollment","true")
  t.evaluate("window.monetraAuth(window.requested.nonce,true)")
  expect(t.locator('button[value=bio]')).to_contain_text("Isključi biometriju")
  t.locator('#notice-protection select').select_option('0')

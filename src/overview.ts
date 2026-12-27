@@ -20,7 +20,7 @@ export function source(d: Data, t: Tx) {
 }
 export function overview(d: Data) {
   const banks = balanceChecks(d);
-  const pending = pendingBalanceChecks(d);
+  const pending = pendingBalanceChecks(d, banks);
   return d.accounts
     .filter((a) => !a.archived)
     .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))

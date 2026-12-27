@@ -66,7 +66,7 @@ with sync_playwright() as p:
     t.select_option("#notice-settings [name=currency]","RSD")
     t.fill("#notice-settings [name=RSD]","118")
     t.locator("#notice-settings button.primary").click()
-    t.wait_for_function("document.querySelector('#notice-settings [name=RSD]').defaultValue==='118'")
+    expect(t.locator("#notice-settings [name=RSD]")).to_have_js_property("defaultValue","118")
     route("analytics")
     repair=t.locator(".missingConversions")
     expect(repair.locator("details")).to_have_count(1)
