@@ -281,7 +281,7 @@ export function History({ filter }: { filter: Filter }) {
                   )}
                 </h3>
               )}
-              <Transactions list={[t]} />
+              <Transactions list={[t]} grouped={applied.group === "date"} />
             </div>
           ))}
         </>

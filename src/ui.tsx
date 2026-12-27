@@ -28,7 +28,7 @@ import {
   type Goal,
   type Budget,
 } from "./model";
-import { source } from "./overview";
+import { textKey } from "./serbian";
 import { convert } from "./finance";
 type Translate = (sr: string, en: string) => string;
 export function typeName(t: typeof accountTypes[number], l: Translate) {
@@ -54,8 +54,20 @@ export function sourceName(src: string, l: Translate) {
     default: return l("Ručno", "Manual");
   }
 }
+export function relativeDay(n: number, l: Translate, now = new Date()) {
+  const date = new Date(n).toDateString();
+  if (date === now.toDateString()) return l("Danas", "Today");
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  return date === yesterday.toDateString() ? l("Juče", "Yesterday") : "";
+}
 export function shortTime(n: number, l: Translate) {
-  return new Date(n).toLocaleString(l("sr-Latn-RS", "en"), {
+  const locale = l("sr-Latn-RS", "en"), day = relativeDay(n, l);
+  const date = new Date(n);
+  if (day) return day + l(" u ", " at ") + date.toLocaleTimeString(locale, {
+    hour: "2-digit", minute: "2-digit",
+  });
+  return date.toLocaleString(locale, {
     dateStyle: "short", timeStyle: "short",
   });
 }
@@ -126,12 +138,14 @@ export const Context = createContext(
     s: Settings;
     m: string;
     save: Save;
+    entrySource: (tx: Tx) => string;
     open: (e: Editor | null) => void;
     go: (p: string, f?: Filter) => void;
   },
 );
 export const useApp = () => useContext(Context);
 export const pct = (n: number | null) =>
+  document.documentElement.dataset.masked === "true" ? "•••" :
   n === null || !Number.isFinite(n)
     ? "—"
     : Number(n.toFixed(1)).toLocaleString(document.documentElement.lang) + "%";
@@ -234,13 +248,13 @@ export function Bar({
     </div>
   );
 }
-export function Transactions({ list }: { list: Tx[] }) {
-  const { d, s, l, open, date, money, types } = useApp();
+export function Transactions({ list, grouped = false }: { list: Tx[]; grouped?: boolean }) {
+  const { d, s, l, open, date, money, types, entrySource } = useApp();
   return list.length ? (
     list.map((t) => {
       const a = d.cats.find((x) => x.id === t.category);
-      const src = source(d, t);
-      const icon = a?.name.toLowerCase() || "";
+      const src = entrySource(t);
+      const icon = textKey(a?.name || "");
       const Icon =
         t.type === "move"
           ? ArrowLeftRight
@@ -268,7 +282,7 @@ export function Transactions({ list }: { list: Tx[] }) {
             {t.auto ? "↻ " : ""}
             {t.description || a?.name || types.move}
             <small>
-              {date(t.date)} ·{" "}
+              {!grouped && date(t.date) + " · "}
               {t.description && a && a.name !== t.description
                 ? a.name + " · "
                 : ""}

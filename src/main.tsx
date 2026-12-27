@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { sourceIndex } from "./overview";
 import { inverseEntry } from "./entry";
 import { FolderMonitor } from "./FolderSync";
 import { Center } from "./Center";
@@ -134,6 +135,10 @@ function App() {
     };
     return () => clearInterval(timer);
   }, []);
+  const entrySource = useMemo(
+    () => state ? sourceIndex(state.data) : () => "manual",
+    [state],
+  );
   const all = useMemo(() => {
     if (!state) return [];
     const now = Date.now();
@@ -226,7 +231,7 @@ function App() {
     pay < today() ? at(shift(today().slice(0, 7), 1), s.pay) : pay,
   );
   return (
-    <Context.Provider value={{ ...fmt, d, s, m, save, open, go }}>
+    <Context.Provider value={{ ...fmt, d, s, m, save, open, go, entrySource }}>
       <main>
         {page !== "setup" && (
           <header className="brand">
@@ -338,7 +343,12 @@ function App() {
             )}
           </>
         )}
-        {page === "alerts" ? (
+        {page === "alerts" && masked ? (
+          <section>
+            <h2>{l("Obaveštenja su skrivena", "Notifications hidden")}</h2>
+            <p>{l("Dodirni oko u zaglavlju za prikaz obaveštenja i iznosa.", "Tap the eye in the header to show notifications and amounts.")}</p>
+          </section>
+        ) : page === "alerts" ? (
           <Center
             items={items}
             flags={flags}

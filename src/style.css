@@ -1087,3 +1087,7 @@ main.lockScreen {
   .lockSymbol[data-waiting=true] { animation: biometricPulse 1.8s ease-in-out infinite; }
   @keyframes biometricPulse { 50% { box-shadow:0 0 0 9px #65e6c115; } }
 }
+
+.frequent details { padding-inline-start: 12px; }
+.reportIssue strong { overflow-wrap: anywhere; }
+.reportIssue pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--bg); border-radius: 12px; font-size: 13px; user-select: text; }

@@ -1,3 +1,4 @@
+import { Support, diagnosticText, buildLabel } from "./Support";
 import { latestCheck, undoCorrection } from "./reconcile";
 import { CashTrend } from "./CashTrend";
 import { MonthlyReview } from "./MonthlyReview";
@@ -83,7 +84,7 @@ function Channel() {
   }, []);
   const events = (d.inbox?.events || []).filter((e) => e.source !== "statement");
   const stamp = (n: number) => n
-    ? new Date(n).toLocaleString(l("sr-Latn-RS", "en"), { dateStyle: "short", timeStyle: "short" })
+    ? shortTime(n, l)
     : l("Još nema", "None yet");
   const state = (grant?: boolean, on?: boolean) =>
     !grant
@@ -503,6 +504,8 @@ function Profile() {
   const entries = [
     ["setup", "Vođeno podešavanje", "Guided setup"],
     ["accounts", "Računi i gotovina", "Accounts and cash"],
+    ["newAccount", "Dodaj račun", "Add account"],
+    ["details", "Trenutno stanje", "Current balance"],
     ["cards", "Kartice", "Cards"],
     [
       "inbox",
@@ -530,7 +533,7 @@ function Profile() {
       {[
         [
           l("Moje finansije", "My finances"),
-          ["accounts", "cards", "categories", "rates"],
+          ["accounts", "newAccount", "details", "cards", "categories", "rates"],
         ],
         [l("Planiranje", "Planning"), ["budgets", "goals", "rules"]],
         [l("Automatizacija", "Automation"), ["inbox", "statements"]],
@@ -547,6 +550,8 @@ function Profile() {
                 (
                   {
                     accounts: Landmark,
+                    newAccount: Landmark,
+                    details: Wallet,
                     cards: CreditCard,
                     protection: ShieldCheck,
                     backup: FileText,
@@ -666,11 +671,11 @@ function Profile() {
           {keys.includes("setup") && (
             <>
               <UserGuide />
+              <Support />
               <details>
                 <summary>{l("O aplikaciji", "About")}</summary>
                 <small>
-                  {window.MonetraNative?.buildInfo?.().split(" · ")[0] ||
-                    "Monetra · Web"}
+                  {buildLabel()}
                 </small>
                 <details>
                   <summary>{l("Dijagnostika", "Diagnostics")}</summary>
@@ -678,13 +683,7 @@ function Profile() {
                   <button
                     onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText(
-                          JSON.stringify({
-                            build: window.MonetraNative?.buildInfo?.(),
-                            connected: status().connected,
-                            queueError: status().error,
-                          }),
-                        );
+                        await navigator.clipboard.writeText(diagnosticText());
                         alert(l("Kopirano", "Copied"));
                       } catch {
                         alert(
@@ -945,15 +944,7 @@ function Home() {
                       )}
                       <small className={pending ? "reviewBalance" : undefined}>
                         {stamp
-                          ? new Date(stamp).toLocaleString(
-                              l("sr-Latn-RS", "en"),
-                              {
-                                day: "numeric",
-                                month: "short",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              },
-                            ) +
+                          ? shortTime(stamp, l) +
                             " · " +
                             (pending
                               ? l("Čeka potvrdu", "Awaiting confirmation")
@@ -1208,12 +1199,7 @@ function Detail({ id }: { id: string }) {
         <h2>{l("Provera stanja", "Balance check")}</h2>
         <small>
           {stamp
-            ? new Date(stamp).toLocaleString(l("sr-Latn-RS", "en"), {
-                day: "numeric",
-                month: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-              })
+            ? shortTime(stamp, l)
             : "—"}
         </small>
         <Line a={l("Prijavljeno stanje", "Reported")} b={show(bank)} />

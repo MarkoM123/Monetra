@@ -135,12 +135,19 @@ Svako uređuje svoje stavke. Poništi izbor namene i sinhronizuj isti period da 
 - Ako **Analiza** prijavi da nedostaje kurs za knjiženu stavku, otvori je, proveri datum, valutu i predložene vrednosti, pa izaberi **Dopuni kurs**. Potvrda popunjava samo prazna polja te transakcije.
 - Za podelu ručnog rashoda u unosu izaberi **Više opcija → Podeli trošak** i unesi iznos za drugu kategoriju. Za podržane ručne izmene dugme **Poništi izmenu** dostupno je do 15 sekundi ili do sledećeg upisa.
 
+### Otključavanje, pisma i pomoć
+
+- U **Profil → PIN, biometrija i zaključavanje** prvo podesi PIN. Unesi ga i izaberi **Uključi biometriju**. Kada jednom potvrdiš aktivaciju, Android automatski pokreće proveru pri ulasku u zaključanu Monetru. Android 11 i noviji zahtevaju registrovanu jaku biometriju za ovu opciju. Telefon bira odgovarajući senzor i može zatražiti dodatnu potvrdu. Ako otkažeš, možeš ponoviti proveru, koristiti PIN ili zaključavanje uređaja.
+- U porukama, pretrazi i pravilima za trgovce možeš koristiti srpsku ćirilicu i latinicu. Nazivi koje uneseš ostaju na izabranom pismu. Dozvoljeni pošiljaoci i identifikatori aplikacija proveravaju se odvojeno.
+- U **Profil → Trenutno stanje → Istorija provera** možeš poništiti poslednju korekciju dok nema novije provere. Pregledaj novo stanje pre potvrde. Razlog i vreme poništavanja ostaju u istoriji. Proveri ponovo eventualnu bankarsku poruku.
+- U **Profil → Pomoć → Prijavi problem** izaberi oblast, pregledaj podatke i kopiraj tekst ako želiš da ga proslediš podršci. Aplikacija ništa ne šalje automatski.
+
 ### Beleške za interno izdanje
 
 **SR**
 
-Pouzdanija obrada poruka Poštanske štedionice i Yettel Bank, pregled prekida praćenja i kontrola privatnosti obaveštenja. Podela troška, poništavanje ručnog unosa, grafikon ukupnog stanja i istorijski kursevi. Promena PIN-a i opcija deljenja izabranih porodičnih troškova. Pre deljenja stavki ažurirajte sve telefone u domaćinstvu.
+Biometrija se posle aktivacije pokreće automatski. Monetra čita ćirilične i latinične poruke Poštanske štedionice i Yettel Bank. Poboljšali smo obaveštenja i pretragu. Možeš da podeliš ručni trošak, poništiš poslednju korekciju, pratiš stanje na grafikonu i uneseš istorijski kurs. Pre deljenja izabranih porodičnih troškova ažuriraj sve telefone.
 
 **EN**
 
-Improved Poštanska štedionica and Yettel Bank message handling, monitoring history and notification privacy. Split expenses, undo manual entries, chart your balance and enter historical exchange rates. Change your PIN and choose specific expenses to share with your household. Update every phone before sharing individual expenses.
+Biometric verification starts automatically once enabled. Monetra reads Serbian Cyrillic and Latin messages from Poštanska štedionica and Yettel Bank. We improved search and notification privacy. Split manual expenses, undo the last balance adjustment, track your balance over time and enter historical exchange rates. Update all household phones before sharing selected expenses.

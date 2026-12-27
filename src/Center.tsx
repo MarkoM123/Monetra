@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Trash2, CheckCheck } from "lucide-react";
-import { useApp, Transactions } from "./ui";
+import { relativeDay, useApp, Transactions } from "./ui";
 import type { notices } from "./experience";
 export function Center({
   items,
@@ -19,7 +19,7 @@ export function Center({
   const list = items.filter((x) => !group || x.group === group);
   const day = (n: number) =>
     n
-      ? new Date(n).toLocaleDateString(l("sr-Latn-RS", "en"), {
+      ? relativeDay(n, l) || new Date(n).toLocaleDateString(l("sr-Latn-RS", "en"), {
           day: "numeric",
           month: "long",
           year: "numeric",
