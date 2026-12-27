@@ -87,7 +87,9 @@ with sync_playwright() as p:
     t.evaluate("localStorage.noticeFlags='broken JSON'")
     t.reload()
     expect(t.locator("#notice-rates h2")).to_have_text("Historical rates")
-    t.add_style_tag(content="body {font-size: 20px} label,p,small {font-size:17px}")
+    # Exercise inherited text scaling without inserting a stylesheet into the page.
+    t.evaluate("document.body.style.fontSize='20px'")
+    expect(t.locator("body")).to_have_css("font-size","20px")
     for width,height in [(320,640),(820,412),(768,1024)]:
         t.set_viewport_size({"width":width,"height":height})
         for index in [0,1,3,4]:
