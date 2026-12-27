@@ -2,7 +2,7 @@ import { MemberField } from "./Household";
 import { canDivide, divide, frequent } from "./entry";
 import { source } from "./overview";
 import { useState, useMemo } from "react";
-import { Amount, Currency, Sheet, categories, useApp, type Editor } from "./ui";
+import { Amount, Currency, Sheet, categories, useApp, type Editor, shortTime, sourceName } from "./ui";
 import {
   currencies,
   uid,
@@ -447,8 +447,8 @@ export function Entry({
       {tx && (
         <small>
           {l("Evidentirano", "Recorded")} ·{" "}
-          {new Date(linked?.time ?? tx.created).toLocaleString(s.locale)} ·{" "}
-          {source(d, tx) === "manual" ? l("Ručno", "Manual") : source(d, tx)}
+          {shortTime(linked?.time ?? tx.created, l)} ·{" "}
+          {sourceName(source(d, tx), l)}
         </small>
       )}
       {linked && (

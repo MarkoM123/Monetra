@@ -139,7 +139,7 @@ function App() {
       el.scrollIntoView({ block: "center" });
       el.focus({ preventScroll: true });
     }
-  }, [filter, page, state]);
+  }, [filter, page, !!state]);
   useEffect(() => {
     const bridge = window.BankInbox;
     if (!bridge?.localNotice || page === "setup") return;

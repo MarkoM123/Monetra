@@ -90,7 +90,7 @@ export function LockSettings() {
     [busy, wait] = useState(false),
     [active, toggle] = useState(!!localStorage.getItem(bio));
   return (
-    <section>
+    <section id="notice-protection" tabIndex={-1}>
       <h2>{l("Zaključavanje ekrana", "Screen lock")}</h2>
       <p>
         {l(

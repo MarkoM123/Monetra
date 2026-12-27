@@ -25,7 +25,7 @@ import {
   report,
 } from "./ledger";
 import { parseMoney, today } from "./finance";
-import { useApp, Line, pct } from "./ui";
+import { useApp, Line, pct, typeName, assetName } from "./ui";
 const val = (f: FormData, k: string) => String(f.get(k) || "");
 const positive = (f: FormData, k: string, n = 2) => parseMoney(val(f, k), n);
 const signed = (f: FormData, k: string) => {
@@ -36,16 +36,6 @@ const signed = (f: FormData, k: string) => {
       ? -parseMoney(v.slice(1))
       : parseMoney(v);
 };
-const localeTypes = [
-  "Tekući",
-  "Štedni",
-  "Gotovina",
-  "Kreditna kartica",
-  "Investicioni (gotovina)",
-  "Ostalo",
-  "Devizni",
-  "Elektronski novčanik",
-];
 export function Accounts({
   setup = false,
   create = false,
@@ -203,9 +193,9 @@ export function Accounts({
             <label>
               {l("Vrsta računa", "Account type")}
               <select name="type" defaultValue={edit?.type || "checking"}>
-                {accountTypes.map((x, i) => (
+                {accountTypes.map((x) => (
                   <option key={x} value={x}>
-                    {l(localeTypes[i], x)}
+                    {typeName(x, l)}
                   </option>
                 ))}
               </select>
@@ -258,7 +248,7 @@ export function Accounts({
               {a.archived ? " (×)" : ""}
             </h3>
             <Line
-              a={l(localeTypes[accountTypes.indexOf(a.type)], a.type)}
+              a={typeName(a.type, l)}
               b={money(accountBalance(d, a), a.currency)}
             />
             <button
@@ -425,7 +415,7 @@ export function Portfolio() {
                 />
                 <select name="type">
                   {assetTypes.map((x) => (
-                    <option key={x}>{x}</option>
+                    <option key={x} value={x}>{assetName(x, l)}</option>
                   ))}
                 </select>
                 <select
@@ -501,7 +491,7 @@ export function Portfolio() {
       {p.holdings.map((h) => (
         <section key={h.asset.id}>
           <h3>
-            {h.asset.name} · {h.asset.type}
+            {h.asset.name} · {assetName(h.asset.type, l)}
           </h3>
           <Line a={l("Količina", "Quantity")} b={h.remaining / qtyScale} />
           <Line

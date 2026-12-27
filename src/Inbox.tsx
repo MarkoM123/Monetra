@@ -1,7 +1,7 @@
 import { MemberField } from "./Household";
 import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
-import { Line, Transactions, useApp } from "./ui";
+import { Line, Transactions, useApp, shortTime } from "./ui";
 import {
   confirmDifference,
   balanceChecks,
@@ -305,10 +305,7 @@ export function Review({ e }: { e: Evidence }) {
             ? money(e.amount, e.currency)
             : null}
         <small>
-          {new Date(e.time).toLocaleString(d.settings.locale, {
-            dateStyle: "short",
-            timeStyle: "short",
-          })}{" "}
+          {shortTime(e.time, l)}{" "}
           ·{" "}
           {e.source.startsWith("sms:")
             ? e.source.split(":").slice(2).join(":")
@@ -420,7 +417,7 @@ export function Review({ e }: { e: Evidence }) {
                 const f = new FormData(ev.currentTarget),
                   v = (k: string) => String(f.get(k) || "");
                 if (
-                  (e.related ||
+                  (e.state === "duplicate" || e.related ||
                     d.transactions.some(
                       (t) =>
                         compatibleFlow(e, t) &&
@@ -1166,7 +1163,7 @@ export function Inbox({
                   : s.noticeState === "disabled"
                     ? l("Isključeno", "Disabled")
                     : l("Greška isporuke", "Delivery error")}{" "}
-              {s.lastNotice ? new Date(s.lastNotice).toLocaleString() : ""}
+              {s.lastNotice ? shortTime(s.lastNotice, l) : ""}
             </small>
           )}
           {!!s.lastBalanceSignal && (
@@ -1175,7 +1172,7 @@ export function Inbox({
                 "Poslednji prepoznat saldo u poruci",
                 "Last recognized message balance",
               )}
-              : {new Date(s.lastBalanceSignal).toLocaleString()}
+              : {shortTime(s.lastBalanceSignal, l)}
             </small>
           )}
           <p>
@@ -1193,7 +1190,7 @@ export function Inbox({
                 )}{" "}
             ·{" "}
             {s.lastEvent
-              ? new Date(s.lastEvent).toLocaleString()
+              ? shortTime(s.lastEvent, l)
               : l("Bez događaja", "No events")}
           </small>
           {(s.smsOn || s.pushOn) && bridge.debitAlerts && (
@@ -1319,9 +1316,7 @@ export function Inbox({
                                 "Poslednji prihvaćen SMS · ",
                                 "Last accepted SMS · ",
                               ) +
-                              new Date(s.lastSms).toLocaleString(
-                                preferences.locale,
-                              )
+                              shortTime(s.lastSms, l)
                             : l(
                                 "Još nema prihvaćenih poruka. Proveri naziv pošiljaoca.",
                                 "No messages accepted yet. Check the sender name.",
@@ -1448,10 +1443,10 @@ export function Inbox({
                             name="sender"
                             maxLength={80}
                             required
-                            placeholder="Naziv banke ili kratak broj"
+                            placeholder={l("Naziv banke ili kratak broj", "Bank name or short code")}
                           />
                         </label>
-                        <button>Dodaj SMS pošiljaoca</button>
+                        <button>{l("Dodaj SMS pošiljaoca", "Add SMS sender")}</button>
                       </form>
                     </details>
                   )}
@@ -1575,7 +1570,7 @@ export function Inbox({
                       }
                     >
                       <option value="" disabled>
-                        Dodaj aplikaciju banke
+                        {l("Dodaj aplikaciju banke", "Add bank app")}
                       </option>
                       {Object.keys(apps)
                         .filter((k) => k !== s.sms && !s.apps.includes(k))
@@ -1793,7 +1788,7 @@ export function Inbox({
               )}
             </>
           ) : (
-            <small>Praćenje obaveštenja zahteva Android APK.</small>
+            <small>{l("Praćenje obaveštenja zahteva Android aplikaciju.", "Notification monitoring requires Android.")}</small>
           )}
           {!setup && (
             <>

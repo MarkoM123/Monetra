@@ -14,7 +14,7 @@ import {
   FileText,
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
-import { useApp, Context, Bar, pct, Line, Currency, Transactions } from "./ui";
+import { useApp, Context, Bar, pct, Line, Currency, Transactions, typeName } from "./ui";
 import {
   type Settings,
   type Data,
@@ -47,20 +47,6 @@ import { Accounts } from "./wealth";
 import { Inbox, status, AdjustReceipt, NoticePrivacy } from "./Inbox";
 import { Statements } from "./Statements";
 import { Dashboard } from "./dashboard";
-const typeName = (t: string, l: (sr: string, en: string) => string) =>
-  l(
-    [
-      "Tekući",
-      "Štednja",
-      "Gotovina",
-      "Kredit",
-      "Investicije",
-      "Ostalo",
-      "Devizni",
-      "E-novčanik",
-    ][accountTypes.findIndex((k) => k === t)] || t,
-    t,
-  );
 const full = !!window.BankInbox;
 const pending = (d: Data) =>
   d.inbox?.events.filter((e) =>
@@ -525,9 +511,12 @@ function Profile() {
     ["statements", "Uvoz izvoda", "Import statements"],
     [
       "settings",
-      "Podešavanja · PIN, kopije, jezik, tema i valuta",
-      "Settings · PIN, backups, language, theme and currency",
+      "Podešavanja · jezik, tema i valuta",
+      "Settings · language, theme and currency",
     ],
+    ["rates", "Istorijski kursevi", "Historical rates"],
+    ["protection", "PIN, biometrija i zaključavanje", "PIN, biometrics and lock"],
+    ["backup", "Kopije, vraćanje i izvoz", "Backup, restore and export"],
     ["budgets", "Budžeti", "Budgets"],
     ["goals", "Ciljevi", "Goals"],
     ["rules", "Ponavljajuće transakcije", "Schedules"],
@@ -540,14 +529,12 @@ function Profile() {
       {[
         [
           l("Moje finansije", "My finances"),
-          ["accounts", "cards", "categories", "portfolio"],
+          ["accounts", "cards", "categories", "rates"],
         ],
         [l("Planiranje", "Planning"), ["budgets", "goals", "rules"]],
         [l("Automatizacija", "Automation"), ["inbox", "statements"]],
-        [
-          l("Bezbednost, podaci i izgled", "Security, data and appearance"),
-          ["settings"],
-        ],
+        [l("Zaštita i podaci", "Security and data"), ["protection", "backup"]],
+        [l("Izgled i personalizacija", "Appearance and preferences"), ["settings"]],
         [l("Pomoć", "Help"), ["setup"]],
       ].map(([title, keys]) => (
         <section key={String(title)}>
@@ -560,7 +547,9 @@ function Profile() {
                   {
                     accounts: Landmark,
                     cards: CreditCard,
-                    settings: ShieldCheck,
+                    protection: ShieldCheck,
+                    backup: FileText,
+                    rates: Wallet,
                     goals: PiggyBank,
                     rules: CalendarDays,
                     statements: FileText,
@@ -571,7 +560,8 @@ function Profile() {
                   className="route"
                   data-page={k}
                   key={k}
-                  onClick={() => go(k)}
+                  onClick={() => ["rates", "protection", "backup", "settings"].includes(k)
+                    ? go("settings", { focus: k }) : go(k)}
                 >
                   <Icon size={19} />
                   {l(s, e)} <span>›</span>
@@ -584,7 +574,7 @@ function Profile() {
               <Channel />
             </details>
           )}
-          {keys.includes("settings") && (
+          {keys.includes("protection") && (
             <>
               <details>
                 <summary>
@@ -631,6 +621,10 @@ function Profile() {
                   {l("Sakrij iznose pri pokretanju", "Hide amounts on startup")}
                 </label>
               </details>
+            </>
+          )}
+          {keys.includes("settings") && (
+            <>
               <label className="widgetChoice">
                 <input
                   type="checkbox"
@@ -768,11 +762,7 @@ function Home() {
           <button
             onClick={() => {
               localStorage.offered = "1";
-              go("settings");
-              setTimeout(
-                () => document.querySelector("[name=pin]")?.scrollIntoView(),
-                150,
-              );
+              go("settings", { focus: "protection" });
             }}
           >
             {l("PIN i biometrija", "PIN and biometrics")}

@@ -1,6 +1,8 @@
+import { parseMoney, today } from "./finance";
 import {
   currencies,
   fxSchema,
+  validDate,
   type Fx,
   type Settings,
   type Data,
@@ -58,4 +60,30 @@ export interface ValuationProvider {
     symbol: string,
     date: string,
   ): Promise<{ date: string; price: number; currency: Settings["currency"] }>;
+}
+
+// Date-specific valuations only. Never rewrite the snapshot on a posted entry.
+export function enterRates(
+  d: Data,
+  date: string,
+  values: Partial<Record<Settings["currency"], string>>,
+  replace = false,
+) {
+  if (!validDate(date) || date > today()) throw Error("Invalid date");
+  const index = d.rateHistory.findIndex((x) => x.date === date);
+  if (index >= 0 && !replace) throw Error("Rate already exists");
+  const rates: Fx["rates"] = index >= 0
+    ? { ...d.rateHistory[index].rates }
+    : { EUR: 1000000, RSD: 0, USD: 0, CHF: 0, GBP: 0 };
+  let entered = false;
+  for (const c of currencies.slice(1)) {
+    const raw = values[c]?.trim();
+    if (!raw) continue;
+    rates[c] = parseMoney(raw, 6);
+    entered = true;
+  }
+  if (!entered) throw Error("Enter a rate");
+  const fx = fxSchema.parse({ date, rates, source: "manual" });
+  if (index >= 0) d.rateHistory[index] = fx;
+  else recordRate(d, fx);
 }

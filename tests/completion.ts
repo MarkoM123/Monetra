@@ -1,7 +1,8 @@
+import { enterRates } from "../src/rates";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { schema, uid, type Tx } from "../src/model";
-import { emptyData, defaultAccount, accountBalance } from "../src/ledger";
+import { emptyData, defaultAccount, accountBalance, snapshot } from "../src/ledger";
 import { ingest, options, transferPair, confirmPair } from "../src/inbox";
 import { exchange } from "../src/family";
 import { replicate, prefixFor } from "../src/replica";
@@ -379,4 +380,33 @@ test("A single RSD 600 expense has a non-zero day, week, month and year without 
     assert.equal(result.data.length, 1);
     assert.equal(result.data[0].value, 60000);
   }
+});
+
+test("manual historical FX edits preserve other currencies and posted snapshots", () => {
+  const { d, tx } = fixture();
+  const date = "2024-02-29";
+  enterRates(d, date, { RSD: "117,125005", CHF: "0.95" });
+  const posted = { ...tx(date), fx: snapshot(d, date) };
+  d.transactions.push(posted);
+  assert.throws(() => enterRates(d, date, { RSD: "120" }));
+  enterRates(d, date, { RSD: "118", CHF: "", USD: "1.123" }, true);
+  assert.equal(d.rateHistory.length, 1);
+  assert.deepEqual(snapshot(d, date).rates, {
+    EUR: 1000000, RSD: 118000000, USD: 1123000, CHF: 950000, GBP: 0,
+  });
+  assert.equal(d.transactions[0].fx?.rates.RSD, 117125005);
+  assert.equal(snapshot(d, "2024-03-01").source, "configured");
+  schema.parse(d);
+});
+test("invalid dates, incomplete and out-of-range rate updates are atomic", () => {
+  const { d } = fixture();
+  const date = "2024-02-29";
+  for (const bad of ["2024-02-30", "2025-02-29", "9999-01-01"])
+    assert.throws(() => enterRates(d, bad, { USD: "1" }));
+  assert.throws(() => enterRates(d, date, {}));
+  enterRates(d, date, { USD: "1" });
+  const before = structuredClone(d.rateHistory);
+  for (const bad of ["0", "-1", "1.0000001", "1e3", "100001"])
+    assert.throws(() => enterRates(d, date, { RSD: "119", USD: bad }, true));
+  assert.deepEqual(d.rateHistory, before);
 });

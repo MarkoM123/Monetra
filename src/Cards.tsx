@@ -1,4 +1,4 @@
-import { useApp } from "./ui";
+import { useApp, typeName } from "./ui";
 import { uid } from "./model";
 import { accountBalance } from "./ledger";
 import { parseMoney } from "./finance";
@@ -87,7 +87,7 @@ export function Cards({ setup = false }: { setup?: boolean } = {}) {
           />
           <select name="network" aria-label="Network">
             {["Visa", "Mastercard", "Dina", "Other"].map((n) => (
-              <option key={n}>{n}</option>
+              <option value={n} key={n}>{n === "Other" ? l("Ostalo", "Other") : n}</option>
             ))}
           </select>
           <label className="check">
@@ -113,7 +113,7 @@ export function Cards({ setup = false }: { setup?: boolean } = {}) {
               .filter((a) => !a.archived && a.type !== "cash")
               .map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.name} · {a.type}
+                  {a.name} · {typeName(a.type, l)}
                 </option>
               ))}
           </select>

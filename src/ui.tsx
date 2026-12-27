@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import {
   currencies,
+  accountTypes,
+  assetTypes,
   type Data,
   type Settings,
   type Tx,
@@ -28,6 +30,35 @@ import {
 } from "./model";
 import { source } from "./overview";
 import { convert } from "./finance";
+type Translate = (sr: string, en: string) => string;
+export function typeName(t: typeof accountTypes[number], l: Translate) {
+  const i = accountTypes.indexOf(t);
+  return l(
+    ["Tekući", "Štedni", "Gotovina", "Kreditna kartica", "Investicioni", "Ostalo", "Devizni", "Elektronski novčanik"][i],
+    ["Checking", "Savings", "Cash", "Credit card", "Investment", "Other", "Foreign currency", "Digital wallet"][i],
+  );
+}
+export function assetName(t: typeof assetTypes[number], l: Translate) {
+  const i = assetTypes.indexOf(t);
+  return l(
+    ["ETF", "Akcije", "Obveznice", "Zlato", "Srebro", "Kriptovalute", "Ostalo"][i],
+    ["ETF", "Stocks", "Bonds", "Gold", "Silver", "Crypto", "Other"][i],
+  );
+}
+export function sourceName(src: string, l: Translate) {
+  switch (src) {
+    case "SMS": return "SMS";
+    case "push": return l("Bankarsko obaveštenje", "Bank notification");
+    case "recurring": return l("Ponavljajuća transakcija", "Scheduled entry");
+    case "statement": return l("Izvod", "Statement");
+    default: return l("Ručno", "Manual");
+  }
+}
+export function shortTime(n: number, l: Translate) {
+  return new Date(n).toLocaleString(l("sr-Latn-RS", "en"), {
+    dateStyle: "short", timeStyle: "short",
+  });
+}
 export type Editor = {
   tx?: Tx;
   initial?: Tx["type"];
@@ -71,7 +102,7 @@ export function format(s: Settings, masked = false) {
   const date = (v: string) =>
     s.format === "iso"
       ? v
-      : new Date(v).toLocaleDateString(s.format, { timeZone: "UTC" });
+      : new Date(v).toLocaleDateString(s.format === "sr-RS" ? "sr-Latn-RS" : s.format, { timeZone: "UTC" });
   const month = (m: string) =>
     new Date(m + "-01").toLocaleDateString(l("sr-Latn", "en"), {
       month: "long",
@@ -248,13 +279,7 @@ export function Transactions({ list }: { list: Tx[] }) {
                     "") +
                   " · "
                 : ""}
-              {src === "manual"
-                ? l("Ručno", "Manual")
-                : src === "recurring"
-                  ? l("Ponavljanje", "Recurring")
-                  : src === "statement"
-                    ? l("Izvod", "Statement")
-                    : src === "push" ? l("Obaveštenje", "Bank notification") : src}
+              {sourceName(src, l)}
             </small>
           </span>
           <strong className={t.type}>
