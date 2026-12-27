@@ -251,3 +251,24 @@ test("History search, daily totals and chronological order across 100 to 50000 r
     );
   }
 });
+
+import { divide, frequent, inverseEntry } from "../src/entry";
+test("Manual split conserves the expense, rejects invalid shares, undo restores the original", () => {
+  const { d, tx, a } = fixture(),
+    original = tx(today(), 60000);
+  d.transactions.push(original);
+  const before = structuredClone(d);
+  const other = d.cats.find(
+    (c) => c.type === "out" && c.id !== original.category,
+  )!;
+  assert.throws(() => divide(d, original, other.id, 60000));
+  assert.throws(() => divide(d, original, original.category!, 100));
+  divide(d, original, other.id, 15000);
+  schema.parse(d);
+  assert.equal(accountBalance(d, a), accountBalance(before, a));
+  assert.equal(totals(d.settings, d.transactions).expense, 60000);
+  assert.equal(frequent(d, "out").length, 2);
+  const restore = inverseEntry(before, d, before.transactions[0])!;
+  restore(d);
+  assert.deepEqual(d.transactions, before.transactions);
+});

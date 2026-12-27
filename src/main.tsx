@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { inverseEntry } from "./entry";
 import { FolderMonitor } from "./FolderSync";
 import { Center } from "./Center";
 import { health, notices } from "./experience";
@@ -69,6 +70,15 @@ function App() {
     return () => clearInterval(t);
   }, []);
 
+  const [undo, rememberUndo] = useState<{
+    revision: string;
+    restore: (data: Parameters<typeof inverseEntry>[0]) => void;
+  }>();
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => rememberUndo(undefined), 15000);
+    return () => clearTimeout(timer);
+  }, [undo]);
   const [state, set] = useState<Awaited<ReturnType<typeof commit>>>(),
     [page, route] = useState(() =>
       window.MonetraNative && !location.hash && !localStorage.getItem("guided2")
@@ -147,9 +157,13 @@ function App() {
     filterBy(f);
     location.hash = p;
   };
-  const save: Save = async (edit, onError) => {
+  const save: Save = async (edit, onError, manual) => {
     try {
       const next = await commit(state.revision, edit);
+      const restore = manual
+        ? inverseEntry(d, next.data, editor?.tx)
+        : undefined;
+      rememberUndo(restore ? { revision: next.revision, restore } : undefined);
       set(next);
       if (next.data.settings.first !== s.first) select("");
       return true;
@@ -230,6 +244,14 @@ function App() {
             <Monitor />
             <FolderMonitor />
           </>
+        )}
+        {undo && undo.revision === state.revision && !editor && (
+          <aside className="undoEntry" role="status">
+            {l("Sačuvano", "Saved")}{" "}
+            <button onClick={() => save(undo.restore)}>
+              {l("Poništi izmenu", "Undo change")}
+            </button>
+          </aside>
         )}
         {nav.indexOf(page) < 4 && (
           <>

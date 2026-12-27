@@ -51,6 +51,7 @@ export type Filter = {
 export type Save = (
   edit: (data: Data) => void | Data,
   onError?: (message: string) => void,
+  manual?: boolean,
 ) => Promise<boolean>;
 export function format(s: Settings, masked = false) {
   const l = (sr: string, en: string) => (s.lang === "sr" ? sr : en);
@@ -104,16 +105,19 @@ export const pct = (n: number | null) =>
     : Number(n.toFixed(1)).toLocaleString(document.documentElement.lang) + "%";
 export const decimal = (n?: number) => (n ? (n / 100).toFixed(2) : "");
 export function Amount({
+  focus = false,
   value,
   name = "amount",
   required = true,
 }: {
+  focus?: boolean;
   value?: number;
   name?: string;
   required?: boolean;
 }) {
   return (
     <input
+      autoFocus={focus}
       required={required}
       placeholder="0,00"
       name={name}
