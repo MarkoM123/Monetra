@@ -1,4 +1,4 @@
-import { enterRates } from "../src/rates";
+import { enterRates, completeConversion, missingRates } from "../src/rates";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { schema, uid, type Tx } from "../src/model";
@@ -409,4 +409,25 @@ test("invalid dates, incomplete and out-of-range rate updates are atomic", () =>
   for (const bad of ["0", "-1", "1.0000001", "1e3", "100001"])
     assert.throws(() => enterRates(d, date, { RSD: "119", USD: bad }, true));
   assert.deepEqual(d.rateHistory, before);
+});
+
+test("repair fills only missing conversion legs on the selected entry", () => {
+  const { d, tx } = fixture();
+  const date = "2024-08-17";
+  const item = { ...tx(date), currency: "USD" as const, fx: snapshot(d, date) };
+  item.fx.rates.USD = 1100000;
+  const other = { ...structuredClone(item), id: uid() };
+  d.transactions = [item, other];
+  assert.deepEqual(missingRates(item, "RSD"), ["RSD"]);
+  completeConversion(d, item.id, { RSD: "117", USD: "999" });
+  assert.equal(item.fx.rates.RSD, 117000000);
+  assert.equal(item.fx.rates.USD, 1100000);
+  assert.equal(other.fx.rates.RSD, 0);
+  assert.throws(() => completeConversion(d, item.id, { RSD: "118" }));
+  assert.equal(item.fx.rates.RSD, 117000000);
+  other.fx.rates.USD = 0;
+  assert.throws(() => completeConversion(d, other.id, { RSD: "117" }));
+  assert.equal(other.fx.rates.RSD, 0);
+  assert.deepEqual(missingRates({ ...other, type: "move" }, "RSD"), []);
+  assert.equal(d.rateHistory.length, 0);
 });

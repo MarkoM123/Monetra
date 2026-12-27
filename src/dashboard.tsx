@@ -1,6 +1,7 @@
+import { completeConversion, missingRates } from "./rates";
 import { printReport } from "./platform";
 import { Intelligence } from "./wealth";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -25,29 +26,66 @@ import {
 } from "./finance";
 import { Bar, Line, Transactions, pct, useApp, ordered } from "./ui";
 import type { Tx } from "./model";
+function MissingConversions({ entries }: { entries: Tx[] }) {
+  const { d, s, l, save, go } = useApp();
+  const [limit, more] = useState(10);
+  const [working, wait] = useState(false);
+  const byDate = new Map(d.rateHistory.map((x) => [x.date, x.rates]));
+  return (
+    <section className="missingConversions">
+      <h2>{l("Nedostaju istorijski kursevi", "Missing historical rates")} · {entries.length}</h2>
+      <p>{l(
+        "Za potpune zbirove dopuni kurs za dan transakcije. Prikazan je sačuvan kurs za taj datum ako postoji. Potvrda menja samo prazna polja izabrane stavke.",
+        "Fill in the rate for the transaction date to complete totals. A saved rate for that day is suggested if available. Only missing fields on the selected entry will change.",
+      )}</p>
+      {entries.slice(0, limit).map((t) => {
+        const missing = missingRates(t, s.currency);
+        return (
+          <details key={t.id}>
+            <summary>{t.date} · {t.currency} → {s.currency} · {t.description ||
+              d.cats.find((c) => c.id === t.category)?.name}</summary>
+            <Transactions list={[t]} />
+            <form onSubmit={async (event) => {
+              event.preventDefault();
+              const f = new FormData(event.currentTarget);
+              const values = Object.fromEntries(missing.map((c) => [c, String(f.get(c) || "")]));
+              if (working || !confirm(l(
+                "Dopuniti kurs samo za ovu transakciju?",
+                "Fill in the exchange rate for this transaction only?",
+              ))) return;
+              wait(true);
+              try {
+                await save((data) => completeConversion(data, t.id, values));
+              } finally {
+                wait(false);
+              }
+            }}>
+              {missing.map((c) => (
+                <label key={c}>1 EUR · {c}
+                  <input required name={c} inputMode="decimal"
+                    defaultValue={(byDate.get(t.date)?.[c] || 0) / 1e6 || ""} />
+                </label>
+              ))}
+              <button disabled={working}>{l("Dopuni kurs", "Fill missing rate")}</button>
+            </form>
+          </details>
+        );
+      })}
+      {entries.length > limit && <button onClick={() => more(limit + 10)}>{l("Još", "More")}</button>}
+      <button onClick={() => go("settings", { focus: "rates" })}>
+        {l("Istorijski kursevi", "Historical rates")}
+      </button>
+    </section>
+  );
+}
+
 export function Dashboard({ analytics }: { analytics: boolean }) {
   const { l, d, m, s, go, money, month, date } = useApp();
   const ts = useMemo(() => rows(d, m).filter((t) => t.date <= today()), [d, m]);
-  if (
-    ts.some((t) => t.type !== "move" && !Number.isFinite(convert(s, t)))
-  )
-    return (
-      <section>
-        <h2>{l("Nedostaju istorijski kursevi", "Missing historical rates")}</h2>
-        <p>
-          {l(
-            "Zbirovi i grafikoni nisu potpuni. U istoriji izmenite kurseve za stavke bez konverzije.",
-            "Totals and charts are incomplete. Edit missing rate snapshots in history.",
-          )}
-        </p>
-        <button onClick={() => go("history")}>
-          {l("Istorija", "History")}
-        </button>
-        <button onClick={() => go("accounts")}>
-          {l("Računi", "Accounts")}
-        </button>
-      </section>
-    );
+  const gaps = useMemo(() => ts.filter((t) =>
+    t.type !== "move" && t.currency !== s.currency && !Number.isFinite(convert(s, t))),
+    [s, ts]);
+  if (gaps.length) return <MissingConversions entries={gaps} />;
   const { income, expense, rate, net } = totals(s, ts),
     groups = aggregate(d, ts);
   const b = d.budgets.find((x) => x.month === m && !x.category),
@@ -451,6 +489,17 @@ function Daily({ ts }: { ts: Tx[] }) {
   const expenses = selected?.list.filter((t) => t.type === "out") || [];
   const largest = expenses.reduce<Tx | undefined>((best, t) =>
     !best || convert(s, t) > convert(s, best) ? t : best, undefined);
+  const chart = useRef<HTMLDivElement>(null);
+  const latest = values.reduce((i, x, j) =>
+    x.income || x.expense || (moves && transfers[j]) ? j : i, -1);
+  useEffect(() => {
+    const node = chart.current;
+    const bar = node?.children[latest];
+    if (!node || !bar) return;
+    const box = node.getBoundingClientRect();
+    const point = bar.getBoundingClientRect();
+    node.scrollLeft += point.left - box.left - (box.width - point.width) / 2;
+  }, [latest, m]);
   if (!ts.length) return null;
   return (
     <section>
@@ -466,12 +515,14 @@ function Daily({ ts }: { ts: Tx[] }) {
         )}
       </div>
       <small>{money(scale)}</small>
-      <div className="dayplot">
+      <div className="dayplot" ref={chart}>
         {values.map((x, i) => (
           <button
             key={x.day}
             aria-label={
-              date(x.day) + " · " + money(x.income) + " / " + money(x.expense)
+              date(x.day) + " · " + l("Prihodi ", "Income ") + money(x.income) +
+              " · " + l("Rashodi ", "Expenses ") + money(x.expense) +
+              (moves ? " · " + l("Prenosi ", "Transfers ") + money(transfers[i]) : "")
             }
             aria-pressed={key === x.day}
             onClick={() => { pick(x.day); more(20); }}
