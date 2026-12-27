@@ -244,7 +244,7 @@ export function pendingBalanceChecks(d: Data, done = balanceChecks(d)) {
       !account ||
       e.time <=
         Math.max(
-          account.checks?.at(-1)?.at ?? 0,
+          latestCheck(account)?.at ?? 0,
           done.find((c) => c.account.id === account.id)?.event.time ?? 0,
         )
     )
@@ -298,7 +298,7 @@ export function confirmDifference(
         other.available &&
         balanceAccount(d, other)?.id === accountId,
     ) ||
-    current.account.checks?.some((c) => c.at >= entry.time) ||
+    current.account.checks?.some((c) => c.action !== "reverted" && c.at >= entry.time) ||
     (!entry.posted && (entry.related || entry.state === "duplicate")) ||
     d.assets.some(
       (x) =>
@@ -321,4 +321,23 @@ export function confirmDifference(
     entry.account = accountId;
     entry.state = "confirmed";
   }
+}
+
+type Account = Data["accounts"][number];
+export function latestCheck(a: Account) {
+  return a.checks?.filter((c) => c.action !== "reverted").at(-1);
+}
+// Undo a mistaken correction at its original date. Keep the historical entry
+// and its reason, without a second payment or a fictitious bank observation.
+export function undoCorrection(d: Data, account: string, check: string) {
+  const a = d.accounts.find((x) => x.id === account && !x.archived);
+  const c = a && latestCheck(a);
+  if (!a || !c || c.action !== "adjust" || c.id !== check ||
+      !Number.isSafeInteger(accountBalance(d, a) - (c.bank - c.ledger)))
+    throw Error("Provera je promenjena / Balance check changed");
+  c.action = "reverted";
+  c.revertedAt = Date.now();
+  const e = c.event && d.inbox?.events.find((x) => x.id === c.event);
+  if (e && e.account === account && !e.posted && e.state === "confirmed")
+    e.state = "review";
 }

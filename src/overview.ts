@@ -1,5 +1,5 @@
 import { accountBalance } from "./ledger";
-import { balanceChecks, pendingBalanceChecks } from "./reconcile";
+import { balanceChecks, pendingBalanceChecks, latestCheck } from "./reconcile";
 import { type Data, type Tx, type Evidence } from "./model";
 export function eventSource(e: Evidence) {
   return e.source === "statement"
@@ -27,7 +27,7 @@ export function overview(d: Data) {
     .map((a) => {
       const balance = accountBalance(d, a);
       const b = banks.find((x) => x.account.id === a.id);
-      const last = a.checks?.at(-1);
+      const last = latestCheck(a);
       const p = pending.find(
         (x) =>
           x.account.id === a.id &&

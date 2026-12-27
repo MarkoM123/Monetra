@@ -1,3 +1,4 @@
+import { latestCheck, undoCorrection } from "./reconcile";
 import { CashTrend } from "./CashTrend";
 import { MonthlyReview } from "./MonthlyReview";
 import { Household } from "./Household";
@@ -14,7 +15,7 @@ import {
   FileText,
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
-import { useApp, Context, Bar, pct, Line, Currency, Transactions, typeName } from "./ui";
+import { useApp, Context, Bar, pct, Line, Currency, Transactions, typeName, shortTime } from "./ui";
 import {
   type Settings,
   type Data,
@@ -1089,6 +1090,15 @@ function Detail({ id }: { id: string }) {
   const monthly = rows({ ...d, transactions: ts }, m).filter(
     (t) => t.date <= today(),
   );
+  const newest = latestCheck(a);
+  const checkLabel = {
+    check: l("Provera", "Check"),
+    adjust: l("Korekcija", "Adjustment"),
+    reverted: l("Poništena korekcija", "Reversed adjustment"),
+    later: l("Privremena razlika", "Temporary difference"),
+    dismiss: l("Odbačeno", "Dismissed"),
+    link: l("Povezano", "Linked"),
+  };
   const points = balanceHistory(d, a),
     values = points.map((p) => p.balance),
     min = Math.min(...values),
@@ -1305,11 +1315,23 @@ function Detail({ id }: { id: string }) {
         )}
         <details>
           <summary>{l("Istorija provera", "Check history")}</summary>
-          {a.checks?.map((c) => (
-            <p key={c.id}>
-              {c.date} · {c.action} · {show(c.ledger)} → {show(c.bank)} ·{" "}
-              {c.reason} {ts.find((t) => t.id === c.transaction)?.description}
-            </p>
+          {a.checks?.slice().reverse().map((c) => (
+            <div key={c.id}>
+              <p>
+                {shortTime(c.at, l)} · {checkLabel[c.action]} · {show(c.ledger)} → {show(c.bank)}
+                {c.reason && " · " + c.reason} {ts.find((t) => t.id === c.transaction)?.description}
+                {c.revertedAt && <small>{l("Poništeno", "Reversed")} · {shortTime(c.revertedAt, l)}</small>}
+              </p>
+              {c.action === "adjust" && c.id === newest?.id && (
+                <button type="button" onClick={() => {
+                  const after = show(balance - (c.bank - c.ledger));
+                  if (confirm(l(
+                    "Poništiti poslednju korekciju? Stanje će biti " + after + ". Transakcije ostaju sačuvane.",
+                    "Undo the last adjustment? Balance will be " + after + ". Transactions are kept.",
+                  ))) void save((data) => undoCorrection(data, a.id, c.id));
+                }}>{l("Poništi korekciju", "Undo adjustment")}</button>
+              )}
+            </div>
           ))}
           {d.inbox?.events
             .filter((e) => e.account === a.id && e.available)

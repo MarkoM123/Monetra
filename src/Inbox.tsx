@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Line, Transactions, useApp, shortTime } from "./ui";
 import {
   confirmDifference,
+  latestCheck,
   balanceChecks,
   pendingBalanceChecks,
   balanceAccount,
@@ -140,7 +141,7 @@ export function Monitor() {
             if (
               c.alert &&
               Date.now() - c.event.time < 86400000 &&
-              c.event.time > (c.account.checks?.at(-1)?.at || 0)
+              c.event.time > (latestCheck(c.account)?.at || 0)
             )
               bridge.mismatch?.(c.account.id, c.event.id);
           projected = true;
@@ -212,7 +213,7 @@ export function AdjustReceipt({
     (!event.posted && (event.related || event.state === "duplicate")) ||
     d.accounts
       .find((a) => a.id === account)
-      ?.checks?.some((c) => c.at >= event.time)
+      ?.checks?.some((c) => c.action !== "reverted" && c.at >= event.time)
   )
     return null;
   return (
