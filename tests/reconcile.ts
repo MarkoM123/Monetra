@@ -316,7 +316,14 @@ test("A late push after a balance adjustment must go to review", () => {
   const { d, a } = setup();
   const e = ingest(d, raw("Karticom ****1234 trenutno raspoloživo 50.000,00 RSD"))!;
   confirmDifference(d, e.id, a.id, 5000000, 5033800, "Checked");
-  assert.equal(ingest(d, raw(text, 1000))?.state, "duplicate");
+  assert.equal(ingest(d, raw(text.replace("48.500", "50.000"), 1000))?.state, "duplicate");
   assert.equal(d.transactions.length, 0);
   assert.equal(accountBalance(d, a), 5000000);
+});
+test("A different balance step is not treated as a replay of the correction", () => {
+  const { d, a } = setup();
+  const e = ingest(d, raw("Karticom ****1234 trenutno raspoloživo 50.000,00 RSD"))!;
+  confirmDifference(d, e.id, a.id, 5000000, 5033800, "Checked");
+  assert.equal(ingest(d, raw(text.replace("48.500", "49.662"), 1000))?.state, "automatic");
+  assert.equal(accountBalance(d, a), 4966200);
 });
