@@ -1,3 +1,4 @@
+import { searchKey as normalized } from "./serbian";
 import type { Data, Evidence, Tx } from "./model";
 import { period, convert, matches, totals } from "./finance";
 import { owner } from "./planning";
@@ -17,13 +18,6 @@ export function invalidRange(f: Filters) {
 function cents(v: string) {
   return Math.round(Number(v.replace(",", ".")) * 100);
 }
-const normalized = (s: string) =>
-  s
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replaceAll("đ", "dj");
 export function historyRows(d: Data, m: string, f: Filters) {
   const s = d.settings,
     events = d.inbox?.events || [],
@@ -32,6 +26,8 @@ export function historyRows(d: Data, m: string, f: Filters) {
     if (e.posted && !linked.has(e.posted)) linked.set(e.posted, e);
   const query = normalized(f.q || ""),
     merchant = normalized(f.merchant || "");
+  const accounts = new Map(d.accounts.map((a) => [a.id, a]));
+  const cardsById = new Map((d.cards || []).map((c) => [c.id, c]));
   const names = new Map(d.cats.map((c) => [c.id, c.name]));
   const common = (
     date: string,
@@ -61,7 +57,7 @@ export function historyRows(d: Data, m: string, f: Filters) {
       if (e.posted || !["review", "unknown", "duplicate"].includes(e.state))
         continue;
       const account = e.account || suggestedAccount(d, e),
-        a = d.accounts.find((x) => x.id === account);
+        a = account ? accounts.get(account) : undefined;
       const type = [
         "transfer",
         "withdrawal",
@@ -93,7 +89,7 @@ export function historyRows(d: Data, m: string, f: Filters) {
           eventSource(e),
           e.currency === s.currency ? e.amount : undefined,
           e.merchant,
-          [e.merchant, a?.name, e.source, names.get(e.category || "")].join(
+          [e.merchant, a?.name, a?.institution, e.source, names.get(e.category || "")].join(
             " ",
           ),
         )
@@ -126,7 +122,11 @@ export function historyRows(d: Data, m: string, f: Filters) {
           amount,
           description,
           query
-            ? [name(t), description, t.description, t.notes, t.tags].join(" ")
+            ? [name(t), description, t.description, t.notes, t.tags,
+              accounts.get(t.account || "")?.name,
+              accounts.get(t.account || "")?.institution,
+              accounts.get(t.transfer?.to || "")?.name,
+              cardsById.get(t.cardId || "")?.name].join(" ")
             : "",
         )
       )

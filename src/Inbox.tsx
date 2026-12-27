@@ -1,3 +1,4 @@
+import { textKey } from "./serbian";
 import { MemberField } from "./Household";
 import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
@@ -543,7 +544,7 @@ export function Review({ e }: { e: Evidence }) {
                     if (
                       !alias ||
                       b.rules.some(
-                        (r) => r.alias.toLowerCase() === alias.toLowerCase(),
+                        (r) => textKey(r.alias) === textKey(alias),
                       )
                     )
                       throw Error("Proverite postojeće pravilo ili naziv");

@@ -1,3 +1,4 @@
+import { bankText, textKey } from "./serbian";
 import { amount, sameBankSource, yettelSource } from "./detect";
 import { uid, currencies, type Data, type Evidence } from "./model";
 import { accountBalance } from "./ledger";
@@ -5,7 +6,7 @@ import { today } from "./finance";
 
 // Require one explicitly labelled amount and its own currency, never the purchase currency.
 export function readAvailable(text: string) {
-  const s = text.normalize("NFKC").replace(/−/g, "-");
+  const s = bankText(text);
   const labels = [
     ...s.matchAll(
       /\b(?:(?:trenutno|novo|preostalo)\s+)?(?:raspolo[žz]ivo(?:\s+stanje)?|raspolo[žz]iva\s+sredstva|stanje(?:\s+na\s+ra[čc]unu)?|(?:available\s+)?balance)\b/gi,
@@ -172,7 +173,7 @@ export function namedBankAccount(
   date: string,
 ) {
   const norm = (v: string) =>
-    v
+    textKey(v)
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()

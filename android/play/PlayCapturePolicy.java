@@ -71,8 +71,14 @@ final class PlayCapturePolicy {
     }
     static String sanitize(String text){
         if(text==null||text.length()>4096)return null;
-        text=latin(text);
-        if(AUTH.matcher(text).find()||
+        // Normalize only the body, never the verified sender or app ID.
+        text=latin(java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFKC))
+            .replaceAll("[\\u200B-\\u200F\\u202A-\\u202E\\u2060\\u2066-\\u2069\\uFEFF]","")
+            .replace('−','-').replaceAll("[ \\t]+"," ");
+        if(text.length()>4096)return null;
+        // Fold marks for this check so word boundaries include an initial Š on all runtimes.
+        String authText=java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+","");
+        if(AUTH.matcher(text).find()||AUTH.matcher(authText).find()||
             !TX.matcher(text).find()||!DIGIT.matcher(text).find())return null;
         // Keep only the final four digits from the BPŠ card identifier.
         String masked=text.replaceAll("(?iu)(kart\\.br\\.\\s*)[0-9]{6}_([0-9]{4})\\b","$1****$2");

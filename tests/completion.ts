@@ -431,3 +431,71 @@ test("repair fills only missing conversion legs on the selected entry", () => {
   assert.deepEqual(missingRates({ ...other, type: "move" }, "RSD"), []);
   assert.equal(d.rateHistory.length, 0);
 });
+
+import { latinText, searchKey } from "../src/serbian";
+import { namedBankAccount, readAvailable } from "../src/reconcile";
+import { sameBankSource } from "../src/detect";
+test("Serbian alphabet and digraphs, mixed case and search-only merchant spellings", () => {
+  assert.equal(latinText("Ђорђе Љиљана Његош Џем Чачак Ћуприја Шабац Жарково"),
+    "Đorđe Ljiljana Njegoš Džem Čačak Ćuprija Šabac Žarkovo");
+  assert.equal(searchKey("МАКСИ Јетел Идеја"), searchKey("Maxi Yettel IDEA"));
+  assert.equal(searchKey("ЂУРИЋ"), searchKey("Djuric"));
+  assert.equal(sameBankSource("sms:direct:ПОСТЕД","sms:direct:POSTED"),false);
+  assert.equal(sameBankSource("sms:direct:Јетел","sms:direct:YettelBank"),false);
+});
+test("BPŠ Cyrillic and Latin push duplicates preserve purchase, currency and balance", () => {
+  const { d, a } = fixture("Поштанска штедионица");
+  const source = "sms:direct:POSTED";
+  const time = Date.now();
+  assert.equal(namedBankAccount(d, source, "RSD", today())?.id, a.id);
+  const box = options(d);
+  box.auto = true;
+  for (const src of [source, "rs.asseco.android.ae.bps"])
+    box.mappings.push({source:src, last:"3241", account:a.id});
+  const e = ingest(d,{id:uid(),key:"s",source,time,
+    text:"Плаћено карт.бр. ****3241 / 213 - МАКСИ 641 / НОВИ БЕОГРАД РС / РСД 1.500,50 / Расположиво: РСД 56.300,20"});
+  assert.equal(e?.state,"automatic");
+  assert.equal(e?.merchant,"Maxi");
+  assert.equal(e?.amount,150050);
+  assert.equal(e?.available?.amount,5630020);
+  const extra = ingest(d,{id:uid(),key:"p",source:"rs.asseco.android.ae.bps",time:time+1,
+    text:"Placeno kart.br. ****3241 / 213 - MAXI 641 / NOVI BEOGRAD RS / RSD 1500.50 / Raspolozivo: RSD 56300.20"});
+  assert.equal(extra?.state,"duplicate");
+  assert.equal(d.transactions.length,1);
+  for(const q of ["макси","Maxi","поштанска","Postanska","супермаркет"])
+    assert.equal(historyRows(d,"",{q,all:"1"}).list.length,1,q);
+  assert.equal(a.name,"Поштанска штедионица");
+});
+test("Yettel mixed alphabets support protected previews, negative balances and Cyrillic rules", () => {
+  const {d, a, tx} = fixture("Јетел банка");
+  const source = "sms:direct:Yettel.Bank";
+  assert.equal(namedBankAccount(d,source,"RSD",today())?.id,a.id);
+  const raw = (text:string) => ({id:uid(),key:uid(),source,time:Date.now(),text});
+  const card = "Картицом ****7777 износ 338 РСД Maxi Нови Београд тренутно raspoloživo 8300 RSD";
+  for (const word of ["Шифра","ПИН","Код","ТоКеН","Једнократна лозинка"])
+    assert.equal(ingest(d,raw(word+" 123456 "+card)),undefined);
+  const b = options(d);
+  b.mappings.push({ source, last:"7777", account:a.id });
+  b.auto = true;
+  const category = tx(today()).category!;
+  b.rules.push({alias:"Макси Нови Београд",merchant:"Моја продавница",category});
+  const e = ingest(d,raw(card));
+  assert.equal(e?.merchant,"Моја продавница");
+  assert.equal(e?.state,"automatic");
+  assert.equal(e?.category,category);
+  assert.equal(readAvailable("Расположиво стање је −50,30 РСД")?.amount,-5030);
+  const incoming = ingest(d,raw("На твој текући рачун је уплаћено 3.000,00 РСД. Тренутно расположиво стање је: 11.300,00 РСД."));
+  assert.equal(incoming?.type,"deposit");
+  assert.equal(incoming?.amount,300000);
+  assert.equal(incoming?.available?.amount,1130000);
+  assert.equal(d.transactions.length,1);
+});
+test("receipt search and monthly merchant groups preserve custom names in either script", () => {
+  const {d,tx}=fixture();
+  const date=today();
+  d.transactions.push({...tx(date),description:"Љиљан џез"}, {...tx(date),description:"Ljiljan džez"});
+  for (const merchant of ["љиљан ЏЕЗ","Ljiljan Dzez","Љиљан džez"])
+    assert.equal(historyRows(d,"",{all:"1",merchant}).list.length,2);
+  assert.equal(breakdown(d,date,date,"merchant").data.length,1);
+  assert.equal(d.transactions[0].description,"Љиљан џез");
+});

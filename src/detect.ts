@@ -1,3 +1,4 @@
+import { bankText, textKey } from "./serbian";
 import { parseMoney } from "./finance";
 import { currencies, validDate } from "./model";
 export type Raw = {
@@ -48,9 +49,9 @@ const types = [
 ] as const;
 const merchants: [RegExp, string, string][] = [
   [/^lidl\b/i, "Lidl", "Supermarket"],
-  [/^maxi\b/i, "Maxi", "Supermarket"],
+  [/^(?:maxi|maksi)\b/i, "Maxi", "Supermarket"],
   [/^tempo\b/i, "Tempo", "Supermarket"],
-  [/^idea\b/i, "Idea", "Supermarket"],
+  [/^(?:idea|ideja)\b/i, "Idea", "Supermarket"],
   [/^univerexport\b/i, "Univerexport", "Supermarket"],
   [/^roda\b/i, "Roda", "Supermarket"],
   [/^dis\b/i, "DIS", "Supermarket"],
@@ -67,11 +68,13 @@ const merchants: [RegExp, string, string][] = [
   [/^apoteka\b/i, "Apoteka", "Apoteka"],
 ];
 export function merchantCategory(s: string) {
-  return merchants.find(([r]) => r.test(s))?.[2];
+  const key = textKey(s);
+  return merchants.find(([r]) => r.test(key))?.[2];
 }
 export function canonical(s: string) {
   const v = s.trim().replace(/\s+/g, " ");
-  return merchants.find(([r]) => r.test(v))?.[1] || v;
+  const key = textKey(v);
+  return merchants.find(([r]) => r.test(key))?.[1] || v;
 }
 // Verified sender aliases only; no fuzzy matching of untrusted SMS senders.
 export function yettelSource(source: string) {
@@ -115,7 +118,7 @@ export function detect({ text, time, ...event }: Raw) {
     ["rs.yettelbank.app", "rs.asseco.android.ae.bps"].includes(event.source);
   // Normalize grouping only next to an explicit domestic currency. Keep dates,
   // card identifiers and foreign-currency amounts out of this conversion.
-  const clean = text.normalize("NFKC").replace(/[ \t]+/g, " ").trim();
+  const clean = bankText(text);
   const ungroup = (n: string) => n.replace(/[. ]/g, "");
   const s = domestic
     ? clean

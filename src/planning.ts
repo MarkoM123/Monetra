@@ -1,3 +1,4 @@
+import { textKey } from "./serbian";
 import {
   advance,
   at,
@@ -19,8 +20,6 @@ export function layout(d: Data) {
   const order = d.settings.homeOrder || [];
   return [...new Set([...order, ...sections])];
 }
-const merchant = (description: string) =>
-  description.trim().replace(/\s+/g, " ").toLowerCase();
 export function owner(d: Data, t: Tx | Rule) {
   return (
     t.member ?? d.accounts.find((a) => a.id === t.account)?.member ?? "shared"
@@ -35,7 +34,7 @@ export function recurring(d: Data, now = today()) {
       owner(d, t),
       t.account,
       t.currency,
-      merchant(t.description),
+      textKey(t.description),
     ]);
   const known = new Set(d.rules.filter((r) => r.type === "out").map(key));
   const groups = new Map<string, Tx[]>();
@@ -48,7 +47,7 @@ export function recurring(d: Data, now = today()) {
       !active.has(t.account) ||
       t.date < start ||
       t.date > now ||
-      merchant(t.description).length < 3
+      textKey(t.description).length < 3
     )
       continue;
     const k = key(t);
@@ -188,7 +187,7 @@ export function breakdown(d: Data, from: string, to: string, by: string) {
     const k =
       by === "day" ? t.date :
       by === "merchant"
-        ? merchant(t.description)
+        ? textKey(t.description)
         : by === "account"
           ? t.account
           : by === "year"
