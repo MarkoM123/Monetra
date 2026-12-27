@@ -87,12 +87,16 @@ export function count(d: Data, m: string) {
   );
 }
 function Channel() {
-  const { l } = useApp(),
+  const { l, d } = useApp(),
     [v, set] = useState(status);
   useEffect(() => {
     const timer = setInterval(() => set(status()), 1600);
     return () => clearInterval(timer);
   }, []);
+  const events = (d.inbox?.events || []).filter((e) => e.source !== "statement");
+  const stamp = (n: number) => n
+    ? new Date(n).toLocaleString(l("sr-Latn-RS", "en"), { dateStyle: "short", timeStyle: "short" })
+    : l("Još nema", "None yet");
   const state = (grant?: boolean, on?: boolean) =>
     !grant
       ? l("Nema dozvole", "No permission")
@@ -113,12 +117,24 @@ function Channel() {
       <Line
         a={l("Pristup obaveštenjima", "Android listener")}
         b={
-          v.connected
-            ? l("Povezano", "Connected")
-            : l("Prekinuta", "Disconnected")
+          !v.pushGranted ? l("Nema dozvole", "No permission") :
+          !v.pushOn ? l("Isključeno", "Off") :
+          v.connected ? l("Povezano", "Connected") : l("Prekinuta", "Disconnected")
         }
       />
-      {v.pushOn && !v.connected && (
+      <Line a={l("Obrađena poruka", "Last processed message")}
+        b={stamp(events.reduce((n, e) => Math.max(n, e.time), 0))} />
+      <Line a={l("Poslednje knjiženje iz banke", "Last bank entry")}
+        b={stamp(events.reduce((n, e) => e.posted ? Math.max(n, e.time) : n, 0))} />
+      {events.some((e) => e.state === "unknown") && (
+        <small>{l("Ima neprepoznatih poruka za pregled.", "Unrecognized messages need review.")}</small>
+      )}
+      {v.smsLost && (
+        <button onClick={() => window.BankInbox?.settingsChannel?.("sms", l("sr", "en"))}>
+          {l("Ponovo poveži SMS", "Reconnect SMS")}
+        </button>
+      )}
+      {(v.pushLost || (v.pushOn && !v.connected)) && (
         <button
           onClick={() =>
             window.BankInbox?.settingsChannel?.("push", l("sr", "en"))

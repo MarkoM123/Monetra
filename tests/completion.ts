@@ -272,3 +272,28 @@ test("Manual split conserves the expense, rejects invalid shares, undo restores 
   restore(d);
   assert.deepEqual(d.transactions, before.transactions);
 });
+
+import { problems, recordIncidents, readIncidents, serviceNotices } from "../src/serviceHistory";
+import { health } from "../src/experience";
+test("Listener outages persist across restarts and recur only after recovery", () => {
+  const v = {
+    play: true, on: true, granted: true, smsGranted: true, smsOn: true,
+    pushOn: true, pushGranted: true, connected: false, error: false, expired: false,
+  };
+  assert.equal(health(v), "partial");
+  const active = problems(v);
+  assert.deepEqual(active, ["listener"]);
+  const first = recordIncidents([], active, 7, 1000);
+  const restart = readIncidents(JSON.stringify(first));
+  assert.equal(recordIncidents(restart, active, 7, 2000), restart);
+  assert.equal(serviceNotices(restart, "en")[0].id, "s:listener:1000");
+  const recovered = recordIncidents(restart, problems({ ...v, connected: true }), 7, 3000);
+  assert.equal(recovered[0].end, 3000);
+  const next = recordIncidents(recovered, active, 7, 4000);
+  assert.equal(next.length, 2);
+  assert.equal(recordIncidents(next, active, 7, 8 * 86400000).length, 1);
+  const revoked = { ...v, smsLost: true, smsOn: false, smsGranted: false, connected: true };
+  assert.equal(health(revoked), "partial");
+  assert.deepEqual(problems(revoked), ["sms"]);
+  assert.deepEqual(readIncidents("broken"), []);
+});

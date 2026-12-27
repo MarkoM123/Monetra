@@ -2,6 +2,7 @@
 import { inverseEntry } from "./entry";
 import { FolderMonitor } from "./FolderSync";
 import { Center } from "./Center";
+import { readIncidents, problems, recordIncidents, serviceNotices } from "./serviceHistory";
 import { health, notices } from "./experience";
 import { Inbox, Monitor, status } from "./Inbox";
 import { Gate } from "./lock";
@@ -59,6 +60,7 @@ function App() {
         localStorage.mask === "1" ||
         (sessionStorage.autoHidden !== "1" && localStorage.maskStart === "1"),
     ),
+    [history, log] = useState(() => readIncidents(localStorage.serviceHistory)),
     [system, change] = useState(() => health(status())),
     [retention, retain] = useState(Number(localStorage.noticeDays) || 30),
     [flags, update] = useState<Record<string, number>>(() =>
@@ -66,9 +68,19 @@ function App() {
     );
   useEffect(() => {
     if (!window.BankInbox) return;
-    const t = setInterval(() => change(health(status())), 2000);
+    function refresh() {
+      const current = status();
+      change(health(current));
+      const active = problems(current);
+      log((old) => recordIncidents(old, active, retention, Date.now()));
+    }
+    refresh();
+    const t = setInterval(refresh, 2000);
     return () => clearInterval(t);
-  }, []);
+  }, [retention]);
+  useEffect(() => {
+    try { localStorage.serviceHistory = JSON.stringify(history); } catch { /* memory only */ }
+  }, [history]);
 
   const [undo, rememberUndo] = useState<{
     revision: string;
@@ -113,10 +125,21 @@ function App() {
     };
     return () => clearInterval(timer);
   }, []);
-  const all = useMemo(
-    () => (state ? notices(state.data, system, retention) : []),
-    [state, system, retention],
-  );
+  const all = useMemo(() => {
+    if (!state) return [];
+    const now = Date.now();
+    const list = notices(state.data, history.some((x) => !x.end) ? "" : system, retention, now);
+    list.push(...serviceNotices(history, state.data.settings.lang));
+    return list.sort((a, b) => (b.time || now) - (a.time || now));
+  }, [state, system, retention, history]);
+  useEffect(() => {
+    if (!filter.focus || !state) return;
+    const el = document.getElementById("notice-" + filter.focus);
+    if (el) {
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+    }
+  }, [filter, page, state]);
   useEffect(() => {
     const bridge = window.BankInbox;
     if (!bridge?.localNotice || page === "setup") return;
@@ -153,6 +176,7 @@ function App() {
   const go = (p: string, f: Filter = {}) => {
     if (p === "analytics" && page === "alerts" && !f.account)
       select(shift(current, -1));
+    if (p === "budgets" && page === "alerts") select("");
     if (f.account) sessionStorage.setItem("detail", f.account);
     filterBy(f);
     location.hash = p;

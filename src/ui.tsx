@@ -43,6 +43,7 @@ export type Editor = {
   dir?: "in" | "out";
 };
 export type Filter = {
+  focus?: string;
   receipt?: string;
   account?: string;
   category?: string;
@@ -253,7 +254,7 @@ export function Transactions({ list }: { list: Tx[] }) {
                   ? l("Ponavljanje", "Recurring")
                   : src === "statement"
                     ? l("Izvod", "Statement")
-                    : src}
+                    : src === "push" ? l("Obaveštenje", "Bank notification") : src}
             </small>
           </span>
           <strong className={t.type}>

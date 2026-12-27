@@ -19,6 +19,7 @@ with sync_playwright() as p:
           window.familyReply(id,body?"ok":"[]")
         }
       }
+      window.serviceState=s;
       window.events=[];
       window.BankInbox={
         status:()=>JSON.stringify(s),
@@ -254,5 +255,15 @@ with sync_playwright() as p:
     sync.get_by_text("Isključi razmenu",exact=True).click()
     expect(t.locator("html")).to_have_attribute("data-disconnected","yes")
     assert t.evaluate("localStorage.getItem('family-folder-v1')===null")
+    # A real outage must survive reload, and only a new interruption adds a second record.
+    t.evaluate("window.serviceState.connected=false")
+    t.wait_for_function("JSON.parse(localStorage.serviceHistory).some(x=>x.issue==='listener'&&!x.end)")
+    t.locator('[aria-label="Obaveštenja"]').click()
+    outage=t.locator(".news").filter(has_text="Prekinuta veza sa bankarskim obaveštenjima")
+    expect(outage).to_have_count(1)
+    t.evaluate("window.serviceState.connected=true")
+    expect(outage).to_contain_text("Završeno",timeout=8000)
+    t.reload()
+    expect(t.locator(".news").filter(has_text="Završeno")).to_have_count(1)
     assert not errors,errors
     b.close()

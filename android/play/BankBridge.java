@@ -31,7 +31,7 @@ public final class BankBridge {
                 .setPositiveButton(sr?"Slažem se – nastavi":"I agree – continue",(d,w)->{
                     synchronized(PlayCapture.class){
                         SharedPreferences p=PlayCapture.prefs(a);PlayCapture.active(a,p,channel);
-                        if(!p.edit().putInt(channel+"_consent",PlayCapturePolicy.VERSION)
+                        if(!p.edit().remove(channel+"_lost").putInt(channel+"_consent",PlayCapturePolicy.VERSION)
                             .putBoolean(channel+"_hadGrant",PlayCapture.granted(a,channel)).commit())return;
                     }
                     if(sms){
@@ -165,6 +165,7 @@ public final class BankBridge {
             return new JSONObject().put("play",true).put("sms","direct").put("apps",new JSONArray(PlayCapture.sources(p)))
                 .put("on",sms||push).put("granted",smsGranted||pushGranted).put("connected",BankListener.connected)
                 .put("smsOn",sms).put("pushOn",push).put("smsGranted",smsGranted).put("pushGranted",pushGranted)
+                .put("smsLost",p.getBoolean("sms_lost",false)).put("pushLost",p.getBoolean("push_lost",false))
                 .put("smsConsented",PlayCapture.consented(p,"sms")).put("pushConsented",PlayCapture.consented(p,"push"))
                 .put("smsAccepted",p.getLong("smsAccepted",0)).put("smsFiltered",p.getLong("smsFiltered",0)).put("smsErrors",p.getLong("smsErrors",0))
                 .put("lastNotice",p.getLong("lastNotice",0)).put("noticeState",p.getString("noticeState","")).put("lastBalanceSignal",p.getLong("lastBalanceSignal",0)).put("lastSms",p.getLong("lastSms",0)).put("notifyDebit",p.getBoolean("notifyDebit",true)).put("debitAllowed",LocalAlerts.debitAllowed(a))

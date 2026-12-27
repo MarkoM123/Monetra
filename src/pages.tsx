@@ -345,7 +345,7 @@ export function Budgets() {
             v = (n / b.amount) * 100,
             a = d.cats.find((x) => x.id === b.category);
           return (
-            <section key={b.id}>
+            <section key={b.id} id={"notice-" + b.id} tabIndex={-1}>
               <header>
                 <h2>
                   {a
@@ -469,7 +469,7 @@ export function Rules() {
       {d.rules.map((r) => {
         const expired = r.end && r.next > r.end;
         return (
-          <section key={r.id}>
+          <section key={r.id} id={"notice-" + r.id} tabIndex={-1}>
             <header>
               <h2>
                 {r.description ||

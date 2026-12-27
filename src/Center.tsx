@@ -72,7 +72,7 @@ export function Center({
               ) : (
                 <button
                   onClick={() =>
-                    go(x.target, { account: x.account, receipt: x.receipt })
+                    go(x.target, { account: x.account, receipt: x.receipt, focus: x.focus })
                   }
                 >
                   {x.title}{" "}
@@ -104,8 +104,8 @@ export function Center({
       )}
       <label>
         {l(
-          "Istorija transakcija u zvonu (dani)",
-          "Activity history in bell (days)",
+          "Istorija prometa i sistema (dani)",
+          "Activity and service history (days)",
         )}
         <select
           defaultValue={localStorage.noticeDays || 30}

@@ -22,13 +22,13 @@ export function Cards({ setup = false }: { setup?: boolean } = {}) {
         {d.cards?.map((c) => {
           const a = d.accounts.find((a) => a.id === c.account)!;
           return (
-            <p key={c.id}>
+            <p key={c.id} id={"notice-" + c.id} tabIndex={-1}>
               {c.name} · {c.bank} ••{c.last} · {a.name}{" "}
               {c.kind === "credit" && (
                 <>
-                  Dug {money(Math.max(0, -accountBalance(d, a)), a.currency)} ·
-                  Limit {c.limit ? money(c.limit, a.currency) : "—"} · Presek{" "}
-                  {c.cycle} · Dospeće {c.due}
+                  {l("Dug", "Debt")} {money(Math.max(0, -accountBalance(d, a)), a.currency)} ·
+                  Limit {c.limit ? money(c.limit, a.currency) : "—"} · {l("Presek", "Statement day")}{" "}
+                  {c.cycle} · {l("Dospeće", "Due")} {c.due}
                 </>
               )}
               <button

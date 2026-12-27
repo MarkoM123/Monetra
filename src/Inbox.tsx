@@ -49,6 +49,8 @@ type Status = {
   apps: string[];
   sms?: string;
   play?: boolean;
+  smsLost?: boolean;
+  pushLost?: boolean;
   smsOn?: boolean;
   pushOn?: boolean;
   smsGranted?: boolean;
@@ -63,8 +65,13 @@ type Status = {
   error: boolean;
   expired: boolean;
 };
-export const status = (): Status =>
-  JSON.parse(bridge?.status() || '{"apps":[]}');
+export function status(): Status {
+  try {
+    const v = JSON.parse(bridge?.status() || '{"apps":[]}');
+    if (Array.isArray(v?.apps)) return v;
+  } catch { /* keep the ledger usable if the service cannot answer */ }
+  return { apps: [], days: 7, on: false, connected: false, granted: false, error: true, expired: false };
+}
 export function Monitor() {
   const { d, save, go, l } = useApp(),
     [error, set] = useState(false);
