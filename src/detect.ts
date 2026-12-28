@@ -1,3 +1,4 @@
+import { bankText, textKey } from "./serbian";
 import { parseMoney } from "./finance";
 import { currencies, validDate } from "./model";
 export type Raw = {
@@ -48,15 +49,17 @@ const types = [
 ] as const;
 const merchants: [RegExp, string, string][] = [
   [/^lidl\b/i, "Lidl", "Supermarket"],
-  [/^maxi\b/i, "Maxi", "Supermarket"],
+  [/^(?:maxi|maksi)\b/i, "Maxi", "Supermarket"],
   [/^tempo\b/i, "Tempo", "Supermarket"],
-  [/^idea\b/i, "Idea", "Supermarket"],
+  [/^(?:idea|ideja)\b/i, "Idea", "Supermarket"],
   [/^univerexport\b/i, "Univerexport", "Supermarket"],
   [/^roda\b/i, "Roda", "Supermarket"],
   [/^dis\b/i, "DIS", "Supermarket"],
   [/^nis petrol\b/i, "NIS Petrol", "Gorivo"],
   [/^omv\b/i, "OMV", "Gorivo"],
-  [/^mol petrol\b/i, "MOL Petrol", "Gorivo"],
+  [/^mol(?: petrol)?\b/i, "MOL Petrol", "Gorivo"],
+  [/^ikea\b/i, "IKEA", "Oprema za dom"],
+  [/^dm\b/i, "DM", "Lična nega"],
   [/^gazprom\b/i, "Gazprom", "Gorivo"],
   [/^netflix\b/i, "Netflix", "Pretplate"],
   [/^spotify\b/i, "Spotify", "Pretplate"],
@@ -65,11 +68,13 @@ const merchants: [RegExp, string, string][] = [
   [/^apoteka\b/i, "Apoteka", "Apoteka"],
 ];
 export function merchantCategory(s: string) {
-  return merchants.find(([r]) => r.test(s))?.[2];
+  const key = textKey(s);
+  return merchants.find(([r]) => r.test(key))?.[2];
 }
 export function canonical(s: string) {
   const v = s.trim().replace(/\s+/g, " ");
-  return merchants.find(([r]) => r.test(v))?.[1] || v;
+  const key = textKey(v);
+  return merchants.find(([r]) => r.test(key))?.[1] || v;
 }
 // Verified sender aliases only; no fuzzy matching of untrusted SMS senders.
 export function yettelSource(source: string) {
@@ -111,18 +116,22 @@ export function detect({ text, time, ...event }: Raw) {
     /^sms:direct:posted$/i.test(event.source) ||
     yettelSource(event.source) ||
     ["rs.yettelbank.app", "rs.asseco.android.ae.bps"].includes(event.source);
-  const s = (
-      domestic
-        ? text.replace(
-            /(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+)(?=\s+RSD\b)/gi,
-            (x) => x.replaceAll(".", ""),
-          )
-        : text
-    )
-      .normalize("NFKC")
-      .replace(/[ \t]+/g, " ")
-      .trim(),
-    lower = s.toLowerCase();
+  // Normalize grouping only next to an explicit domestic currency. Keep dates,
+  // card identifiers and foreign-currency amounts out of this conversion.
+  const clean = bankText(text);
+  const ungroup = (n: string) => n.replace(/[. ]/g, "");
+  const s = domestic
+    ? clean
+        .replace(
+          /(?<![\d.,])([1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d{0,2}(?: \d{3})+)(?=(?:,\d{1,2})? (?:RSD|din(?:ara)?)\b)/gi,
+          ungroup,
+        )
+        .replace(
+          /(\bRSD -?)([1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d{0,2}(?: \d{3})+)(?=(?:,\d{1,2})?(?:\s|\/|[.!]?$))/gi,
+          (_, prefix, n) => prefix + ungroup(n),
+        )
+    : clean;
+  const lower = s.toLowerCase();
   // Exact Intesa receipt; source is independently allowlisted by Android.
   const intesa =
     (event.source.startsWith("sms:direct:") ||
@@ -249,7 +258,11 @@ export function detect({ text, time, ...event }: Raw) {
       ...event,
       time,
       date: validDate(date) ? date : day,
-      type: cardReceipt ? "card" : "deposit",
+      type: !cardReceipt
+        ? "deposit"
+        : /\b(?:atm|bankomat)\b/i.test(original)
+          ? "withdrawal"
+          : "card",
       amount: value,
       currency: code,
       merchant: cardReceipt ? canonical(original) : "Uplata na račun",
@@ -272,7 +285,7 @@ export function detect({ text, time, ...event }: Raw) {
     s
       .replace(/\s+/g, " ")
       .match(
-        /^evidentiran je (?:odliv sa ra[čc]una|priliv na ra[čc]una?) (?:\[redacted\]|\d{12,22}|[.*Xx]+) u iznosu od (\d+(?:[.,]\d+)*) RSD\.?\s*raspolo[žz]ivo stanje:\s*(-?\d+(?:[.,]\d+)*) RSD\.?$/i,
+        /^evidentiran je (?:odliv sa ra[čc]una|priliv na ra[čc]una?) (?:\[redacted\]|\d{12,22}|[.*Xx]+) u iznosu od (\d+(?:[.,]\d+)*) (?:RSD|din(?:ara)?)\.?\s*(?:trenutno )?raspolo[žz]ivo stanje(?: je)?\s*:?\s*(-?\d+(?:[.,]\d+)*) (?:RSD|din(?:ara)?)\.?$/i,
       );
   if (outflow) {
     const value = amount(outflow[1]),
@@ -318,10 +331,12 @@ export function detect({ text, time, ...event }: Raw) {
     const currency = currencies.find((c) => c === code.toUpperCase());
     const merchant = canonical(original);
     // Fail closed on malformed money, auth/status prose or unmasked identifiers in fields.
+    const bank = /^-?0(?:[.,]0{1,2})?$/.test(balance)
+      ? 0
+      : amount(balance.replace(/^-/, ""));
     const risk =
       !value ||
-      (amount(balance.replace(/^-/, "")) === undefined &&
-        !/^0(?:[.,]0{1,2})?$/.test(balance)) ||
+      bank === undefined ||
       code.toUpperCase() !== balanceCode.toUpperCase() ||
       /\b(?:otp|pin|kod|code|token|lozinka|cvv|cvc|password|passcode|odbij\w*|storno|rezerv\w*|pending|refund|povra\w*|naknada|fee|bankomat|atm|transfer|prenos|limit|primer|example|nije)\b|https?:|\d{6,}|\[redacted\]|[?]/i.test(
         original + " " + city,
@@ -330,7 +345,11 @@ export function detect({ text, time, ...event }: Raw) {
       ...event,
       time,
       date,
-      type: "card",
+      type: /\b(?:atm|bankomat)\b/i.test(original) ? "withdrawal" : "card",
+      available:
+        !risk && currency && bank !== undefined
+          ? { currency, amount: balance.startsWith("-") ? -bank : bank }
+          : undefined,
       amount: value,
       currency,
       merchant,

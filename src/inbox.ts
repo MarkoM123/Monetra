@@ -1,3 +1,4 @@
+import { bankText, merchantKey, textKey } from "./serbian";
 import { readAvailable, balanceAccount } from "./reconcile";
 import {
   merchantCategory,
@@ -18,12 +19,17 @@ export function options(d: Data): NonNullable<Data["inbox"]> {
     threshold: 100,
   });
 }
-const lower = (s: string) => s.trim().toLowerCase();
+
 export function classify(d: Data, e: Evidence) {
   const box = options(d);
-  const rule =
-    box.rules.find((r) => lower(r.alias) === lower(e.original || e.merchant)) ||
-    box.rules.find((r) => lower(r.alias) === lower(e.merchant));
+  const original = merchantKey(e.original || e.merchant);
+  const key = merchantKey(e.merchant);
+  let rules = box.rules.filter((r) => merchantKey(r.alias) === original);
+  if (!rules.length) rules = box.rules.filter((r) => merchantKey(r.alias) === key);
+  // Old backups may contain two spellings with conflicting rules.
+  if (rules.some((r) => r.category !== rules[0].category ||
+      merchantKey(r.merchant) !== merchantKey(rules[0].merchant))) return;
+  const rule = rules[0];
   if (rule) {
     e.merchant = rule.merchant;
     return rule.category;
@@ -32,20 +38,22 @@ export function classify(d: Data, e: Evidence) {
   const past = new Set(
     d.transactions
       .filter(
-        (t) => t.type === "out" && lower(t.description) === lower(e.merchant),
+        (t) => t.type === "out" && merchantKey(t.description) === key,
       )
       .map((t) => t.category),
   );
   if (past.size === 1) return [...past][0] || undefined;
   if (past.size > 1) return;
   const name = merchantCategory(e.merchant);
-  return d.cats.find(
+  if (!name) return;
+  const candidates = d.cats.filter(
     (c) =>
-      !c.archived &&
-      c.name === name &&
+      !c.archived && c.type === "out" &&
+      textKey(c.name) === textKey(name) &&
       (!c.parent ||
-        d.cats.find((p) => p.id === c.parent)?.name !== "Putovanja"),
-  )?.id;
+        textKey(d.cats.find((p) => p.id === c.parent)?.name || "") !== "putovanja"),
+  );
+  return candidates.length === 1 ? candidates[0].id : undefined;
 }
 export function compatibleFlow(e: Evidence, t: Tx) {
   if (e.type === "deposit")
@@ -204,25 +212,12 @@ export function incompatibleCard(d: Data, last: string, account: string) {
   );
 }
 export function ingest(d: Data, r: Raw, statementAccount?: string) {
-  if (/[А-Яа-яЂђЈјЉљЊњЋћЏџ]/.test(r.text)) {
-    const letters = "абвгдђежзијклљмнњопрстћуфхцчџш",
-      values =
-        "a b v g d đ e ž z i j k l lj m n nj o p r s t ć u f h c č dž š".split(
-          " ",
-        );
-    r = {
-      ...r,
-      text: r.text.replace(/[а-яђјљњћџ]/giu, (ch) => {
-        const x = values[letters.indexOf(ch.toLowerCase())];
-        return !x ? ch : ch === ch.toUpperCase() ? x.toUpperCase() : x;
-      }),
-    };
-  }
+  r = { ...r, text: bankText(r.text) };
   const sms = r.source.startsWith("sms:");
   if (
     !statementAccount &&
     /\b(?:otp|pin|kod|code|password|passcode|lozinka|token|cvv|cvc|jednokratn\w*|šifra|sifra|verifikacioni|aktivacioni|3ds|autentifikacij\w*)\b/i.test(
-      r.text,
+      r.text.normalize("NFD").replace(/\p{M}/gu, ""),
     )
   )
     return;
@@ -263,7 +258,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     e.type === "fee"
       ? d.cats.find(
           (c) =>
-            !c.archived && c.type === "out" && c.name === "Bankarske naknade",
+            !c.archived && c.type === "out" && textKey(c.name) === "bankarske naknade",
         )?.id
       : classify(d, e);
   const a = d.accounts.find(
@@ -287,7 +282,7 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     previous.last === e.last &&
     e.last &&
     previous.source === e.source &&
-    previous.merchant === e.merchant &&
+    merchantKey(previous.merchant) === merchantKey(e.merchant) &&
     previous.amount === e.amount &&
     previous.available &&
     previous.available.currency === e.currency &&
@@ -323,6 +318,14 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
       Math.abs(days(t.date, e.date)) <= 5 &&
       (!a || t.account === a.id || t.transfer?.to === a.id),
   );
+  // An accepted balance correction may already include a late card receipt.
+  // Ask for review rather than applying the same debit for a second time.
+  const adjusted = a?.checks?.some((c) =>
+    c.action === "adjust" &&
+    c.ledger - c.bank === e.amount &&
+    Math.abs(days(c.date, e.date)) <= 1 &&
+    (!e.available || e.available.amount === c.bank),
+  );
   e.related = prior?.posted || match?.id;
   b.events.unshift(e);
   if (["failed", "pending", "balance"].includes(e.type)) e.state = "ignored";
@@ -331,13 +334,13 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
       (t) =>
         t.type === "out" &&
         e.merchant &&
-        canonical(t.description) === e.merchant &&
+        merchantKey(canonical(t.description)) === merchantKey(e.merchant) &&
         t.currency === e.currency &&
         t.amount === e.amount &&
         t.date <= e.date &&
         (!a || t.account === a.id),
     )?.id;
-  } else if (e.related) e.state = "duplicate";
+  } else if (e.related || adjusted) e.state = "duplicate";
   else if (e.type === "unknown" || !e.amount || !e.currency)
     e.state = "unknown";
   else if (

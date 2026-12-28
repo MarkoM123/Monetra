@@ -1,3 +1,4 @@
+import { merchantKey } from "./serbian";
 import {
   advance,
   at,
@@ -19,8 +20,6 @@ export function layout(d: Data) {
   const order = d.settings.homeOrder || [];
   return [...new Set([...order, ...sections])];
 }
-const merchant = (description: string) =>
-  description.trim().replace(/\s+/g, " ").toLowerCase();
 export function owner(d: Data, t: Tx | Rule) {
   return (
     t.member ?? d.accounts.find((a) => a.id === t.account)?.member ?? "shared"
@@ -35,7 +34,7 @@ export function recurring(d: Data, now = today()) {
       owner(d, t),
       t.account,
       t.currency,
-      merchant(t.description),
+      merchantKey(t.description),
     ]);
   const known = new Set(d.rules.filter((r) => r.type === "out").map(key));
   const groups = new Map<string, Tx[]>();
@@ -48,7 +47,7 @@ export function recurring(d: Data, now = today()) {
       !active.has(t.account) ||
       t.date < start ||
       t.date > now ||
-      merchant(t.description).length < 3
+      merchantKey(t.description).length < 3
     )
       continue;
     const k = key(t);
@@ -186,8 +185,9 @@ export function breakdown(d: Data, from: string, to: string, by: string) {
   for (const t of entries) {
     if (t.type !== "out") continue;
     const k =
+      by === "day" ? t.date :
       by === "merchant"
-        ? merchant(t.description)
+        ? merchantKey(t.description)
         : by === "account"
           ? t.account
           : by === "year"
@@ -212,9 +212,23 @@ export function breakdown(d: Data, from: string, to: string, by: string) {
     value: totals(d.settings, list).expense,
   }));
   data.sort(
-    ["week", "month", "year"].includes(by)
+    ["day", "week", "month", "year"].includes(by)
       ? (a, b) => a.id.localeCompare(b.id)
       : (a, b) => b.value - a.value,
   );
   return { entries, data, ...totals(d.settings, entries) };
+}
+
+// The last completed cycle excludes the next salary date. Compute both
+// boundaries independently so a February payday can move back to the 31st.
+export function closedPayPeriod(asOf: string, payday: number) {
+  const endMonth = period(asOf, payday);
+  const before = (date: string) =>
+    new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
+  const from = at(shift(endMonth, -1), payday);
+  return {
+    from, to: before(at(endMonth, payday)),
+    previousFrom: at(shift(endMonth, -2), payday),
+    previousTo: before(from),
+  };
 }

@@ -44,7 +44,7 @@ export function disconnect() {
   notify("");
 }
 export function FolderSettings() {
-  const { s, l } = useApp();
+  const { s, m, l } = useApp();
   const [status, set] = useState(state),
     [waiting, wait] = useState(false);
   useEffect(() => {
@@ -57,14 +57,14 @@ export function FolderSettings() {
       <h3>{l("Automatska razmena", "Automatic exchange")}</h3>
       <p>
         {l(
-          "Nakon prve ručne razmene izaberi isti sinhronizovani folder na svim telefonima. Dok je Monetra otvorena i otključana, svake dve minute proverava izveštaje za tekući period. Šalje samo tvoj nadimak i mesečne zbirove. Pružalac usluge vidi datume i šifrovane fajlove. Lozinka je zaštićena na uređaju. Isključivanje ne briše deljene fajlove.",
-          "After the first manual exchange select the same synced folder on all phones. While open and unlocked Monetra checks the current period every two minutes, sharing your display name and totals. The provider sees dates and encrypted files. The password is protected on the device. Disconnecting keeps shared files.",
+          "Nakon prve ručne razmene izaberi isti sinhronizovani folder na svim telefonima. Dok je Monetra otvorena i otključana, svake dve minute proverava izveštaje za tekući period. Šalje tvoj nadimak, mesečne zbirove i troškove koje posebno izabereš. Pružalac usluge vidi datume i šifrovane fajlove. Lozinka je zaštićena na uređaju. Isključivanje ne briše deljene fajlove.",
+          "After the first manual exchange select the same synced folder on all phones. While open and unlocked Monetra checks the current period every two minutes, sharing your display name, totals and individually selected expenses. The provider sees dates and encrypted files. The password is protected on the device. Disconnecting keeps shared files.",
         )}
       </p>
       {localStorage.getItem(key) ? (
         <>
           <button onClick={() => window.dispatchEvent(new Event("family-now"))}>
-            {l("Proveri sada", "Sync now")}
+            {l("Sinhronizuj period", "Sync period")} · {m}
           </button>
           <button onClick={disconnect}>
             {l("Isključi razmenu", "Disconnect")}
@@ -82,7 +82,7 @@ export function FolderSettings() {
             try {
               if (
                 !(file instanceof File) ||
-                file.size > 100000 ||
+                file.size > 500000 ||
                 pass.length < 12
               )
                 throw Error();
@@ -163,7 +163,7 @@ export function FolderMonitor() {
   useEffect(() => {
     if (!window.FamilyFolder) return;
     let active = true;
-    async function run() {
+    async function run(event?: Event) {
       const token = localStorage.getItem(key);
       const { d, s, save } = latest.current;
       const valid = () =>
@@ -179,7 +179,7 @@ export function FolderMonitor() {
         const auth = JSON.parse(unseal("household", token));
         if (auth.self !== s.family.self || auth.group !== s.family.group)
           throw Error();
-        const m = period(today(), s.first),
+        const m = event?.type === "family-now" ? latest.current.m : period(today(), s.first),
           prefix = prefixFor(auth.group, m);
         const files = JSON.parse(await request(false, prefix));
         if (!valid()) return;
@@ -203,7 +203,9 @@ export function FolderMonitor() {
         )
           return;
         if (r.body) await request(false, prefix, r.suffix, r.body);
-        notify(new Date().toLocaleTimeString());
+        notify(m + " · " + new Date().toLocaleTimeString(s.lang === "sr" ? "sr-Latn-RS" : "en", {
+          hour: "2-digit", minute: "2-digit",
+        }));
       } catch {
         notify("error");
       } finally {

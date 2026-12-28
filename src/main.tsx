@@ -1,6 +1,9 @@
 /// <reference types="vite/client" />
+import { sourceIndex } from "./overview";
+import { inverseEntry } from "./entry";
 import { FolderMonitor } from "./FolderSync";
 import { Center } from "./Center";
+import { readIncidents, problems, recordIncidents, serviceNotices } from "./serviceHistory";
 import { health, notices } from "./experience";
 import { Inbox, Monitor, status } from "./Inbox";
 import { Gate } from "./lock";
@@ -58,17 +61,46 @@ function App() {
         localStorage.mask === "1" ||
         (sessionStorage.autoHidden !== "1" && localStorage.maskStart === "1"),
     ),
+    [history, log] = useState(() => {
+      const saved = readIncidents(localStorage.serviceHistory);
+      return window.BankInbox ? recordIncidents(saved, problems(status()),
+        Number(localStorage.noticeDays) || 30, Date.now()) : saved;
+    }),
     [system, change] = useState(() => health(status())),
     [retention, retain] = useState(Number(localStorage.noticeDays) || 30),
-    [flags, update] = useState<Record<string, number>>(() =>
-      JSON.parse(localStorage.noticeFlags || "{}"),
-    );
+    [flags, update] = useState<Record<string, number>>(() => {
+      try {
+        const saved = JSON.parse(localStorage.noticeFlags || "{}");
+        if (saved && typeof saved === "object" && !Array.isArray(saved))
+          return Object.fromEntries(Object.entries(saved).filter(([,v]) => v === 1 || v === 2)) as Record<string, number>;
+      } catch { /* Damaged display preferences must not block the ledger. */ }
+      return {};
+    });
   useEffect(() => {
     if (!window.BankInbox) return;
-    const t = setInterval(() => change(health(status())), 2000);
+    function refresh() {
+      const current = status();
+      change(health(current));
+      const active = problems(current);
+      log((old) => recordIncidents(old, active, retention, Date.now()));
+    }
+    refresh();
+    const t = setInterval(refresh, 2000);
     return () => clearInterval(t);
-  }, []);
+  }, [retention]);
+  useEffect(() => {
+    try { localStorage.serviceHistory = JSON.stringify(history); } catch { /* memory only */ }
+  }, [history]);
 
+  const [undo, rememberUndo] = useState<{
+    revision: string;
+    restore: (data: Parameters<typeof inverseEntry>[0]) => void;
+  }>();
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => rememberUndo(undefined), 15000);
+    return () => clearTimeout(timer);
+  }, [undo]);
   const [state, set] = useState<Awaited<ReturnType<typeof commit>>>(),
     [page, route] = useState(() =>
       window.MonetraNative && !location.hash && !localStorage.getItem("guided2")
@@ -103,10 +135,25 @@ function App() {
     };
     return () => clearInterval(timer);
   }, []);
-  const all = useMemo(
-    () => (state ? notices(state.data, system, retention) : []),
-    [state, system, retention],
+  const entrySource = useMemo(
+    () => state ? sourceIndex(state.data) : () => "manual",
+    [state],
   );
+  const all = useMemo(() => {
+    if (!state) return [];
+    const now = Date.now();
+    const list = notices(state.data, history.some((x) => !x.end) ? "" : system, retention, now);
+    list.push(...serviceNotices(history, state.data.settings.lang));
+    return list.sort((a, b) => (b.time || now) - (a.time || now));
+  }, [state, system, retention, history]);
+  useEffect(() => {
+    if (!filter.focus || !state) return;
+    const el = document.getElementById("notice-" + filter.focus);
+    if (el) {
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+    }
+  }, [filter, page, !!state]);
   useEffect(() => {
     const bridge = window.BankInbox;
     if (!bridge?.localNotice || page === "setup") return;
@@ -126,7 +173,7 @@ function App() {
   function mark(ids: string[], n: number) {
     const next = { ...flags };
     for (const id of ids) next[id] = n;
-    localStorage.noticeFlags = JSON.stringify(next);
+    try { localStorage.noticeFlags = JSON.stringify(next); } catch { /* memory only */ }
     update(next);
   }
   if (!state || error) return <main>{error || "…"}</main>;
@@ -137,19 +184,25 @@ function App() {
     current = period(today(), s.first),
     m = selected || current;
   localStorage.setItem("ui-lang", s.lang);
+  localStorage.setItem("ui-theme", s.theme);
   document.documentElement.dataset.masked = String(masked);
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.lang = l("sr-Latn", "en");
   const go = (p: string, f: Filter = {}) => {
     if (p === "analytics" && page === "alerts" && !f.account)
       select(shift(current, -1));
+    if (p === "budgets" && page === "alerts") select("");
     if (f.account) sessionStorage.setItem("detail", f.account);
     filterBy(f);
     location.hash = p;
   };
-  const save: Save = async (edit, onError) => {
+  const save: Save = async (edit, onError, manual) => {
     try {
       const next = await commit(state.revision, edit);
+      const restore = manual
+        ? inverseEntry(d, next.data, editor?.tx)
+        : undefined;
+      rememberUndo(restore ? { revision: next.revision, restore } : undefined);
       set(next);
       if (next.data.settings.first !== s.first) select("");
       return true;
@@ -178,7 +231,7 @@ function App() {
     pay < today() ? at(shift(today().slice(0, 7), 1), s.pay) : pay,
   );
   return (
-    <Context.Provider value={{ ...fmt, d, s, m, save, open, go }}>
+    <Context.Provider value={{ ...fmt, d, s, m, save, open, go, entrySource }}>
       <main>
         {page !== "setup" && (
           <header className="brand">
@@ -231,11 +284,19 @@ function App() {
             <FolderMonitor />
           </>
         )}
+        {undo && undo.revision === state.revision && !editor && (
+          <aside className="undoEntry" role="status">
+            {l("Sačuvano", "Saved")}{" "}
+            <button onClick={() => save(undo.restore)}>
+              {l("Poništi izmenu", "Undo change")}
+            </button>
+          </aside>
+        )}
         {nav.indexOf(page) < 4 && (
           <>
             <div className="month">
               <button
-                aria-label="Previous"
+                aria-label={l("Prethodni mesec", "Previous")}
                 onClick={() => select(shift(m, -1))}
               >
                 <ChevronLeft />
@@ -244,7 +305,7 @@ function App() {
                 {month(m)}
                 <input
                   type="month"
-                  aria-label="Month"
+                  aria-label={l("Mesec", "Month")}
                   value={m}
                   min="1001-01"
                   max="9998-12"
@@ -253,10 +314,10 @@ function App() {
                   }}
                 />
               </label>
-              <button aria-label="Next" onClick={() => select(shift(m, 1))}>
+              <button aria-label={l("Sledeći mesec", "Next")} onClick={() => select(shift(m, 1))}>
                 <ChevronRight />
               </button>
-              <button aria-label="Today" onClick={() => select("")}>
+              <button aria-label={l("Danas", "Today")} onClick={() => select("")}>
                 <CalendarDays />
               </button>
             </div>
@@ -282,7 +343,12 @@ function App() {
             )}
           </>
         )}
-        {page === "alerts" ? (
+        {page === "alerts" && masked ? (
+          <section>
+            <h2>{l("Obaveštenja su skrivena", "Notifications hidden")}</h2>
+            <p>{l("Dodirni oko u zaglavlju za prikaz obaveštenja i iznosa.", "Tap the eye in the header to show notifications and amounts.")}</p>
+          </section>
+        ) : page === "alerts" ? (
           <Center
             items={items}
             flags={flags}
@@ -293,7 +359,7 @@ function App() {
             }}
           />
         ) : page === "inbox" ? (
-          <Inbox />
+          <Inbox receipt={filter.receipt} />
         ) : [
             "home",
             "analytics",
@@ -383,6 +449,7 @@ function App() {
                 key={i}
                 style={{ order: i < 2 ? i : 1 + i }}
                 className={page === tabs[i] ? "active" : ""}
+                aria-label={labels[i]}
                 onClick={() => go(tabs[i])}
               >
                 <Icon size={22} />

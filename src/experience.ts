@@ -6,6 +6,8 @@ export function health(v: {
   on: boolean;
   connected: boolean;
   granted: boolean;
+  smsLost?: boolean;
+  pushLost?: boolean;
   smsOn?: boolean;
   pushOn?: boolean;
   smsGranted?: boolean;
@@ -20,10 +22,12 @@ export function health(v: {
     (v.play ? v.pushOn && v.pushGranted : v.on && v.granted) && v.connected
   );
   const problem =
+    v.smsLost || v.pushLost ||
     v.error ||
     v.expired ||
-    ((v.pushOn || v.pushConsented) && !bank) ||
-    ((v.smsOn || v.smsConsented) && !sms);
+    (!!v.pushOn && !bank) || (!!v.pushConsented && !v.pushGranted) ||
+    (!!v.smsOn && !sms) || (!!v.smsConsented && !v.smsGranted) ||
+    (!v.play && v.on && !bank);
   return sms || bank
     ? problem
       ? "partial"
@@ -54,10 +58,12 @@ export function notices(
     time: number;
     title: string;
     target: string;
+    receipt?: string;
     account?: string;
     tx?: Tx;
     value?: number;
     currency?: Tx["currency"];
+    focus?: string;
   }[] = [];
   const l = (sr: string, en: string) => (d.settings.lang === "sr" ? sr : en);
   const current = today();
@@ -75,12 +81,15 @@ export function notices(
     if (["review", "duplicate", "unknown"].includes(e.state))
       result.push({
         id: "e:" + e.id,
+        receipt: e.id,
         group: 2,
         time: e.time,
         title:
           e.state === "duplicate"
             ? l("Mogući duplikat", "Possible duplicate")
-            : l("Potrebna potvrda", "Review required"),
+            : e.state === "unknown"
+              ? l("Neprepoznata poruka", "Unrecognized message")
+              : l("Potrebna potvrda", "Review required"),
         target: "inbox",
         value: e.amount,
         currency: e.currency,
@@ -116,6 +125,7 @@ export function notices(
             ? l("Limit dostignut", "Limit reached")
             : l("Blizu limita", "Near limit")),
         target: "budgets",
+        focus: b.id,
       });
   }
   for (const r of d.rules)
@@ -131,6 +141,7 @@ export function notices(
         time: 0,
         title: r.next + " · " + r.description,
         target: "rules",
+        focus: r.id,
         value: r.amount,
         currency: r.currency,
       });
@@ -152,6 +163,7 @@ export function notices(
           " · " +
           card.due,
         target: "cards",
+        focus: card.id,
       });
   if (["partial", "off"].includes(system))
     result.push({

@@ -1,3 +1,4 @@
+import { bankText, textKey } from "./serbian";
 import { amount, sameBankSource, yettelSource } from "./detect";
 import { uid, currencies, type Data, type Evidence } from "./model";
 import { accountBalance } from "./ledger";
@@ -5,7 +6,7 @@ import { today } from "./finance";
 
 // Require one explicitly labelled amount and its own currency, never the purchase currency.
 export function readAvailable(text: string) {
-  const s = text.normalize("NFKC").replace(/−/g, "-");
+  const s = bankText(text);
   const labels = [
     ...s.matchAll(
       /\b(?:(?:trenutno|novo|preostalo)\s+)?(?:raspolo[žz]ivo(?:\s+stanje)?|raspolo[žz]iva\s+sredstva|stanje(?:\s+na\s+ra[čc]unu)?|(?:available\s+)?balance)\b/gi,
@@ -172,7 +173,7 @@ export function namedBankAccount(
   date: string,
 ) {
   const norm = (v: string) =>
-    v
+    textKey(v)
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
@@ -214,8 +215,11 @@ export function namedBankAccount(
 }
 
 /** A reported balance is provisional until the owner chooses how to resolve it. */
-export function pendingBalanceChecks(d: Data) {
-  const done = balanceChecks(d);
+export function pendingBalanceChecks(d: Data, done = balanceChecks(d)) {
+  const postedAt = new Map<string, number>();
+  for (const e of d.inbox?.events || [])
+    if (e.posted && e.source !== "statement")
+      postedAt.set(e.posted, Math.min(e.time, postedAt.get(e.posted) ?? Infinity));
   const latest = new Map<
     string,
     { event: Evidence; account: Data["accounts"][number] }
@@ -240,7 +244,7 @@ export function pendingBalanceChecks(d: Data) {
       !account ||
       e.time <=
         Math.max(
-          account.checks?.at(-1)?.at ?? 0,
+          latestCheck(account)?.at ?? 0,
           done.find((c) => c.account.id === account.id)?.event.time ?? 0,
         )
     )
@@ -256,8 +260,7 @@ export function pendingBalanceChecks(d: Data) {
           (t) =>
             t.date < event.date ||
             (t.date === event.date &&
-              (d.inbox?.events.find((x) => x.posted === t.id)?.time ??
-                t.created) <= event.time),
+              (postedAt.get(t.id) ?? t.created) <= event.time),
         ),
       },
       account,
@@ -276,7 +279,8 @@ export function confirmDifference(
   ledger: number,
   reason: string,
 ) {
-  const current = [...pendingBalanceChecks(d), ...balanceChecks(d)].find(
+  const checked = balanceChecks(d);
+  const current = [...pendingBalanceChecks(d, checked), ...checked].find(
     (x) => x.account.id === accountId && x.event.id === id,
   );
   const entry = d.inbox?.events.find((x) => x.id === id);
@@ -294,7 +298,7 @@ export function confirmDifference(
         other.available &&
         balanceAccount(d, other)?.id === accountId,
     ) ||
-    current.account.checks?.some((c) => c.at >= entry.time) ||
+    current.account.checks?.some((c) => c.action !== "reverted" && c.at >= entry.time) ||
     (!entry.posted && (entry.related || entry.state === "duplicate")) ||
     d.assets.some(
       (x) =>
@@ -317,4 +321,23 @@ export function confirmDifference(
     entry.account = accountId;
     entry.state = "confirmed";
   }
+}
+
+type Account = Data["accounts"][number];
+export function latestCheck(a: Account) {
+  return a.checks?.filter((c) => c.action !== "reverted").at(-1);
+}
+// Undo a mistaken correction at its original date. Keep the historical entry
+// and its reason, without a second payment or a fictitious bank observation.
+export function undoCorrection(d: Data, account: string, check: string) {
+  const a = d.accounts.find((x) => x.id === account && !x.archived);
+  const c = a && latestCheck(a);
+  if (!a || !c || c.action !== "adjust" || c.id !== check ||
+      !Number.isSafeInteger(accountBalance(d, a) - (c.bank - c.ledger)))
+    throw Error("Provera je promenjena / Balance check changed");
+  c.action = "reverted";
+  c.revertedAt = Date.now();
+  const e = c.event && d.inbox?.events.find((x) => x.id === c.event);
+  if (e && e.account === account && !e.posted && e.state === "confirmed")
+    e.state = "review";
 }

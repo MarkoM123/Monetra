@@ -36,8 +36,8 @@ export function Household() {
       <summary>{l("Porodični budžet", "Family budget")}</summary>
       <p>
         {l(
-          "Jedna zajednička evidencija na ovom telefonu. Svi koji otključaju Monetru vide sve stavke. Za više telefona izaberi šifrovanu razmenu mesečnih zbirnih iznosa.",
-          "One shared ledger on this phone. Anyone who unlocks Monetra sees all entries. Use encrypted monthly summaries to exchange totals with other phones.",
+          "Jedna zajednička evidencija na ovom telefonu. Svi koji otključaju Monetru vide sve stavke. Za više telefona izaberi šifrovanu razmenu zbirnih iznosa i izabranih troškova.",
+          "One shared ledger on this phone. Anyone who unlocks Monetra sees all entries. Exchange encrypted totals and selected expenses with other phones.",
         )}
       </p>
       <form

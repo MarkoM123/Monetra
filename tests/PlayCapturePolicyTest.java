@@ -64,6 +64,13 @@ public final class PlayCapturePolicyTest {
         expect(intesa!=null&&intesa.contains("****9876")&&!intesa.contains("111111")&&intesa.contains("[redacted]"),"Intesa sender-neutral format masked");
         expect(PlayCapturePolicy.bankApp("hr.asseco.android.intesa.isbd.bib"),"Intesa app selectable");
         expect(!PlayCapturePolicy.bankApp("hr.asseco.android.intesa.isbd.bib.fake"),"lookalike excluded");
+        String cyr=PlayCapturePolicy.sanitize("Плаћено карт.бр. 123456_6789 / 12 - МАКСИ / НОВИ БЕОГРАД / РСД 1.500,50 / Расположиво: РСД 3.990,00");
+        expect(cyr!=null && cyr.contains("****6789") && cyr.contains("RSD 1.500,50") && !cyr.contains("123456"),"Cyrillic receipt and masking");
+        expect(PlayCapturePolicy.sanitize("Шифра 4421 за картицу, износ 800 РСД")==null,"Cyrillic credentials are not receipts");
+        expect(PlayCapturePolicy.sanitize("Једнократна лозинка за плаћање 450 РСД")==null,"Cyrillic OTP");
+        expect(PlayCapturePolicy.sanitize("Картицом 1111****9876, износ: 550 РСД. Расположиво: 950 РСД").contains("Karticom ****9876"),"Yettel Cyrillic mask");
+        expect(PlayCapturePolicy.accountDebit(PlayCapturePolicy.sanitize("Евидентиран је одлив са рачуна у износу од 1500 динара")),"BPŠ Cyrillic debit");
+        expect(PlayCapturePolicy.selectedSms("sms:direct:ПОСТЕД",Collections.singleton("sms:direct:POSTED"))==null,"sender identity never translated");
         System.out.println("Play capture policy: "+checks+" checks passed");
     }
 }

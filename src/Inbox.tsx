@@ -1,9 +1,11 @@
+import { merchantKey } from "./serbian";
 import { MemberField } from "./Household";
 import { Statements } from "./Statements";
 import { useEffect, useState } from "react";
-import { Line, Transactions, useApp } from "./ui";
+import { Line, Transactions, useApp, shortTime, categories } from "./ui";
 import {
   confirmDifference,
+  latestCheck,
   balanceChecks,
   pendingBalanceChecks,
   balanceAccount,
@@ -49,6 +51,8 @@ type Status = {
   apps: string[];
   sms?: string;
   play?: boolean;
+  smsLost?: boolean;
+  pushLost?: boolean;
   smsOn?: boolean;
   pushOn?: boolean;
   smsGranted?: boolean;
@@ -63,8 +67,13 @@ type Status = {
   error: boolean;
   expired: boolean;
 };
-export const status = (): Status =>
-  JSON.parse(bridge?.status() || '{"apps":[]}');
+export function status(): Status {
+  try {
+    const v = JSON.parse(bridge?.status() || '{"apps":[]}');
+    if (Array.isArray(v?.apps)) return v;
+  } catch { /* keep the ledger usable if the service cannot answer */ }
+  return { apps: [], days: 7, on: false, connected: false, granted: false, error: true, expired: false };
+}
 export function Monitor() {
   const { d, save, go, l } = useApp(),
     [error, set] = useState(false);
@@ -76,8 +85,10 @@ export function Monitor() {
       if (busy || !bridge || document.hidden) return;
       busy = true;
       try {
-        const target = bridge.review?.();
+        // Accept navigation only while the unlocked application is visible.
+        const target = document.querySelector("[data-ledger][inert]") ? "" : bridge.review?.();
         if (target === ":alerts") go("alerts");
+        else if (target?.startsWith(":receipt:")) go("inbox", { receipt: target.slice(9) });
         else if (target === ":sms-review") go("inbox");
         else if (target && d.accounts.some((a) => a.id === target))
           go("details", { account: target });
@@ -130,7 +141,7 @@ export function Monitor() {
             if (
               c.alert &&
               Date.now() - c.event.time < 86400000 &&
-              c.event.time > (c.account.checks?.at(-1)?.at || 0)
+              c.event.time > (latestCheck(c.account)?.at || 0)
             )
               bridge.mismatch?.(c.account.id, c.event.id);
           projected = true;
@@ -202,7 +213,7 @@ export function AdjustReceipt({
     (!event.posted && (event.related || event.state === "duplicate")) ||
     d.accounts
       .find((a) => a.id === account)
-      ?.checks?.some((c) => c.at >= event.time)
+      ?.checks?.some((c) => c.action !== "reverted" && c.at >= event.time)
   )
     return null;
   return (
@@ -244,7 +255,7 @@ export function AdjustReceipt({
     </form>
   );
 }
-function Review({ e }: { e: Evidence }) {
+export function Review({ e }: { e: Evidence }) {
   const { d, save, money, l } = useApp();
   const move = ["withdrawal", "repayment", "transfer", "cardTransfer"].includes(
     e.type,
@@ -262,6 +273,10 @@ function Review({ e }: { e: Evidence }) {
   const target = d.transactions.find((t) => t.id === e.related);
   const [accountId, selectAccount] = useState(suggestedAccount(d, e) || "");
   const account = d.accounts.find((a) => a.id === accountId);
+  const cash = d.accounts.filter(
+    (a) => a.type === "cash" && !a.archived && a.opened <= e.date &&
+      a.currency === (account?.currency || e.currency) && a.id !== accountId,
+  );
   const crossCurrency =
     !!e.currency && !!account && e.currency !== account.currency;
   const accounts = d.accounts
@@ -292,10 +307,7 @@ function Review({ e }: { e: Evidence }) {
             ? money(e.amount, e.currency)
             : null}
         <small>
-          {new Date(e.time).toLocaleString(d.settings.locale, {
-            dateStyle: "short",
-            timeStyle: "short",
-          })}{" "}
+          {shortTime(e.time, l)}{" "}
           ·{" "}
           {e.source.startsWith("sms:")
             ? e.source.split(":").slice(2).join(":")
@@ -407,7 +419,7 @@ function Review({ e }: { e: Evidence }) {
                 const f = new FormData(ev.currentTarget),
                   v = (k: string) => String(f.get(k) || "");
                 if (
-                  (e.related ||
+                  (e.state === "duplicate" || e.related ||
                     d.transactions.some(
                       (t) =>
                         compatibleFlow(e, t) &&
@@ -533,10 +545,10 @@ function Review({ e }: { e: Evidence }) {
                     if (
                       !alias ||
                       b.rules.some(
-                        (r) => r.alias.toLowerCase() === alias.toLowerCase(),
+                        (r) => merchantKey(r.alias) === merchantKey(alias),
                       )
                     )
-                      throw Error("Proverite postojeće pravilo ili naziv");
+                      throw Error(l("Proveri postojeće pravilo ili naziv", "Check the existing rule or name"));
                     b.rules.push({ alias, merchant, category });
                   }
                 }, showError).finally(() => busy(false));
@@ -608,8 +620,13 @@ function Review({ e }: { e: Evidence }) {
                 <select
                   required
                   name="to"
+                  key={accountId}
                   defaultValue={
-                    e.type === "deposit" ? suggestedAccount(d, e) || "" : ""
+                    e.type === "deposit"
+                      ? suggestedAccount(d, e) || ""
+                      : e.type === "withdrawal" && cash.length === 1
+                        ? cash[0].id
+                        : ""
                   }
                 >
                   <option value="">
@@ -733,7 +750,7 @@ function BalanceReview({ reset }: { reset: () => void }) {
       !e.risk,
   );
   const checks = balanceChecks(d);
-  const pending = pendingBalanceChecks(d).filter(
+  const pending = pendingBalanceChecks(d, checks).filter(
     (p) =>
       p.event.time >
       (checks.find((c) => c.account.id === p.account.id)?.event.time ?? 0),
@@ -995,13 +1012,26 @@ function BalanceReview({ reset }: { reset: () => void }) {
     </section>
   );
 }
-export function Inbox({ setup = false }: { setup?: boolean } = {}) {
+export function Inbox({
+  setup = false,
+  receipt,
+}: { setup?: boolean; receipt?: string } = {}) {
   const [saved, setSaved] = useState(false);
-  const [panel, choosePanel] = useState("");
   const { d, save, s: preferences, l } = useApp(),
     b = d.inbox,
     [s, set] = useState(status),
     [filter, select] = useState("");
+  useEffect(() => {
+    if (!receipt || setup) return;
+    select("");
+    const entry = document.getElementById("receipt-" + receipt);
+    if (entry instanceof HTMLDetailsElement) {
+      entry.open = true;
+      entry.scrollIntoView({ block: "start" });
+      entry.querySelector("summary")?.focus({ preventScroll: true });
+    }
+  }, [receipt, setup, d.inbox?.events.length]);
+  const [panel, choosePanel] = useState("");
   useEffect(() => {
     if (!bridge) return;
     const refresh = () => set(status());
@@ -1106,6 +1136,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
               )}
             </button>
           )}
+          <NoticePrivacy />
           {bridge.notificationSettings && (
             <button
               onClick={() => bridge.notificationSettings?.(preferences.lang)}
@@ -1134,7 +1165,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                   : s.noticeState === "disabled"
                     ? l("Isključeno", "Disabled")
                     : l("Greška isporuke", "Delivery error")}{" "}
-              {s.lastNotice ? new Date(s.lastNotice).toLocaleString() : ""}
+              {s.lastNotice ? shortTime(s.lastNotice, l) : ""}
             </small>
           )}
           {!!s.lastBalanceSignal && (
@@ -1143,7 +1174,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                 "Poslednji prepoznat saldo u poruci",
                 "Last recognized message balance",
               )}
-              : {new Date(s.lastBalanceSignal).toLocaleString()}
+              : {shortTime(s.lastBalanceSignal, l)}
             </small>
           )}
           <p>
@@ -1161,7 +1192,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                 )}{" "}
             ·{" "}
             {s.lastEvent
-              ? new Date(s.lastEvent).toLocaleString()
+              ? shortTime(s.lastEvent, l)
               : l("Bez događaja", "No events")}
           </small>
           {(s.smsOn || s.pushOn) && bridge.debitAlerts && (
@@ -1183,8 +1214,8 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
               </label>
               <small>
                 {l(
-                  "Bez iznosa u obaveštenju. U Monetri proveri uplatu, odliv ili kartičnu kupovinu.",
-                  "No amount in the notification. Review the deposit, debit or card purchase in Monetra.",
+                  "Za knjiženje proveri podatke u Monetri.",
+                  "Check the details in Monetra before posting.",
                 )}
               </small>
               {s.notifyDebit && !s.debitAllowed && (
@@ -1228,7 +1259,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                 type="button"
                 onClick={() => bridge.alerts?.(false, 60, d.settings.lang)}
               >
-                {l("Isključi upozorenja", "Disable alerts")}
+                {l("Isključi upozorenja o stanju", "Disable balance alerts")}
               </button>
             )}
           </form>
@@ -1287,9 +1318,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                                 "Poslednji prihvaćen SMS · ",
                                 "Last accepted SMS · ",
                               ) +
-                              new Date(s.lastSms).toLocaleString(
-                                preferences.locale,
-                              )
+                              shortTime(s.lastSms, l)
                             : l(
                                 "Još nema prihvaćenih poruka. Proveri naziv pošiljaoca.",
                                 "No messages accepted yet. Check the sender name.",
@@ -1399,27 +1428,30 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                           form.reset();
                         }}
                       >
-                        <h3>SMS banke</h3>
+                        <h3>{l("SMS banke", "Bank SMS")}</h3>
                         <small>
                           {s.play
                             ? l(
                                 "Unesi tačan naziv ili broj pošiljaoca novih SMS poruka svoje banke. Naziv nije dokaz identiteta banke.",
                                 "Enter the exact name or number of your bank's new SMS sender. A sender label is not proof of identity.",
                               )
-                            : "Izaberi samo svoju banku. Unesi tačan naziv pošiljaoca iz obaveštenja aplikacije " +
-                              (apps[s.sms] || s.sms) +
-                              ". Naziv ne potvrđuje identitet banke. Skriveni tekst se ne može obraditi."}
+                            : l(
+                              "Izaberi samo svoju banku. Unesi tačan naziv pošiljaoca iz obaveštenja aplikacije " +
+                                (apps[s.sms] || s.sms) + ". Naziv ne potvrđuje identitet banke. Skriveni tekst se ne može obraditi.",
+                              "Select your bank only. Enter the exact sender shown in " +
+                                (apps[s.sms] || s.sms) + ". The name does not verify the bank. Hidden text cannot be read.",
+                            )}
                         </small>
                         <label>
-                          Pošiljalac
+                          {l("Pošiljalac", "Sender")}
                           <input
                             name="sender"
                             maxLength={80}
                             required
-                            placeholder="Naziv banke ili kratak broj"
+                            placeholder={l("Naziv banke ili kratak broj", "Bank name or short code")}
                           />
                         </label>
-                        <button>Dodaj SMS pošiljaoca</button>
+                        <button>{l("Dodaj SMS pošiljaoca", "Add SMS sender")}</button>
                       </form>
                     </details>
                   )}
@@ -1543,7 +1575,7 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                       }
                     >
                       <option value="" disabled>
-                        Dodaj aplikaciju banke
+                        {l("Dodaj aplikaciju banke", "Add bank app")}
                       </option>
                       {Object.keys(apps)
                         .filter((k) => k !== s.sms && !s.apps.includes(k))
@@ -1703,14 +1735,14 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                         )}
                       </summary>
                       <label>
-                        Minimalni rezultat
+                        {l("Prag pouzdanosti", "Confidence threshold")}
                         <select name="score" defaultValue={b?.threshold || 100}>
                           <option>100</option>
                           <option>80</option>
                         </select>
                       </label>
                       <select name="source">
-                        <option value="">Izvor za povezivanje</option>
+                        <option value="">{l("Izvor za povezivanje", "Source to link")}</option>
                         {[
                           ...new Set([
                             ...s.apps,
@@ -1731,10 +1763,10 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                         name="last"
                         maxLength={4}
                         pattern="[0-9]{4}"
-                        placeholder="Poslednje 4 ili prazno za poruke bez broja"
+                        placeholder={l("Poslednje 4 ili prazno za poruke bez broja", "Last 4 or leave blank if not provided")}
                       />
                       <select name="account">
-                        <option value="">Ukloni vezu</option>
+                        <option value="">{l("Ukloni vezu", "Remove link")}</option>
                         {d.accounts
                           .filter((a) => !a.archived && a.type !== "cash")
                           .map((a) => (
@@ -1761,25 +1793,9 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
               )}
             </>
           ) : (
-            <small>Praćenje obaveštenja zahteva Android APK.</small>
+            <small>{l("Praćenje obaveštenja zahteva Android aplikaciju.", "Notification monitoring requires Android.")}</small>
           )}
-          {!setup && (
-            <>
-              {" "}
-              {b?.rules.map((r, i) => (
-                <button
-                  key={i}
-                  onClick={() =>
-                    save((data) => {
-                      options(data).rules.splice(i, 1);
-                    })
-                  }
-                >
-                  {r.alias} → {r.merchant} ×
-                </button>
-              ))}
-            </>
-          )}
+          {!setup && visible("links") && <MerchantRules />}
         </section>
       )}
       {!setup && (
@@ -1817,7 +1833,8 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
               onClick={async () => {
                 if (
                   confirm(
-                    "Obrisati red i sve događaje, uključujući veze sa izvodima? Knjiženja ostaju.",
+                    l("Obrisati red i sve događaje, uključujući veze sa izvodima? Knjiženja ostaju.",
+                      "Clear the queue and all events, including statement links? Posted entries are kept."),
                   ) &&
                   (await save((data) => {
                     options(data).events = [];
@@ -1826,11 +1843,103 @@ export function Inbox({ setup = false }: { setup?: boolean } = {}) {
                   bridge?.ack("*");
               }}
             >
-              Obriši događaje
+              {l("Obriši događaje", "Clear events")}
             </button>
           </section>
         </>
       )}
     </>
+  );
+}
+
+export function NoticePrivacy() {
+  const { l, s } = useApp();
+  if (!bridge?.setPreviewMode || !bridge.previewMode) return null;
+  return (
+    <label>
+      {l("Privatnost Android obaveštenja", "Android notification privacy")}
+      <select name="noticePrivacy" defaultValue={bridge.previewMode()}
+        onChange={(e) => bridge.setPreviewMode?.(e.target.value, s.lang)}>
+        <option value="private">{l("Sakrij sve detalje", "Hide all details")}</option>
+        <option value="kind">{l("Prikaži vrstu bez iznosa", "Show type only")}</option>
+        <option value="amount">{l("Prikaži vrstu i iznos", "Show type and amount")}</option>
+      </select>
+      <small>
+        {l(
+          "Samo za prepoznate RSD poruke. Pregled može biti vidljiv drugim aplikacijama sa pristupom obaveštenjima. Grupe podešavaš nezavisno u Androidu.",
+          "Recognized RSD receipts only. Other apps with notification access may see previews. Manage each group separately in Android.",
+        )}
+      </small>
+    </label>
+  );
+}
+
+function MerchantRules() {
+  const { d, l, save } = useApp();
+  const rules = d.inbox?.rules || [];
+  const [editing, edit] = useState<number | null>(null);
+  const [message, notify] = useState("");
+  return (
+    <details className="merchantRules">
+      <summary>{l("Pravila za trgovce", "Merchant rules")} · {rules.length}</summary>
+      <p>{l(
+        "Pravila važe za sledeće poruke. Ćirilični i latinični zapis istog naziva dele pravilo. Ranije transakcije ostaju sačuvane.",
+        "Rules apply to future messages. Serbian Cyrillic and Latin spellings share a rule. Previous entries are kept.",
+      )}</p>
+      {Array.from({ length: rules.length + 1 }, (_, i) => {
+        const rule = rules[i];
+        return <details key={JSON.stringify([i, rule])} open={editing === i}
+          onToggle={(ev) => {
+            if (ev.currentTarget.open) edit(i);
+            else edit((active) => active === i ? null : active);
+          }}>
+          <summary>{rule ? rule.alias + " → " + rule.merchant : l("Dodaj pravilo", "Add rule")}</summary>
+          {editing === i && <form onChange={() => notify("")} onSubmit={async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const f = new FormData(form);
+            const alias = String(f.get("alias") || "").trim();
+            const merchant = String(f.get("merchant") || "").trim();
+            const category = String(f.get("category") || "");
+            const ok = await save((data) => {
+              const list = options(data).rules;
+              if (!alias || !merchant || list.some((r, n) =>
+                i !== n && merchantKey(r.alias) === merchantKey(alias)))
+                throw Error(l("Proveri naziv i postojeća pravila.", "Check the name and existing rules."));
+              if (!data.cats.some((c) => c.id === category && !c.archived && c.type === "out"))
+                throw Error(l("Izaberi kategoriju rashoda.", "Select an expense category."));
+              list[i] = {alias, merchant, category};
+            }, notify);
+            if (ok) {
+              form.reset();
+              edit(null);
+              notify(l("Pravilo je sačuvano.", "Rule saved."));
+            }
+          }}>
+            <label>{l("Naziv u poruci", "Name in message")}
+              <input required maxLength={120} name="alias" defaultValue={rule?.alias} />
+            </label>
+            <label>{l("Prikaži kao", "Display as")}
+              <input required maxLength={80} name="merchant" defaultValue={rule?.merchant} />
+            </label>
+            <label>{l("Kategorija", "Category")}
+              <select required name="category" defaultValue={rule?.category || ""}>
+                <option value="">{l("Izaberi kategoriju", "Choose a category")}</option>
+                {categories(d,"out",false,rule?.category)}
+              </select>
+            </label>
+            <button type="submit">{l("Sačuvaj pravilo", "Save rule")}</button>
+            {rule && <button type="button" onClick={async () => {
+              if (!confirm(l("Obrisati pravilo za ", "Delete rule for ") + rule.alias + "?")) return;
+              if (await save((data) => { options(data).rules.splice(i,1); }, notify)) {
+                edit(null);
+                notify(l("Pravilo je obrisano.", "Rule deleted."));
+              }
+            }}>{l("Obriši pravilo", "Delete rule")}</button>}
+          </form>}
+        </details>;
+      })}
+      <p role="status">{message}</p>
+    </details>
   );
 }

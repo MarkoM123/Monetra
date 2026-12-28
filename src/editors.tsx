@@ -1,6 +1,9 @@
+import { merchantKey } from "./serbian";
 import { MemberField } from "./Household";
-import { useState } from "react";
-import { Amount, Currency, Sheet, categories, useApp, type Editor } from "./ui";
+import { canDivide, divide, frequent } from "./entry";
+import { source } from "./overview";
+import { useState, useMemo } from "react";
+import { Amount, Currency, Sheet, categories, useApp, type Editor, shortTime, sourceName } from "./ui";
 import {
   currencies,
   uid,
@@ -15,14 +18,18 @@ import { at, parseMoney, period, today, shift } from "./finance";
 const get = (f: FormData, k: string) => String(f.get(k) || "");
 const amount = (f: FormData, k = "amount") => parseMoney(get(f, k));
 const currency = (f: FormData) => get(f, "currency") as Tx["currency"];
-function useFinish() {
+function useFinish(manual = false) {
   const { save, open } = useApp();
   return async (fn: (d: Data) => void) => {
     if (
-      await save((d) => {
-        fn(d);
-        return d;
-      })
+      await save(
+        (d) => {
+          fn(d);
+          return d;
+        },
+        undefined,
+        manual,
+      )
     )
       open(null);
   };
@@ -36,8 +43,8 @@ export function Entry({
   account,
   observed,
 }: Editor) {
-  const { d, s, m, l, methods, types, go, open } = useApp(),
-    finish = useFinish();
+  const { d, s, m, l, methods, types, go, open, money } = useApp(),
+    finish = useFinish(kind === "tx" && !observed);
   const rule = existing || suggestion;
   const old = tx || rule;
   const [type, set] = useState<Tx["type"]>(old?.type || initial || "out"),
@@ -48,6 +55,20 @@ export function Entry({
     ),
     [destination, setDest] = useState(old?.transfer?.to || ""),
     [repeat, toggle] = useState(kind === "rule");
+  const top = useMemo(
+    () => (!old && type !== "move" ? frequent(d, type) : []),
+    [d, old, type],
+  );
+  const [selected, pick] = useState(old?.account || account || "");
+  const [cardId, pickCard] = useState(old?.cardId || "");
+  const eligible = d.accounts.filter(
+    (a) => !a.archived || a.id === old?.account,
+  );
+  const available = eligible.filter((a) => a.currency === curr);
+  const paidFrom = selected || (available.length === 1 ? available[0].id : "");
+  const linked = tx && d.inbox?.events.find((e) => e.posted === tx.id);
+  const cash = eligible.find((a) => a.id === paidFrom)?.type === "cash";
+  const [split, setSplit] = useState(false);
   if (!old && !d.accounts.some((a) => !a.archived))
     return (
       <Sheet
@@ -136,7 +157,7 @@ export function Entry({
           item.category &&
           item.category !== tx?.category &&
           !d.inbox?.rules.some(
-            (r) => r.alias.toLowerCase() === alias.toLowerCase(),
+            (r) => merchantKey(r.alias) === merchantKey(alias),
           ) &&
           confirm(
             l("Zapamtiti kategoriju za ", "Remember category for ") +
@@ -203,7 +224,7 @@ export function Entry({
                 fx: snapshot(d, date),
               });
             }
-            d.transactions.push({
+            const saved: Tx = {
               ...item,
               date,
               auto: tx?.auto || null,
@@ -225,7 +246,10 @@ export function Entry({
                   }
                 return changed ? { ...fx, date, source: "manual" } : fx;
               })(),
-            });
+            };
+            d.transactions.push(saved);
+            if (get(f, "partCategory"))
+              divide(d, saved, get(f, "partCategory"), amount(f, "partAmount"));
           }
         });
       }}
@@ -242,78 +266,97 @@ export function Entry({
           </button>
         ))}
       </div>
-      <MemberField value={old?.member} />
       <div className="pair cash">
-        <Amount value={old?.amount} />
+        <Amount focus={!old} value={old?.amount} />
         <select
           name="currency"
           value={curr}
-          onChange={(e) => setCurr(e.target.value as Settings["currency"])}
+          onChange={(e) => {
+            setCurr(e.target.value as Settings["currency"]);
+            pick("");
+            pickCard("");
+          }}
         >
           {currencies.map((c) => (
             <option key={c}>{c}</option>
           ))}
         </select>
       </div>
+      {type !== "move" && (
+        <label>
+          {l("Kategorija", "Category")}
+          <select
+            required
+            key={type}
+            name="category"
+            defaultValue={old?.category || undefined}
+          >
+            {categories(d, type, false, old?.category)}
+          </select>
+        </label>
+      )}
+      {top.length > 0 && (
+        <div className="actions">
+          {top.map((c) => (
+            <button
+              type="button"
+              key={c.id}
+              onClick={(e) => {
+                (
+                  e.currentTarget.form!.elements.namedItem(
+                    "category",
+                  ) as HTMLSelectElement
+                ).value = c.id;
+              }}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
       <label>
-        {l("Račun", "Account")}
+        {type === "in"
+          ? l("Uplata na", "Deposit to")
+          : l("Plaćanje iz", "Pay from")}
         <select
           name="account"
-          onChange={(e) => {
-            const card = e.currentTarget.form?.elements.namedItem(
-              "card",
-            ) as HTMLSelectElement | null;
-            if (card) card.value = "";
-          }}
-          key={curr}
-          defaultValue={
-            old?.account ||
-            account ||
-            (d.accounts.filter((a) => a.currency === curr && !a.archived)
-              .length === 1
-              ? d.accounts.find((a) => a.currency === curr && !a.archived)?.id
-              : "")
-          }
+          value={paidFrom}
           required={!(tx?.type === "move" && !tx.transfer && type === "move")}
+          onChange={(e) => {
+            const a = eligible.find((a) => a.id === e.target.value);
+            pickCard("");
+            pick(e.target.value);
+            if (a) setCurr(a.currency);
+          }}
         >
           <option value="">{l("Izaberi račun", "Select account")}</option>
-          {d.accounts
-            .filter(
-              (a) =>
-                a.currency === curr && (!a.archived || a.id === old?.account),
-            )
-            .map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
+          {eligible.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+              {a.currency !== s.currency ? " · " + a.currency : ""}
+            </option>
+          ))}
         </select>
       </label>
       {d.cards?.length ? (
         <label>
           {l("Kartica (opciono)", "Card (optional)")}
           <select
-            key={curr + "card"}
             name="card"
-            defaultValue={old?.cardId || ""}
+            value={cardId}
             onChange={(e) => {
-              const c = d.cards?.find((x) => x.id === e.target.value);
-              if (c)
-                (
-                  e.currentTarget.form?.elements.namedItem(
-                    "account",
-                  ) as HTMLSelectElement
-                ).value = c.account;
+              const c = d.cards?.find((c) => c.id === e.target.value);
+              const a = eligible.find((a) => a.id === c?.account);
+              pickCard(e.target.value);
+              if (a) {
+                pick(a.id);
+                setCurr(a.currency);
+              }
             }}
           >
             <option value="">—</option>
             {d.cards
-              .filter((c) =>
-                d.accounts.some(
-                  (a) =>
-                    a.id === c.account && a.currency === curr && !a.archived,
-                ),
-              )
+              .filter((c) => eligible.some((a) => a.id === c.account))
               .map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ••{c.last}
@@ -375,83 +418,6 @@ export function Entry({
           )}
         </>
       )}
-      {type === "out" && (
-        <details>
-          <summary>{l("Vrsta troška", "Expense classification")}</summary>
-          <label>
-            {l("Učestalost", "Frequency")}
-            <select
-              name="frequency"
-              defaultValue={old?.classification?.frequency || ""}
-            >
-              <option value="">{l("Automatski", "Automatic")}</option>
-              <option value="fixed">{l("Fiksni", "Fixed")}</option>
-              <option value="variable">{l("Promenljivi", "Variable")}</option>
-            </select>
-          </label>
-          <label>
-            {l("Namena", "Necessity")}
-            <select
-              name="necessity"
-              defaultValue={old?.classification?.necessity || "unclassified"}
-            >
-              <option value="unclassified">
-                {l("Nerazvrstano", "Unclassified")}
-              </option>
-              <option value="essential">{l("Neophodni", "Essential")}</option>
-              <option value="discretionary">
-                {l("Diskrecioni", "Discretionary")}
-              </option>
-            </select>
-          </label>
-        </details>
-      )}
-      {!repeat && (
-        <details>
-          <summary>
-            {l(
-              "Istorijski kurs / ručna izmena",
-              "Historical rates / manual override",
-            )}
-          </summary>
-          <label className="check">
-            <input name="fx-override" type="checkbox" />
-            {l("Primeni ručne kurseve", "Apply manual rates")}
-          </label>
-          <small>
-            {l(
-              "Jedinica valute za 1 EUR. Ako promenite datum, bez ručnog unosa koristi se kurs za novi datum.",
-              "Units per EUR. If date changes, the new date rate is used unless overridden.",
-            )}
-          </small>
-          {currencies.map((c) => (
-            <label key={c}>
-              {c}
-              <input
-                name={"fx-" + c}
-                readOnly={c === "EUR"}
-                defaultValue={
-                  (tx?.fx || snapshot(d, start)).rates[c] / 1e6 || ""
-                }
-                inputMode="decimal"
-              />
-            </label>
-          ))}
-        </details>
-      )}
-      {type !== "move" && (
-        <label>
-          {l("Kategorija", "Category")}
-          <select
-            required
-            key={type}
-            name="category"
-            defaultValue={old?.category || undefined}
-          >
-            {categories(d, type, false, old?.category)}
-          </select>
-        </label>
-      )}
       <label>
         {l("Opis", "Description")}
         <input
@@ -460,29 +426,152 @@ export function Entry({
           maxLength={1000}
         />
       </label>
-      <div className="pair">
-        <label>
-          {l("Datum", "Date")}
-          <input required type="date" name="date" defaultValue={start} />
-          {type === "in" && !old && (
-            <button
-              type="button"
-              onClick={(e) => {
-                const input = e.currentTarget.form!.elements.namedItem(
-                  "date",
-                ) as HTMLInputElement;
-                const date = at(m, s.pay);
-                input.value =
-                  period(date, s.first) === m ? date : at(shift(m, 1), s.pay);
-              }}
-            >
-              {l("Dan plate", "Payday")} · {s.pay}
-            </button>
-          )}
-        </label>
+      <label>
+        {l("Datum", "Date")}
+        <input required type="date" name="date" defaultValue={start} />
+        {type === "in" && !old && !s.noPay && (
+          <button
+            type="button"
+            onClick={(e) => {
+              const input = e.currentTarget.form!.elements.namedItem(
+                "date",
+              ) as HTMLInputElement;
+              const date = at(m, s.pay);
+              input.value =
+                period(date, s.first) === m ? date : at(shift(m, 1), s.pay);
+            }}
+          >
+            {l("Dan plate", "Payday")} · {s.pay}
+          </button>
+        )}
+      </label>
+      {tx && (
+        <small>
+          {l("Evidentirano", "Recorded")} ·{" "}
+          {shortTime(linked?.time ?? tx.created, l)} ·{" "}
+          {sourceName(source(d, tx), l)}
+        </small>
+      )}
+      {linked && (
+        <details>
+          <summary>{l("Povezana poruka", "Linked event")}</summary>
+          <p>
+            {linked.merchant} · {linked.last ? "•• " + linked.last : ""}{" "}
+            {linked.amount && linked.currency
+              ? money(linked.amount, linked.currency)
+              : ""}
+          </p>
+        </details>
+      )}
+      <details open={!!rule}>
+        <summary>{l("Više opcija", "More options")}</summary>
+        <MemberField value={old?.member} />
+        {type === "out" && !repeat && (!tx || canDivide(d, tx)) && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={split}
+                onChange={(e) => setSplit(e.target.checked)}
+              />
+              {l("Podeli trošak", "Split expense")}
+            </label>
+            {split && (
+              <>
+                <p>
+                  {l(
+                    "Upiši deo ukupnog iznosa za drugu kategoriju. Ostatak ostaje u prvoj. Čuvaju se dve zasebne stavke.",
+                    "Enter the share for the second category. The rest stays in the first. Two independent entries will be saved.",
+                  )}
+                </p>
+                <select required name="partCategory">
+                  <option value="">
+                    {l("Druga kategorija", "Second category")}
+                  </option>
+                  {categories(d, "out")}
+                </select>
+                <Amount name="partAmount" />
+              </>
+            )}
+          </>
+        )}
+        {type === "out" && (
+          <details>
+            <summary>{l("Vrsta troška", "Expense classification")}</summary>
+            <label>
+              {l("Učestalost", "Frequency")}
+              <select
+                name="frequency"
+                defaultValue={old?.classification?.frequency || ""}
+              >
+                <option value="">{l("Automatski", "Automatic")}</option>
+                <option value="fixed">{l("Fiksni", "Fixed")}</option>
+                <option value="variable">{l("Promenljivi", "Variable")}</option>
+              </select>
+            </label>
+            <label>
+              {l("Namena", "Necessity")}
+              <select
+                name="necessity"
+                defaultValue={old?.classification?.necessity || "unclassified"}
+              >
+                <option value="unclassified">
+                  {l("Nerazvrstano", "Unclassified")}
+                </option>
+                <option value="essential">{l("Neophodni", "Essential")}</option>
+                <option value="discretionary">
+                  {l("Diskrecioni", "Discretionary")}
+                </option>
+              </select>
+            </label>
+          </details>
+        )}
+        {!repeat && (
+          <details>
+            <summary>
+              {l(
+                "Istorijski kurs / ručna izmena",
+                "Historical rates / manual override",
+              )}
+            </summary>
+            <label className="check">
+              <input name="fx-override" type="checkbox" />
+              {l("Primeni ručne kurseve", "Apply manual rates")}
+            </label>
+            <small>
+              {l(
+                "Jedinica valute za 1 EUR. Ako promenite datum, bez ručnog unosa koristi se kurs za novi datum.",
+                "Units per EUR. If date changes, the new date rate is used unless overridden.",
+              )}
+            </small>
+            {currencies.map((c) => (
+              <label key={c}>
+                {c}
+                <input
+                  name={"fx-" + c}
+                  readOnly={c === "EUR"}
+                  defaultValue={
+                    (tx?.fx || snapshot(d, start)).rates[c] / 1e6 || ""
+                  }
+                  inputMode="decimal"
+                />
+              </label>
+            ))}
+          </details>
+        )}
         <label>
           {l("Plaćanje", "Payment")}
-          <select name="method" defaultValue={old?.method}>
+          <select
+            name="method"
+            key={paidFrom + cardId}
+            defaultValue={
+              paidFrom === old?.account && cardId === (old?.cardId || "")
+                ? old?.method
+                : cash
+                  ? 0
+                  : 3
+            }
+          >
             {methods.map((v, i) => (
               <option value={i} key={v}>
                 {v}
@@ -490,71 +579,71 @@ export function Entry({
             ))}
           </select>
         </label>
-      </div>
-      <details open={!!old?.notes || !!old?.tags}>
-        <summary>{l("Beleška i oznake", "Notes and tags")}</summary>
-        <input
-          name="notes"
-          placeholder={l("Beleška", "Note")}
-          defaultValue={old?.notes}
-        />
-        <input name="tags" placeholder="#tag" defaultValue={old?.tags} />
-      </details>
-      {!old && (
-        <label className="check">
+        <details open={!!old?.notes || !!old?.tags}>
+          <summary>{l("Beleška i oznake", "Notes and tags")}</summary>
           <input
-            type="checkbox"
-            checked={repeat}
-            onChange={(e) => toggle(e.target.checked)}
+            name="notes"
+            placeholder={l("Beleška", "Note")}
+            defaultValue={old?.notes}
           />
-          {l("Ponavljaj", "Repeat")}
-        </label>
-      )}
-      {repeat && (
-        <>
-          <div className="pair">
+          <input name="tags" placeholder="#tag" defaultValue={old?.tags} />
+        </details>
+        {!old && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={repeat}
+              onChange={(e) => toggle(e.target.checked)}
+            />
+            {l("Ponavljaj", "Repeat")}
+          </label>
+        )}
+        {repeat && (
+          <>
+            <div className="pair">
+              <label>
+                {l("Svakih", "Every")}
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  max="365"
+                  defaultValue={rule?.step || 1}
+                  name="step"
+                />
+              </label>
+              <label>
+                {l("Period", "Period")}
+                <select name="unit" defaultValue={rule?.unit || "month"}>
+                  {["day", "week", "month", "year"].map((v, i) => (
+                    <option value={v} key={v}>
+                      {l(["dana", "nedelja", "meseci", "godina"][i], v + "(s)")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <label>
-              {l("Svakih", "Every")}
-              <input
-                type="number"
-                required
-                min="1"
-                max="365"
-                defaultValue={rule?.step || 1}
-                name="step"
-              />
+              {l("Kraj (opciono)", "End (optional)")}
+              <input name="end" type="date" defaultValue={rule?.end} />
             </label>
             <label>
-              {l("Period", "Period")}
-              <select name="unit" defaultValue={rule?.unit || "month"}>
-                {["day", "week", "month", "year"].map((v, i) => (
-                  <option value={v} key={v}>
-                    {l(["dana", "nedelja", "meseci", "godina"][i], v + "(s)")}
-                  </option>
-                ))}
-              </select>
+              {l(
+                "Sledeći datum (podrazumevano početak)",
+                "Next date (defaults to start)",
+              )}
+              <input name="next" type="date" defaultValue={rule?.next} />
             </label>
-          </div>
-          <label>
-            {l("Kraj (opciono)", "End (optional)")}
-            <input name="end" type="date" defaultValue={rule?.end} />
-          </label>
-          <label>
-            {l(
-              "Sledeći datum (podrazumevano početak)",
-              "Next date (defaults to start)",
-            )}
-            <input name="next" type="date" defaultValue={rule?.next} />
-          </label>
-          <p>
-            {l(
-              "Sve dospele stavke se knjiže odmah. Za platu je podešen dan",
-              "All due entries post immediately. Payday is day",
-            )}{" "}
-            {s.pay}.
-          </p>
-        </>
-      )}
+            <p>
+              {l(
+                "Sve dospele stavke se knjiže odmah. Za platu je podešen dan",
+                "All due entries post immediately. Payday is day",
+              )}{" "}
+              {s.pay}.
+            </p>
+          </>
+        )}
+      </details>{" "}
       {tx?.auto && (
         <small>
           {l("Menjate samo ovu stavku.", "Editing this occurrence only.")}

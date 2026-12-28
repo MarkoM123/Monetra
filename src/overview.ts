@@ -1,28 +1,33 @@
 import { accountBalance } from "./ledger";
-import { balanceChecks, pendingBalanceChecks } from "./reconcile";
-import { type Data, type Tx } from "./model";
+import { balanceChecks, pendingBalanceChecks, latestCheck } from "./reconcile";
+import { type Data, type Tx, type Evidence } from "./model";
+export function eventSource(e: Evidence) {
+  return e.source === "statement"
+    ? "statement"
+    : e.source.startsWith("sms:")
+      ? "SMS"
+      : "push";
+}
+export function sourceIndex(d: Data) {
+  const sourceByTx = new Map<string, string>();
+  for (const e of d.inbox?.events || [])
+    if (e.posted && !sourceByTx.has(e.posted)) sourceByTx.set(e.posted, eventSource(e));
+  return (t: Tx) => sourceByTx.get(t.id) ?? (t.auto ? "recurring" : "manual");
+}
 export function source(d: Data, t: Tx) {
   const e = d.inbox?.events.find((x) => x.posted === t.id);
-  return e
-    ? e.source === "statement"
-      ? "statement"
-      : e.source.startsWith("sms:")
-        ? "SMS"
-        : "push"
-    : t.auto
-      ? "recurring"
-      : "manual";
+  return e ? eventSource(e) : t.auto ? "recurring" : "manual";
 }
 export function overview(d: Data) {
   const banks = balanceChecks(d);
-  const pending = pendingBalanceChecks(d);
+  const pending = pendingBalanceChecks(d, banks);
   return d.accounts
     .filter((a) => !a.archived)
     .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
     .map((a) => {
       const balance = accountBalance(d, a);
       const b = banks.find((x) => x.account.id === a.id);
-      const last = a.checks?.at(-1);
+      const last = latestCheck(a);
       const p = pending.find(
         (x) =>
           x.account.id === a.id &&

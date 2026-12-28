@@ -7,10 +7,11 @@ import {
   emptyData,
   migrate,
 } from "../src/ledger";
-import { uid } from "../src/model";
+import { schema, uid } from "../src/model";
 import { book, ingest, options, previewMessage } from "../src/inbox";
 import {
   confirmDifference,
+  undoCorrection,
   readAvailable,
   balanceChecks,
   pendingBalanceChecks,
@@ -289,5 +290,79 @@ test("Unlinked Yettel card suggests only a unique named bank and does not auto-p
     source: "sms:direct:Yettel.Bank",
   });
   assert.equal(pendingBalanceChecks(d)[0].account.id, a.id);
+  assert.equal(d.transactions.length, 0);
+});
+
+test("BPŠ card receipts keep grouped purchase and balance separate, ATM stays a transfer", () => {
+  for (const n of ["1.500", "1.500,00", "1\u00a0500", "1500.00", "1500,00"]) {
+    const { d, a, b } = setup();
+    const source = "sms:direct:POSTED";
+    b.mappings.push({ source, last: "1234", account: a.id });
+    const receipt = (shop: string) => ({
+      ...raw("Plaćeno kart.br. ****1234 / 23 - " + shop +
+        " / Beograd / RSD " + n + " / Raspoloživo: RSD 48.838"),
+      source,
+    });
+    const item = ingest(d, receipt("Maxi"))!;
+    assert.equal(item.state, "automatic", n);
+    assert.equal(item.amount, 150000);
+    assert.equal(item.available?.amount, 4883800);
+    assert.equal(balanceChecks(d)[0].difference, 0);
+    assert.equal(ingest(d, receipt("ATM"))!.type, "withdrawal");
+    assert.equal(d.transactions.length, 1);
+    assert.equal(ingest(d, receipt("Maxi"))!.state, "duplicate");
+  }
+});
+test("A late push after a balance adjustment must go to review", () => {
+  const { d, a } = setup();
+  const e = ingest(d, raw("Karticom ****1234 trenutno raspoloživo 50.000,00 RSD"))!;
+  confirmDifference(d, e.id, a.id, 5000000, 5033800, "Checked");
+  assert.equal(ingest(d, raw(text.replace("48.500", "50.000"), 1000))?.state, "duplicate");
+  assert.equal(d.transactions.length, 0);
+  assert.equal(accountBalance(d, a), 5000000);
+});
+test("A different balance step is not treated as a replay of the correction", () => {
+  const { d, a } = setup();
+  const e = ingest(d, raw("Karticom ****1234 trenutno raspoloživo 50.000,00 RSD"))!;
+  confirmDifference(d, e.id, a.id, 5000000, 5033800, "Checked");
+  assert.equal(ingest(d, raw(text.replace("48.500", "49.662"), 1000))?.state, "automatic");
+  assert.equal(accountBalance(d, a), 4966200);
+});
+
+test("Undo is durable and idempotent, reopens a receipt and never fabricates spending", () => {
+  const {d, a} = setup();
+  const e = ingest(d, raw("Karticom ****1234 trenutno raspoloživo 50.000,00 RSD"))!;
+  confirmDifference(d, e.id, a.id, 5000000, 5033800, "Correction");
+  const id = a.checks![0].id;
+  assert.throws(() => undoCorrection(d, a.id, uid()));
+  assert.throws(() => undoCorrection(d, uid(), id));
+  undoCorrection(d, a.id, id);
+  assert.throws(() => undoCorrection(d, a.id, id));
+  assert.equal(d.transactions.length, 0);
+  assert.equal(accountBalance(d, a), 5033800);
+  assert.equal(e.state, "review");
+  const saved = schema.parse(JSON.parse(JSON.stringify(d)));
+  const check = saved.accounts[0].checks![0];
+  assert.ok(check.revertedAt);
+  assert.equal(check.action, "reverted");
+  assert.equal(check.reason, "Correction");
+  assert.equal(overview(saved)[0].difference, -33800);
+  confirmDifference(saved, e.id, a.id, 5000000, 5033800, "Reviewed");
+  assert.equal(saved.accounts[0].checks?.length, 2);
+  assert.equal(accountBalance(saved, saved.accounts[0]), 5000000);
+  assert.equal(saved.transactions.length, 0);
+});
+test("Manual adjustment undo restores the discrepancy and refuses an obsolete check", () => {
+  const {d,a} = setup();
+  const at = Date.now();
+  const check = {id:uid(), date:a.opened, action:"check" as const, at, bank:5000000, ledger:a.opening, reason:""};
+  const c = {...check, id:uid(), action:"adjust" as const, at:at+1, reason:"Opening"};
+  a.checks = [check, c, {...check, id:uid(), at:at+2}];
+  assert.throws(() => undoCorrection(d, a.id, c.id));
+  a.checks.pop();
+  assert.equal(overview(d)[0].difference, 0);
+  undoCorrection(d, a.id, c.id);
+  assert.equal(overview(d)[0].difference, -33800);
+  assert.equal(overview(d)[0].alert, true);
   assert.equal(d.transactions.length, 0);
 });

@@ -51,6 +51,15 @@ with sync_playwright() as p:
             expect(t.get_by_role("heading",name="Everyday · EUR")).to_be_visible()
         t.evaluate("window.scrollTo(0,0)")
         t.screenshot(path=str(out/filename),animations="disabled")
+        if route=="analytics":
+            t.get_by_text("Total balance trend",exact=True).click()
+            n=t.evaluate("new Date().getDate()")
+            if n>1:
+                expect(t.locator(".cashTrend circle")).to_have_count(n)
+                expect(t.locator(".cashTrend line")).to_have_count(n-1)
+            else:
+                expect(t.get_by_text("A trend will appear",exact=False)).to_be_visible()
+            t.screenshot(path=str(out/"17-household-cash.png"),animations="disabled")
     assert not alerts,alerts
     assert not errors,errors
     t.close()

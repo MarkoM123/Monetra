@@ -1,3 +1,6 @@
+import { Support, diagnosticText, buildLabel } from "./Support";
+import { latestCheck, undoCorrection } from "./reconcile";
+import { CashTrend } from "./CashTrend";
 import { MonthlyReview } from "./MonthlyReview";
 import { Household } from "./Household";
 import { owner } from "./planning";
@@ -12,8 +15,8 @@ import {
   CalendarDays,
   FileText,
 } from "lucide-react";
-import { useState, useEffect } from "react";
-import { useApp, Context, Bar, pct, Line, Currency, Transactions } from "./ui";
+import { useState, useEffect, useMemo } from "react";
+import { useApp, Context, Bar, pct, Line, Currency, Transactions, typeName, shortTime } from "./ui";
 import {
   type Settings,
   type Data,
@@ -40,26 +43,12 @@ import {
   days,
   sum,
 } from "./finance";
-import { overview, source } from "./overview";
+import { overview, sourceIndex } from "./overview";
 import { Cards } from "./Cards";
 import { Accounts } from "./wealth";
-import { Inbox, status, AdjustReceipt } from "./Inbox";
+import { Inbox, status, AdjustReceipt, NoticePrivacy } from "./Inbox";
 import { Statements } from "./Statements";
 import { Dashboard } from "./dashboard";
-const typeName = (t: string, l: (sr: string, en: string) => string) =>
-  l(
-    [
-      "Tekući",
-      "Štednja",
-      "Gotovina",
-      "Kredit",
-      "Investicije",
-      "Ostalo",
-      "Devizni",
-      "E-novčanik",
-    ][accountTypes.findIndex((k) => k === t)] || t,
-    t,
-  );
 const full = !!window.BankInbox;
 const pending = (d: Data) =>
   d.inbox?.events.filter((e) =>
@@ -87,12 +76,16 @@ export function count(d: Data, m: string) {
   );
 }
 function Channel() {
-  const { l } = useApp(),
+  const { l, d } = useApp(),
     [v, set] = useState(status);
   useEffect(() => {
     const timer = setInterval(() => set(status()), 1600);
     return () => clearInterval(timer);
   }, []);
+  const events = (d.inbox?.events || []).filter((e) => e.source !== "statement");
+  const stamp = (n: number) => n
+    ? shortTime(n, l)
+    : l("Još nema", "None yet");
   const state = (grant?: boolean, on?: boolean) =>
     !grant
       ? l("Nema dozvole", "No permission")
@@ -113,12 +106,24 @@ function Channel() {
       <Line
         a={l("Pristup obaveštenjima", "Android listener")}
         b={
-          v.connected
-            ? l("Povezano", "Connected")
-            : l("Prekinuta", "Disconnected")
+          !v.pushGranted ? l("Nema dozvole", "No permission") :
+          !v.pushOn ? l("Isključeno", "Off") :
+          v.connected ? l("Povezano", "Connected") : l("Prekinuta", "Disconnected")
         }
       />
-      {v.pushOn && !v.connected && (
+      <Line a={l("Obrađena poruka", "Last processed message")}
+        b={stamp(events.reduce((n, e) => Math.max(n, e.time), 0))} />
+      <Line a={l("Poslednje knjiženje iz banke", "Last bank entry")}
+        b={stamp(events.reduce((n, e) => e.posted ? Math.max(n, e.time) : n, 0))} />
+      {events.some((e) => e.state === "unknown") && (
+        <small>{l("Ima neprepoznatih poruka za pregled.", "Unrecognized messages need review.")}</small>
+      )}
+      {v.smsLost && (
+        <button onClick={() => window.BankInbox?.settingsChannel?.("sms", l("sr", "en"))}>
+          {l("Ponovo poveži SMS", "Reconnect SMS")}
+        </button>
+      )}
+      {(v.pushLost || (v.pushOn && !v.connected)) && (
         <button
           onClick={() =>
             window.BankInbox?.settingsChannel?.("push", l("sr", "en"))
@@ -499,6 +504,8 @@ function Profile() {
   const entries = [
     ["setup", "Vođeno podešavanje", "Guided setup"],
     ["accounts", "Računi i gotovina", "Accounts and cash"],
+    ["newAccount", "Dodaj račun", "Add account"],
+    ["details", "Trenutno stanje", "Current balance"],
     ["cards", "Kartice", "Cards"],
     [
       "inbox",
@@ -508,9 +515,12 @@ function Profile() {
     ["statements", "Uvoz izvoda", "Import statements"],
     [
       "settings",
-      "Podešavanja · PIN, kopije, jezik, tema i valuta",
-      "Settings · PIN, backups, language, theme and currency",
+      "Podešavanja · jezik, tema i valuta",
+      "Settings · language, theme and currency",
     ],
+    ["rates", "Istorijski kursevi", "Historical rates"],
+    ["protection", "PIN, biometrija i zaključavanje", "PIN, biometrics and lock"],
+    ["backup", "Kopije, vraćanje i izvoz", "Backup, restore and export"],
     ["budgets", "Budžeti", "Budgets"],
     ["goals", "Ciljevi", "Goals"],
     ["rules", "Ponavljajuće transakcije", "Schedules"],
@@ -523,14 +533,12 @@ function Profile() {
       {[
         [
           l("Moje finansije", "My finances"),
-          ["accounts", "cards", "categories", "portfolio"],
+          ["accounts", "newAccount", "details", "cards", "categories", "rates"],
         ],
         [l("Planiranje", "Planning"), ["budgets", "goals", "rules"]],
         [l("Automatizacija", "Automation"), ["inbox", "statements"]],
-        [
-          l("Bezbednost, podaci i izgled", "Security, data and appearance"),
-          ["settings"],
-        ],
+        [l("Zaštita i podaci", "Security and data"), ["protection", "backup"]],
+        [l("Izgled i personalizacija", "Appearance and preferences"), ["settings"]],
         [l("Pomoć", "Help"), ["setup"]],
       ].map(([title, keys]) => (
         <section key={String(title)}>
@@ -542,8 +550,12 @@ function Profile() {
                 (
                   {
                     accounts: Landmark,
+                    newAccount: Landmark,
+                    details: Wallet,
                     cards: CreditCard,
-                    settings: ShieldCheck,
+                    protection: ShieldCheck,
+                    backup: FileText,
+                    rates: Wallet,
                     goals: PiggyBank,
                     rules: CalendarDays,
                     statements: FileText,
@@ -554,7 +566,8 @@ function Profile() {
                   className="route"
                   data-page={k}
                   key={k}
-                  onClick={() => go(k)}
+                  onClick={() => ["rates", "protection", "backup", "settings"].includes(k)
+                    ? go("settings", { focus: k }) : go(k)}
                 >
                   <Icon size={19} />
                   {l(s, e)} <span>›</span>
@@ -567,12 +580,26 @@ function Profile() {
               <Channel />
             </details>
           )}
-          {keys.includes("settings") && (
+          {keys.includes("protection") && (
             <>
+              {window.MonetraNative?.isPlay?.() && window.MonetraNative?.requestLocalReset && (
+                <button type="button" className="route" data-reset-local=""
+                  aria-label={l("Počni od nule", "Start over")}
+                  onClick={() => window.MonetraNative?.requestLocalReset?.(s.lang)}>
+                  <Wallet size={19} />
+                  {l("Počni od nule", "Start over")} <span aria-hidden="true">›</span>
+                </button>
+              )}
               <details>
                 <summary>
                   {l("Bezbednost i privatnost", "Security and privacy")}
                 </summary>
+                <NoticePrivacy />
+                {window.BankInbox?.notificationSettings && (
+                  <button className="route" onClick={() => window.BankInbox?.notificationSettings?.(s.lang)}>
+                    {l("Android · grupe obaveštenja", "Android notification channels")}
+                  </button>
+                )}
                 {window.MonetraNative?.screenshotMode && (
                   <button
                     type="button"
@@ -587,6 +614,16 @@ function Profile() {
                     )}
                   </button>
                 )}
+                {window.MonetraNative?.sessionCapture && (
+                  <>
+                    <button type="button" className="route" onClick={() => window.MonetraNative?.sessionCapture?.(s.lang)}>
+                      {l("Dozvoli snimke do zaključavanja", "Allow screenshots until lock")}
+                    </button>
+                    <button type="button" className="route" onClick={() => window.MonetraNative?.protect?.()}>
+                      {l("Blokiraj snimke odmah", "Block screenshots now")}
+                    </button>
+                  </>
+                )}
                 <label className="widgetChoice">
                   <input
                     type="checkbox"
@@ -598,6 +635,10 @@ function Profile() {
                   {l("Sakrij iznose pri pokretanju", "Hide amounts on startup")}
                 </label>
               </details>
+            </>
+          )}
+          {keys.includes("settings") && (
+            <>
               <label className="widgetChoice">
                 <input
                   type="checkbox"
@@ -638,11 +679,11 @@ function Profile() {
           {keys.includes("setup") && (
             <>
               <UserGuide />
+              <Support />
               <details>
                 <summary>{l("O aplikaciji", "About")}</summary>
                 <small>
-                  {window.MonetraNative?.buildInfo?.().split(" · ")[0] ||
-                    "Monetra · Web"}
+                  {buildLabel()}
                 </small>
                 <details>
                   <summary>{l("Dijagnostika", "Diagnostics")}</summary>
@@ -650,13 +691,7 @@ function Profile() {
                   <button
                     onClick={async () => {
                       try {
-                        await navigator.clipboard.writeText(
-                          JSON.stringify({
-                            build: window.MonetraNative?.buildInfo?.(),
-                            connected: status().connected,
-                            queueError: status().error,
-                          }),
-                        );
+                        await navigator.clipboard.writeText(diagnosticText());
                         alert(l("Kopirano", "Copied"));
                       } catch {
                         alert(
@@ -735,11 +770,7 @@ function Home() {
           <button
             onClick={() => {
               localStorage.offered = "1";
-              go("settings");
-              setTimeout(
-                () => document.querySelector("[name=pin]")?.scrollIntoView(),
-                150,
-              );
+              go("settings", { focus: "protection" });
             }}
           >
             {l("PIN i biometrija", "PIN and biometrics")}
@@ -909,7 +940,7 @@ function Home() {
                         />
                       )}
                       {(alert || pending) && difference !== undefined && (
-                        <strong className="out">
+                        <strong className={pending ? "reviewBalance" : "out"}>
                           {pending
                             ? l(
                                 "Razlika pre potvrde",
@@ -919,30 +950,9 @@ function Home() {
                           : {money(difference, a.currency)}
                         </strong>
                       )}
-                      {d.inbox?.events.some(
-                        (e) =>
-                          e.account === a.id &&
-                          e.available &&
-                          ["review", "unknown", "duplicate"].includes(e.state),
-                      ) && (
-                        <small>
-                          {l(
-                            "Novi saldo čeka potvrdu transakcije",
-                            "New balance awaiting transaction review",
-                          )}
-                        </small>
-                      )}
-                      <small>
+                      <small className={pending ? "reviewBalance" : undefined}>
                         {stamp
-                          ? new Date(stamp).toLocaleString(
-                              l("sr-Latn-RS", "en"),
-                              {
-                                day: "numeric",
-                                month: "short",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              },
-                            ) +
+                          ? shortTime(stamp, l) +
                             " · " +
                             (pending
                               ? l("Čeka potvrdu", "Awaiting confirmation")
@@ -950,7 +960,7 @@ function Home() {
                                 ? l("Proveri", "Review")
                                 : difference
                                   ? l("Pregledano", "Reviewed")
-                                  : "✓")
+                                  : l("Usklađeno ✓", "Matched ✓"))
                           : l("Ručno evidentiranje", "Manual")}
                         {!included(a) && l(" · van zbira", " · excluded")}
                       </small>
@@ -1067,6 +1077,7 @@ function Home() {
 }
 function Detail({ id }: { id: string }) {
   const { d, m, save, money, l, go } = useApp();
+  const [limit, more] = useState(30);
   const list = overview(d),
     x = list.find((x) => x.a.id === id) || list[0];
   if (!x) return <Accounts create />;
@@ -1078,6 +1089,15 @@ function Detail({ id }: { id: string }) {
   const monthly = rows({ ...d, transactions: ts }, m).filter(
     (t) => t.date <= today(),
   );
+  const newest = latestCheck(a);
+  const checkLabel = {
+    check: l("Provera", "Check"),
+    adjust: l("Korekcija", "Adjustment"),
+    reverted: l("Poništena korekcija", "Reversed adjustment"),
+    later: l("Privremena razlika", "Temporary difference"),
+    dismiss: l("Odbačeno", "Dismissed"),
+    link: l("Povezano", "Linked"),
+  };
   const points = balanceHistory(d, a),
     values = points.map((p) => p.balance),
     min = Math.min(...values),
@@ -1187,12 +1207,7 @@ function Detail({ id }: { id: string }) {
         <h2>{l("Provera stanja", "Balance check")}</h2>
         <small>
           {stamp
-            ? new Date(stamp).toLocaleString(l("sr-Latn-RS", "en"), {
-                day: "numeric",
-                month: "short",
-                hour: "2-digit",
-                minute: "2-digit",
-              })
+            ? shortTime(stamp, l)
             : "—"}
         </small>
         <Line a={l("Prijavljeno stanje", "Reported")} b={show(bank)} />
@@ -1294,11 +1309,23 @@ function Detail({ id }: { id: string }) {
         )}
         <details>
           <summary>{l("Istorija provera", "Check history")}</summary>
-          {a.checks?.map((c) => (
-            <p key={c.id}>
-              {c.date} · {c.action} · {show(c.ledger)} → {show(c.bank)} ·{" "}
-              {c.reason} {ts.find((t) => t.id === c.transaction)?.description}
-            </p>
+          {a.checks?.slice().reverse().map((c) => (
+            <div key={c.id}>
+              <p>
+                {shortTime(c.at, l)} · {checkLabel[c.action]} · {show(c.ledger)} → {show(c.bank)}
+                {c.reason && " · " + c.reason} {ts.find((t) => t.id === c.transaction)?.description}
+                {c.revertedAt && <small>{l("Poništeno", "Reversed")} · {shortTime(c.revertedAt, l)}</small>}
+              </p>
+              {c.action === "adjust" && c.id === newest?.id && (
+                <button type="button" onClick={() => {
+                  const after = show(balance - (c.bank - c.ledger));
+                  if (confirm(l(
+                    "Poništiti poslednju korekciju? Stanje će biti " + after + ". Transakcije ostaju sačuvane.",
+                    "Undo the last adjustment? Balance will be " + after + ". Transactions are kept.",
+                  ))) void save((data) => undoCorrection(data, a.id, c.id));
+                }}>{l("Poništi korekciju", "Undo adjustment")}</button>
+              )}
+            </div>
           ))}
           {d.inbox?.events
             .filter((e) => e.account === a.id && e.available)
@@ -1338,7 +1365,8 @@ function Detail({ id }: { id: string }) {
             <Line key={p.date} a={p.date} b={show(p.balance)} />
           ))}
         </details>
-        <Transactions list={ts} />
+        <Transactions list={ts.slice(0, limit)} />
+        {ts.length > limit && <button onClick={() => more(limit + 30)}>{l("Još", "More")}</button>}
       </section>
     </>
   );
@@ -1363,7 +1391,10 @@ function Analysis() {
       </select>
     </label>
   );
-  const transactions = d.transactions.filter(
+  const data = useMemo(() => {
+    if (!Object.values(f).some(Boolean)) return d;
+    const source = f.source ? sourceIndex(d) : null;
+    const transactions = d.transactions.filter(
     (t) =>
       (!f.member || owner(d, t) === f.member) &&
       (!f.account || t.account === f.account || t.transfer?.to === f.account) &&
@@ -1377,9 +1408,10 @@ function Analysis() {
       (!f.type || t.type === f.type) &&
       (!f.currency || t.currency === f.currency) &&
       (!f.category || t.category === f.category) &&
-      (!f.source || source(d, t) === f.source),
-  );
-  const data = { ...d, transactions };
+      (!source || source(t) === f.source),
+    );
+    return { ...d, transactions };
+  }, [d, f]);
   return (
     <>
       <section>
@@ -1458,6 +1490,7 @@ function Analysis() {
       ) : null}
       <Context.Provider value={{ ...ctx, d: data }}>
         <MonthlyReview filtered={Object.values(f).some(Boolean)} />
+        {data === d && <CashTrend />}
         <Insights />
         <Dashboard analytics />
       </Context.Provider>

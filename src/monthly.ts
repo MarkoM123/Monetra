@@ -1,10 +1,10 @@
+import { merchantKey } from "./serbian";
 import {
   aggregate,
   at,
   convert,
   days,
   period,
-  rows,
   shift,
   spent,
   sum,
@@ -17,8 +17,16 @@ export function monthly(d: Data, selected: string, now = today()) {
   const s = d.settings,
     current = period(now, s.first);
   const m = selected >= current ? shift(current, -1) : selected;
-  const entries = rows(d, m),
-    prior = rows(d, shift(m, -1)),
+  const buckets = new Map<string, Data["transactions"]>();
+  const startMonth = shift(m, -5);
+  for (const t of d.transactions) {
+    const key = period(t.date, s.first);
+    if (key < startMonth || key > m) continue;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key)!.push(t);
+  }
+  const entries = buckets.get(m) || [],
+    prior = buckets.get(shift(m, -1)) || [],
     categories = aggregate(d, entries);
   const previous = aggregate(d, prior);
   const changes = categories
@@ -45,6 +53,31 @@ export function monthly(d: Data, selected: string, now = today()) {
     .filter((t) => t.type === "out")
     .map((t) => ({ t, value: convert(s, t) }))
     .sort((a, b) => b.value - a.value);
+  const labels = new Map<string, {name:string; value:number; count:number}>();
+  const weekends = new Set<number>();
+  const activeDays = new Set<string>();
+  let weekendTotal = 0;
+  for (const {t, value} of costs) {
+    activeDays.add(t.date);
+    const weekday = new Date(t.date).getUTCDay();
+    if (weekday === 0 || weekday === 6) {
+      weekends.add(Date.parse(t.date) - (weekday === 0 ? 86400000 : 0));
+      weekendTotal = sum([weekendTotal, value]);
+    }
+    const key = merchantKey(t.description);
+    if (!key) continue;
+    const row = labels.get(key) || {name:t.description, value:0, count:0};
+    row.value = sum([row.value, value]);
+    row.count++;
+    labels.set(key, row);
+  }
+  const [first, second] = Array.from(labels.values()).sort((a,b) => b.value - a.value);
+  const expense = sum(costs.map((x) => x.value));
+  const regular = Number.isFinite(expense) && activeDays.size >= 6;
+  const topLabel = regular && first && second && first.count >= 2 && first.value > second.value
+    ? first : null;
+  const weekendShare = regular && weekends.size >= 2 && weekendTotal > expense / 2
+    ? 100 * weekendTotal / expense : null;
   const budgets = d.budgets
     .filter((b) => b.month === m)
     .map((b) => ({
@@ -53,7 +86,7 @@ export function monthly(d: Data, selected: string, now = today()) {
     }));
   const history = Array.from({ length: 6 }, (_, i) => shift(m, i - 5))
     .map((month) => {
-      const list = rows(d, month).filter((t) => t.type !== "move");
+      const list = (buckets.get(month) || []).filter((t) => t.type !== "move");
       return { month, count: list.length, ...totals(s, list) };
     })
     .filter((x) => x.count);
@@ -73,11 +106,13 @@ export function monthly(d: Data, selected: string, now = today()) {
     m,
     history,
     cumulative,
+    topLabel,
+    weekendShare,
     changes,
     top: categories[0],
     largest: costs[0],
     budgets,
-    previous: previous.length ? totals(s, prior) : null,
+    previous: prior.some((t) => t.type !== "move") ? totals(s, prior) : null,
     count: entries.filter((x) => x.type !== "move").length,
     ...totals(s, entries),
   };

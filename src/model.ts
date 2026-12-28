@@ -67,7 +67,8 @@ const account = z.strictObject({
         date,
         bank: z.int(),
         ledger: z.int(),
-        action: z.enum(["check", "adjust", "dismiss", "later", "link"]),
+        action: z.enum(["check", "adjust", "dismiss", "later", "link", "reverted"]),
+        revertedAt: z.int().optional(),
         reason: note,
         event: z.string().optional(),
         transaction: id.optional(),
@@ -188,13 +189,20 @@ export const sections = [
   "subscriptions",
   "portfolio",
 ] as const;
+export const purposes = ["food", "home", "bills", "travel", "kids", "other"] as const;
+const purpose = z.enum(purposes);
+const sharedExpense = z.strictObject({ id, date, purpose, amount });
 const contribution = z.strictObject({
+  items: z.array(sharedExpense).max(32).optional(),
   id,
   name,
   revision: z.int().positive(),
   income: z.int().nonnegative(),
   expense: z.int().nonnegative(),
-});
+}).refine((p) => !p.items || (
+  new Set(p.items.map((i) => i.id)).size === p.items.length &&
+  p.items.reduce((n, i) => n + i.amount, 0) <= p.expense
+));
 export const familyPacket = z
   .strictObject({
     format: z.literal("monetra-household-1"),
@@ -217,6 +225,10 @@ const settings = z.strictObject({
       self: id,
       revision: z.int().nonnegative(),
       reports: z.array(familyPacket).max(120),
+      // Only local state links an opaque public item ID to a ledger entry.
+      picks: z.array(z.strictObject({ id, tx: id, purpose, month })).max(3840)
+        .refine((p) => new Set(p.map((x) => x.tx)).size === p.length &&
+          new Set(p.map((x) => x.id)).size === p.length).optional(),
     })
     .optional(),
   members: z.array(z.strictObject({ id, name })).max(40).optional(),

@@ -203,11 +203,82 @@ public final class MainActivity extends Activity {
         }
     @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);}
     private final android.os.Handler captureTimer=new android.os.Handler(android.os.Looper.getMainLooper());
-    private volatile boolean resumed;
-    private final Runnable protectScreen=()->getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    private volatile boolean resumed, focused;
+    private String authNonce;
+    private android.app.AlertDialog resetDialog;
+
+    private void cancelReset() {
+        if (resetDialog != null) resetDialog.dismiss();
+        resetDialog = null;
+    }
+
+    // Only the native dialog can perform a reset. The bridge cannot supply
+    // the confirmation text or accept on behalf of a person.
+    private void askForLocalReset(boolean sr) {
+        if (!resumed || !focused || isFinishing() || isDestroyed() || auth != null ||
+                resetDialog != null || !Distribution.isPlay() ||
+                !"rs.monetra.personal".equals(getPackageName()) ||
+                getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) return;
+        protectScreen.run();
+        final android.widget.EditText word = new android.widget.EditText(this);
+        word.setSingleLine(true);
+        word.setHint("RESET");
+        word.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        word.setSaveEnabled(false);
+        word.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+            .setTitle(sr ? "Počni od nule?" : "Start over?")
+            .setMessage(sr ?
+                "Trajno brišeš sve podatke Monetre na ovom telefonu, uključujući račune, kartice, promet, PIN, podešavanja i lokalne kopije. Spoljni izvozi, deljena fascikla i drugi telefoni ostaju netaknuti. Aplikacija će se zatvoriti. Otvori je ponovo za početno podešavanje. Za brisanje unesi RESET." :
+                "Permanently delete all Monetra data on this phone, including accounts, cards, activity, PIN, preferences and local backups. External exports, the shared folder and other phones are unaffected. Reopen Monetra after it closes to start setup. Type RESET to erase.")
+            .setView(word)
+            .setNegativeButton(sr ? "Otkaži" : "Cancel", null)
+            .setPositiveButton(sr ? "Obriši podatke" : "Erase data", null)
+            .create();
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(d -> { if (resetDialog == dialog) resetDialog = null; });
+        resetDialog = dialog;
+        dialog.show();
+        android.widget.Button erase = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+        erase.setFilterTouchesWhenObscured(true);
+        erase.setEnabled(false);
+        word.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            public void afterTextChanged(android.text.Editable s) { erase.setEnabled("RESET".contentEquals(s)); }
+        });
+        erase.setOnClickListener(v -> {
+            if (!resumed || resetDialog != dialog || !dialog.isShowing() || !word.hasWindowFocus() ||
+                    !"RESET".contentEquals(word.getText()) || auth != null ||
+                    getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) return;
+            erase.setEnabled(false);
+            try {
+                if (getSystemService(android.app.ActivityManager.class).clearApplicationUserData()) return;
+            } catch (RuntimeException denied) { /* Leave the existing ledger untouched. */ }
+            dialog.dismiss();
+            Toast.makeText(this, sr ? "Brisanje nije pokrenuto. Proveri Android podešavanja." :
+                "Reset could not start. Check Android settings.", Toast.LENGTH_LONG).show();
+        });
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        focused=hasFocus;
+        if(hasFocus && resumed && web!=null && !isDestroyed())
+            web.evaluateJavascript("window.dispatchEvent(new Event('monetra-ready'))",null);
+    }
+    private boolean captureUntilLock;
+    private int captureEpoch;
+    private final Runnable protectScreen=()->{
+        captureEpoch++;
+        captureUntilLock=false;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    };
     private android.os.CancellationSignal auth;
     private final android.content.BroadcastReceiver screenOff=new android.content.BroadcastReceiver(){
         @Override public void onReceive(android.content.Context c,Intent i){
+            cancelReset();
             if(auth!=null)auth.cancel();
             protectScreen.run();
             web.evaluateJavascript("window.dispatchEvent(new Event('monetra-lock'))",null);
@@ -217,7 +288,26 @@ public final class MainActivity extends Activity {
         if(!isDestroyed())web.evaluateJavascript("window.monetraAuth?.('"+nonce+"',"+(ok&&resumed)+")",null);
     }
     public final class Documents {
-        @JavascriptInterface public void protect(){runOnUiThread(protectScreen);}
+        @JavascriptInterface public void protect(){runOnUiThread(()->{cancelReset();protectScreen.run();});}
+        @JavascriptInterface public void requestLocalReset(String lang) {
+            runOnUiThread(() -> {
+                if (!resumed || !focused || isDestroyed() || isFinishing()) return;
+                web.evaluateJavascript("!!document.querySelector('[data-ledger]:not([inert]):not([hidden]) .profileMenu [data-reset-local]')",
+                    allowed -> { if ("true".equals(allowed)) askForLocalReset("sr".equals(lang)); });
+            });
+        }
+        @JavascriptInterface public boolean canPrompt(){
+            return resumed && focused && !getSystemService(android.app.KeyguardManager.class).isDeviceLocked();
+        }
+        @JavascriptInterface public void cancelAuthentication(String nonce){
+            runOnUiThread(()->{
+                if(auth!=null && authNonce!=null && authNonce.equals(nonce)){
+                    android.os.CancellationSignal old=auth;
+                    auth=null; authNonce=null;
+                    old.cancel();
+                }
+            });
+        }
         @JavascriptInterface public boolean available(){
             if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30)return false;
             try{return getSystemService(android.hardware.biometrics.BiometricManager.class).canAuthenticate(15)==0;}
@@ -226,17 +316,22 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void authenticate(String nonce,boolean enroll,boolean credential,String lang){
             if(nonce==null||!nonce.matches("[a-f0-9]{32}"))return;
             runOnUiThread(()->{
-                if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30||!resumed||auth!=null){result(nonce,false);return;}
+                if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30||!canPrompt()||auth!=null){result(nonce,false);return;}
                 try{
                     boolean sr="sr".equals(lang);
+                    authNonce=nonce;
                     android.hardware.biometrics.BiometricPrompt.Builder builder=new android.hardware.biometrics.BiometricPrompt.Builder(MainActivity.this)
-                        .setTitle("Monetra").setAllowedAuthenticators(credential?android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL:android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);
-                    if(!credential)builder.setNegativeButton(sr?"Otkaži":"Cancel",getMainExecutor(),(d,i)->{auth=null;result(nonce,false);});
+                        .setTitle("Monetra")
+                        .setSubtitle(enroll?(sr?"Uključi biometriju":"Enable biometrics"):(sr?"Otključaj aplikaciju":"Unlock app"))
+                        .setConfirmationRequired(enroll || credential)
+                        .setAllowedAuthenticators(credential?android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL:android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG);
+                    if(!credential)builder.setNegativeButton(sr?"Otkaži":"Cancel",getMainExecutor(),(d,i)->{if(nonce.equals(authNonce)){auth=null;authNonce=null;result(nonce,false);}});
                     android.hardware.biometrics.BiometricPrompt prompt=builder.build();
                     android.hardware.biometrics.BiometricPrompt.AuthenticationCallback cb=new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
-                        @Override public void onAuthenticationError(int code,CharSequence msg){auth=null;result(nonce,false);}
+                        @Override public void onAuthenticationError(int code,CharSequence msg){if(nonce.equals(authNonce)){auth=null;authNonce=null;result(nonce,false);}}
                         @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult r){
-                            auth=null;
+                            if(!nonce.equals(authNonce))return;
+                            auth=null; authNonce=null;
                             try{
                                 if(!credential)r.getCryptoObject().getCipher().doFinal(nonce.getBytes(StandardCharsets.UTF_8));
                                 result(nonce,true);
@@ -259,28 +354,42 @@ public final class MainActivity extends Activity {
                     javax.crypto.Cipher cipher=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
                     cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,store.getKey(alias,null));
                     prompt.authenticate(new android.hardware.biometrics.BiometricPrompt.CryptoObject(cipher),auth,getMainExecutor(),cb);
-                }catch(Exception ignored){auth=null;result(nonce,false);}
+                }catch(Exception ignored){if(nonce.equals(authNonce)){auth=null;authNonce=null;result(nonce,false);}}
             });
         }
 
-        @JavascriptInterface public void screenshotMode(String lang){
+        @JavascriptInterface public void resumeCapture(){
+            runOnUiThread(()->{
+                if(captureUntilLock && resumed && !isFinishing() && !isDestroyed() &&
+                    !getSystemService(android.app.KeyguardManager.class).isDeviceLocked())
+                    getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            });
+        }
+        @JavascriptInterface public void screenshotMode(String lang){askCapture(lang,false);}
+        @JavascriptInterface public void sessionCapture(String lang){askCapture(lang,true);}
+        private void askCapture(String lang,boolean session){
             runOnUiThread(()->{
                 if(!resumed || isFinishing() || isDestroyed())return;
                 boolean sr="sr".equals(lang);
+                final int epoch=captureEpoch;
                 boolean secure=(getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0;
-                if(!secure){
+                if(!secure && captureUntilLock==session){
                     captureTimer.removeCallbacks(protectScreen);protectScreen.run();
                     Toast.makeText(MainActivity.this,sr?"Zaštita uključena":"Screen protected",Toast.LENGTH_SHORT).show();return;
                 }
                 new android.app.AlertDialog.Builder(MainActivity.this)
-                    .setTitle(sr?"Dozvoli snimke na 5 minuta?":"Allow screenshots for 5 minutes?")
-                    .setMessage(sr?"Snimci i deljenje ekrana mogu otkriti finansijske podatke. Zaštita se vraća kada napustiš aplikaciju ili posle 5 minuta. Ponovi ovu radnju da je odmah vratiš.":"Screenshots and sharing may expose financial data. Protection returns on leaving the app or after 5 minutes. Tap again to restore it immediately.")
+                    .setTitle(session?(sr?"Dozvoli do zaključavanja?":"Allow until lock?"):
+                        (sr?"Dozvoli snimke na 5 minuta?":"Allow screenshots for 5 minutes?"))
+                    .setMessage(session?(sr?"Snimanje i deljenje ekrana mogu otkriti finansijske podatke. Dozvola traje do zaključavanja Monetre ili telefona, ručnog isključivanja ili restarta aplikacije.":"Screen capture may expose financial data. Access ends on app or phone lock, manual cancellation or restart."):
+                        sr?"Snimci i deljenje ekrana mogu otkriti finansijske podatke. Zaštita se vraća kada napustiš aplikaciju ili posle 5 minuta. Ponovi ovu radnju da je odmah vratiš.":"Screenshots and sharing may expose financial data. Protection returns on leaving the app or after 5 minutes. Tap again to restore it immediately.")
                     .setNegativeButton(android.R.string.cancel,null)
                     .setPositiveButton(sr?"Dozvoli":"Allow",(dialog,which)->{
-                        if(!resumed || isFinishing() || isDestroyed())return;
+                        if(!resumed || isFinishing() || isDestroyed() || epoch!=captureEpoch ||
+                            getSystemService(android.app.KeyguardManager.class).isDeviceLocked())return;
                         captureTimer.removeCallbacks(protectScreen);
+                        captureUntilLock=session;
                         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-                        captureTimer.postDelayed(protectScreen,300000L);
+                        if(!session)captureTimer.postDelayed(protectScreen,300000L);
                         Toast.makeText(MainActivity.this,sr?"Snimci su omogućeni":"Screenshots enabled",Toast.LENGTH_SHORT).show();
                     }).show();
             });
@@ -354,7 +463,10 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume(){super.onResume(); resumed=true; if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('monetra-resume'))",null); Distribution.resume(this);}
     @Override protected void onPause() {
-        resumed=false; captureTimer.removeCallbacks(protectScreen); protectScreen.run();
+        cancelReset();
+        resumed=false; captureEpoch++; captureTimer.removeCallbacks(protectScreen);
+        // Never allow a snapshot in Recents. Only a still-unlocked session can resume capture.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('monetra-background'))", null);
         super.onPause();
     }
@@ -369,6 +481,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         try{unregisterReceiver(screenOff);}catch(IllegalArgumentException ignored){}
         if(auth!=null)auth.cancel();
+        captureTimer.removeCallbacks(protectScreen);
         familyWorker.shutdownNow();
         web.destroy();
         super.onDestroy();

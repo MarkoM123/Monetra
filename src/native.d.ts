@@ -2,13 +2,18 @@ interface Window {
   Capacitor?: { isNativePlatform?: () => boolean };
   MonetraNative?: {
     protect?(): void;
+    requestLocalReset?(lang: string): void;
     available?(): boolean;
+    canPrompt?(): boolean;
+    cancelAuthentication?(nonce: string): void;
     authenticate?(
       nonce: string,
       enroll: boolean,
       credential: boolean,
       lang: string,
     ): void;
+    sessionCapture?(lang: string): void;
+    resumeCapture?(): void;
     screenshotMode?(lang: string): void;
     buildInfo?(): string;
     print(): void;
@@ -19,6 +24,8 @@ interface Window {
 }
 interface Window {
   BankInbox?: {
+    previewMode?(): string;
+    setPreviewMode?(mode: string, lang: string): void;
     localNotice?(channel: string, key: string, lang: string): void;
     notificationSettings?(lang: string): void;
     testNotification?(lang: string): void;

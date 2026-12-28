@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Trash2, CheckCheck } from "lucide-react";
-import { useApp, Transactions } from "./ui";
+import { relativeDay, useApp, Transactions } from "./ui";
 import type { notices } from "./experience";
 export function Center({
   items,
@@ -19,7 +19,7 @@ export function Center({
   const list = items.filter((x) => !group || x.group === group);
   const day = (n: number) =>
     n
-      ? new Date(n).toLocaleDateString(l("sr-Latn-RS", "en"), {
+      ? relativeDay(n, l) || new Date(n).toLocaleDateString(l("sr-Latn-RS", "en"), {
           day: "numeric",
           month: "long",
           year: "numeric",
@@ -70,7 +70,11 @@ export function Center({
               {x.tx ? (
                 <Transactions list={[x.tx]} />
               ) : (
-                <button onClick={() => go(x.target, { account: x.account })}>
+                <button
+                  onClick={() =>
+                    go(x.target, { account: x.account, receipt: x.receipt, focus: x.focus })
+                  }
+                >
                   {x.title}{" "}
                   {x.value !== undefined && x.currency
                     ? money(x.value, x.currency)
@@ -100,8 +104,8 @@ export function Center({
       )}
       <label>
         {l(
-          "Istorija transakcija u zvonu (dani)",
-          "Activity history in bell (days)",
+          "Istorija prometa i sistema (dani)",
+          "Activity and service history (days)",
         )}
         <select
           defaultValue={localStorage.noticeDays || 30}

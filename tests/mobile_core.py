@@ -9,7 +9,8 @@ with sync_playwright() as p:
     t.on('dialog',lambda x:(errors.append(x.message),x.dismiss()))
     t.add_init_script("""{
       const s={play:true,sms:'direct',apps:[],days:7,on:false,connected:true,granted:false,notifications:true};
-      window.MonetraNative={isPlay:()=>true,privacy:()=>{}};
+      window.MonetraNative={isPlay:()=>true,privacy:()=>{},
+        requestLocalReset:(lang)=>document.documentElement.dataset.resetRequested=lang};
       Object.assign(s,JSON.parse(sessionStorage.nativeState||'{}'))
       window.FamilyFolder={
         choose:()=>window.familyReply("choose","ok"),
@@ -19,9 +20,12 @@ with sync_playwright() as p:
           window.familyReply(id,body?"ok":"[]")
         }
       }
+      window.serviceState=s;
       window.events=[];
       window.BankInbox={
         status:()=>JSON.stringify(s),
+        previewMode:()=>s.preview||'private',
+        setPreviewMode:(v)=>{s.preview=v},
         apps:()=>JSON.stringify({'rs.yettelbank.app':'Yettel Bank'}),
         settingsChannel:(c)=>{s[c+'Granted']=true;s[c+'Consented']=true;s.granted=true},
         configurePlay:(sms,push,names)=>{s.apps=JSON.parse(names);s.smsOn=sms;s.pushOn=push;s.on=sms||push;return true},
@@ -62,7 +66,7 @@ with sync_playwright() as p:
     t.fill('[name=cardName]','Moja Visa')
     t.fill('[name=bank]','Demo')
     t.fill('[name=last]','1234')
-    t.select_option('[name=account]',label='Prva · checking')
+    t.select_option('[name=account]',label='Prva · Tekući')
     t.get_by_text('Dodaj karticu',exact=True).click()
     expect(t.get_by_text('Moja Visa',exact=False).first).to_be_visible()
     step()
@@ -79,6 +83,9 @@ with sync_playwright() as p:
     t.get_by_role('button',name='Saglasnost i pristup obaveštenjima').click()
     t.get_by_role('button',name='Uključi push',exact=True).click()
     t.locator('[data-panel=alerts]').click()
+    expect(t.locator('[name=noticePrivacy]:visible')).to_have_value("private")
+    t.locator('[name=noticePrivacy]:visible').select_option("kind")
+    assert t.evaluate("window.BankInbox.previewMode()")=="kind"
     t.get_by_text("Uključi ili ažuriraj upozorenja").click()
     t.locator('[data-panel=links]').click()
     expect(t.locator("select[name=source]")).to_be_visible()
@@ -100,6 +107,40 @@ with sync_playwright() as p:
     expect(t.locator('.hero h1')).to_contain_text('385.000')
     expect(t.locator('.acct').filter(has_text='Prva')).to_contain_text('Moja Visa')
     t.screenshot(path=str(pathlib.Path(os.environ['PREVIEW_DIR'])/'07-setup-home.png'))
+    # A single expense must be visible without horizontal scrolling, even late in the month.
+    t.locator('.fab').click()
+    t.locator('[data-add=out]').click()
+    t.fill('dialog [name=amount]','600')
+    t.locator('dialog [name=account]').select_option(label='Novčanik')
+    t.locator('footer .primary').click()
+    expect(t.locator('.hero h1')).to_contain_text('384.400')
+    t.locator('nav button').nth(3).click()
+    one=t.locator('.dayplot button[aria-label*="600"]')
+    expect(one).to_have_count(1)
+    expect(t.get_by_text("Još nema dovoljno podataka",exact=False)).to_be_visible()
+    assert one.evaluate("""el=>{
+        const bar=el.getBoundingClientRect(), chart=el.parentElement.getBoundingClientRect()
+        return bar.left>=chart.left-1 && bar.right<=chart.right+1
+    }""")
+    one.click()
+    expect(one.locator("small")).not_to_be_empty()
+    expect(t.locator("section").filter(has=t.locator(".dayplot")).last).not_to_contain_text("Najveći trošak")
+    shot('16-single-expense')
+    t.locator('nav button').first.click()
+    t.get_by_role('button',name="Poništi izmenu").click()
+    expect(t.locator('.hero h1')).to_contain_text('385.000')
+    t.locator('.fab').click()
+    t.locator('[data-add=out]').click()
+    t.fill('dialog [name=amount]','600')
+    t.locator('dialog [name=account]').select_option(label='Novčanik')
+    t.locator('dialog summary').filter(has_text="Više opcija").click()
+    t.get_by_label("Podeli trošak").check()
+    t.locator('dialog [name=partCategory]').select_option(index=2)
+    t.fill('dialog [name=partAmount]','150')
+    t.locator('footer .primary').click()
+    expect(t.locator('.hero h1')).to_contain_text('384.400')
+    t.get_by_role('button',name="Poništi izmenu").click()
+    expect(t.locator('.hero h1')).to_contain_text('385.000')
     t.locator('.acct').filter(has_text='Novčanik').locator('button').first.click()
     t.get_by_text('+ Trošak',exact=True).click()
     t.fill('dialog [name=amount]','500')
@@ -109,8 +150,10 @@ with sync_playwright() as p:
     expect(t.locator('.hero h1')).to_contain_text('384.500')
     t.locator('[aria-label="Sakrij iznose"]').click()
     expect(t.locator(".hero h1")).to_contain_text("••••")
-    t.locator('[aria-label="Prikaži iznose"]').click()
     t.locator('[aria-label="Obaveštenja"]').click()
+    expect(t.get_by_text("Obaveštenja su skrivena",exact=True)).to_be_visible()
+    expect(t.locator(".news")).to_have_count(0)
+    t.locator('[aria-label="Prikaži iznose"]').click()
     expect(t.locator(".news .item")).to_have_count(1)
     t.get_by_text("Označi sve kao pročitano").click()
     expect(t.locator('.news[data-new=true]')).to_have_count(0)
@@ -119,6 +162,16 @@ with sync_playwright() as p:
     t.reload()
     expect(t.locator("h2").filter(has_text="Obaveštenja")).to_be_visible()
     expect(t.locator(".news .item")).to_have_count(0)
+    # A real outage must survive reload, and only a new interruption adds a second record.
+    t.evaluate("window.serviceState.connected=false")
+    expect(t.locator('[data-health]')).to_have_attribute("data-health", "partial", timeout=9000)
+    t.locator('[aria-label="Obaveštenja"]').click()
+    outage=t.locator(".news").filter(has_text="Prekinuta veza sa bankarskim obaveštenjima")
+    expect(outage).to_have_count(1)
+    t.evaluate("window.serviceState.connected=true")
+    expect(outage).to_contain_text("Završeno",timeout=8000)
+    t.reload()
+    expect(t.locator(".news").filter(has_text="Završeno")).to_have_count(1)
     t.locator('nav button').first.click()
     expect(t.locator('.hero h1')).to_contain_text('384.500')
     t.locator("nav .fab").click()
@@ -148,6 +201,10 @@ with sync_playwright() as p:
     expect(t.locator('.notice').filter(has_text='Za potvrdu')).to_have_count(1)
     expect(t.locator('.hero h1')).to_contain_text('378.500')
     expect(t.locator('.dailySpend summary')).to_contain_text('6.500')
+    reconciled=t.locator('.acct').filter(has_text='Prva')
+    expect(reconciled).not_to_contain_text('Novi saldo čeka potvrdu')
+    expect(reconciled).to_contain_text('Usklađeno')
+    expect(t.locator('.acct').first).to_contain_text('Prva')
     shot('12-spending-light')
     t.locator('.dailySpend summary').click()
     expect(t.locator('.dailySpend .item')).to_have_count(3)
@@ -164,13 +221,30 @@ with sync_playwright() as p:
     expect(t.get_by_text("Još nema dovoljno podataka",exact=False)).to_be_visible()
     expect(t.get_by_text('Dnevni prosek do danas')).to_have_count(0)
     expect(t.locator('.hero h1')).to_contain_text('6.500')
+    t.locator('[name=plotMoves]').check()
+    active=t.locator('.dayplot button[aria-label*="6.500"]')
+    expect(active).to_have_count(1)
+    active.click()
+    plot=t.locator('section').filter(has=t.locator('.dayplot')).last
+    expect(plot).to_contain_text('Najveći trošak')
+    expect(plot).to_contain_text('3.500')
+    expect(plot).to_contain_text('2.000')
+    t.get_by_text('Kretanje ukupnog stanja',exact=True).click()
+    expect(t.get_by_text("Kretanje stanja će se videti",exact=False)).to_be_visible()
+    expect(t.locator(".cashTrend")).to_have_count(0)
+    expect(t.locator(".explore").filter(has_text="Kretanje ukupnog stanja")).to_contain_text("378.500")
+    shot('15-cash-trend')
     t.locator('summary').filter(has_text='Filteri analize').click()
     t.locator('select').filter(has=t.locator('option',has_text='Novčanik')).first.select_option(label='Novčanik')
     expect(t.locator('.hero h1')).to_contain_text("500 RSD")
     expect(t.locator(".hero h1")).not_to_contain_text("6.500")
     t.locator('nav button').first.click()
     expect(t.locator(".acct")).to_have_count(3)
+    t.get_by_role('button',name="Uredi",exact=True).click()
+    t.locator('.acct').filter(has_text="Druga").get_by_role("button",name="Pomeri gore").click()
+    expect(t.locator('.acct').first).to_contain_text('Druga')
     t.reload()
+    expect(t.locator('.acct').first).to_contain_text('Druga')
     expect(t.locator('.hero h1')).to_contain_text('378.500')
     expect(t.locator('.portfolioWidget')).to_be_visible()
     t.locator('nav button').last.click()
@@ -214,6 +288,50 @@ with sync_playwright() as p:
     t.reload()
     expect(t.locator('.hero h1')).to_contain_text('381.500')
     t.locator('nav button').last.click()
+    t.locator('[data-page=rates]').click()
+    panel=t.locator('#notice-rates')
+    expect(panel).to_be_focused()
+    expect(panel.get_by_text("Preuzmi kurs",exact=False)).to_have_count(0)
+    panel.locator('[name=rateDate]').fill("2024-02-29")
+    panel.locator('[name=fxRSD]').fill("117,1234")
+    panel.get_by_text("Sačuvaj kurs",exact=True).click()
+    expect(panel.locator('[role=status]')).to_have_text("Kurs je sačuvan.")
+    t.reload()
+    panel.locator('button.route').filter(has_text="2024-02-29").click()
+    expect(panel.locator('[name=fxRSD]')).to_have_value("117.1234")
+    for route in ["backup","protection","settings"]:
+        t.locator('nav button').last.click()
+        t.locator('[data-page='+route+']').click()
+        expect(t.locator('#notice-'+route)).to_be_focused()
+    t.locator('nav button').last.click()
+    expect(t.locator('html')).not_to_have_attribute('data-reset-requested','sr')
+    t.get_by_role("button", name="Počni od nule", exact=True).click()
+    expect(t.locator('html')).to_have_attribute('data-reset-requested','sr')
+    expect(t.locator('.household')).to_contain_text('3.000')
+    t.locator('.frequent > summary').click()
+    t.locator('.frequent details summary').first.click()
+    expect(t.locator('.frequent details p').first).to_contain_text('Android')
+    t.locator('.frequent > summary').click()
+    t.evaluate('''() => {
+      window.MonetraNative.buildInfo=()=>"1.4-qa (10002) private-build-hash"
+      Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async x=>window.clip=x}})
+    }''')
+    issue=t.locator('.reportIssue')
+    issue.locator('summary').click()
+    issue.locator('select').select_option("1")
+    issue.get_by_text("Prikaži prijavu",exact=True).click()
+    expect(issue.locator('pre')).to_contain_text("Bankarske poruke")
+    issue.get_by_text("Kopiraj prijavu",exact=True).click()
+    expect(issue.locator('[role=status]')).to_contain_text('Ništa nije poslato')
+    assert t.evaluate('''() => {
+      const data=JSON.parse(window.clip.slice(window.clip.indexOf("{")))
+      return data.version==="1.4-qa (10002)" && Object.keys(data).length===8 &&
+        Object.entries(data).every(([k,v])=>k==="version" || typeof v==="boolean")
+    }''')
+    issue.locator('select').select_option("2")
+    expect(issue.locator('pre')).to_have_count(0)
+    issue.locator('summary').click()
+    print("PASS support report preview and clipboard allowlist, without ledger data")
     t.locator('.household > summary').click()
     expect(t.locator('.household')).to_contain_text('3.000')
     sync=t.locator('.household details')
@@ -227,6 +345,15 @@ with sync_playwright() as p:
     expect(sync).to_contain_text('3.000')
     expect(sync.locator('[name=password]')).to_have_value('')
     expect(t.locator('[data-block=daily] input')).not_to_be_checked()
+    t.locator(".household > label").filter(has_text="Novčanik").locator("select").select_option(label="Test A")
+    sync.get_by_text("Izaberi svoje troškove",exact=True).click()
+    shared=sync.locator("[name=shareExpense]").first
+    expect(shared).to_have_value("")
+    shared.select_option("food")
+    expect(shared).to_have_value("food")
+    expect(sync.locator(".sharedExpenses strong")).to_contain_text("500")
+    shared.select_option("")
+    expect(sync.locator(".sharedExpenses strong")).to_have_count(0)
     # Simulate the bridge in memory after the browser ledger was opened.
     t.evaluate("""() => {
       const secrets=new Map()
@@ -243,4 +370,87 @@ with sync_playwright() as p:
     expect(t.locator("html")).to_have_attribute("data-disconnected","yes")
     assert t.evaluate("localStorage.getItem('family-folder-v1')===null")
     assert not errors,errors
+    t.close()
+    # Test the React/native boundary on a fresh profile, without SMS data or the mock vault.
+    t=b.new_page(viewport={'width':360,'height':800},is_mobile=True,has_touch=True)
+    t.on("pageerror",lambda e:errors.append(str(e)))
+    t.add_init_script("""{
+      window.requests=[]; window.cancelled=[];
+      window.ready=sessionStorage.defer!=='yes';
+      window.MonetraNative={
+        isPlay:()=>true, available:()=>sessionStorage.unavailable!=='yes',
+        canPrompt:()=>window.ready,
+        cancelAuthentication:(id)=>window.cancelled.push(id),
+        authenticate:(id,enroll,device)=>{
+          requests.push({id,enroll,device})
+          document.documentElement.dataset.requests=String(requests.length)
+        },
+      }
+    }""")
+    t.goto(os.environ['TEST_URL']+'#settings')
+    panel=t.locator("#notice-protection")
+    panel.locator("[name=pin]").fill("614285")
+    panel.locator("[name=again]").fill("614285")
+    panel.get_by_text("Uključi PIN",exact=True).click()
+    expect(panel.locator("[value=bio]")).to_be_enabled()
+    t.reload()
+    expect(t.locator(".lockScreen")).to_be_visible()
+    assert t.evaluate("requests.length===0")
+    t.fill(".lockPin input","614285")
+    t.locator(".lockPanel form button").click()
+    panel.locator("[name=pin]").fill("614285")
+    panel.locator("[value=bio]").click()
+    expect(t.locator("html")).to_have_attribute("data-requests","1")
+    assert t.evaluate("requests[0].enroll && !requests[0].device")
+    t.evaluate("window.monetraAuth(requests[0].id,true)")
+    expect(panel.locator("[value=bio]")).to_contain_text("Isključi")
+    t.reload()
+    expect(t.locator("html")).to_have_attribute("data-requests","1")
+    assert t.evaluate("!requests[0].enroll && !requests[0].device")
+    expect(t.locator("[data-ledger]")).to_have_count(0)
+    expect(t.locator(".lockSymbol[data-waiting=true]")).to_be_visible()
+    expect(t.locator(".lockPanel button, .lockPanel input")).to_have_count(0)
+    expect(t.locator(".lockPanel [role=status]")).to_contain_text("Potvrdi lice")
+    shot("18-auto-unlock")
+    t.evaluate("""() => {
+      window.monetraAuth(requests[0].id,false)
+      for (const name of ['monetra-ready','monetra-resume','monetra-ready'])
+        window.dispatchEvent(new Event(name))
+    }""")
+    expect(t.locator(".unlockBio")).to_be_enabled()
+    expect(t.locator(".lockPanel [role=status]")).to_contain_text("Pokušaj ponovo")
+    assert t.evaluate("requests.length===1")
+    shot("19-pin-fallback")
+    t.locator(".unlockBio").click()
+    t.evaluate("window.monetraAuth(requests[1].id,true)")
+    expect(t.locator("nav")).to_be_visible()
+    # The warm, unlocked app retains its grace period.
+    t.evaluate("""() => {
+      for(const n of ['monetra-background','monetra-resume','monetra-ready'])
+        window.dispatchEvent(new Event(n))
+    }""")
+    expect(t.locator("nav")).to_be_visible()
+    assert t.evaluate("requests.length===2")
+    t.evaluate("sessionStorage.defer='yes'")
+    t.reload()
+    expect(t.locator(".lockScreen")).to_be_visible()
+    assert t.evaluate("requests.length===0")
+    t.evaluate("""() => {
+      window.ready=true
+      window.dispatchEvent(new Event('monetra-ready'))
+      window.dispatchEvent(new Event('monetra-resume'))
+    }""")
+    expect(t.locator("html")).to_have_attribute("data-requests","1")
+    t.evaluate("window.dispatchEvent(new Event('monetra-lock'))")
+    expect(t.locator(".unlockBio")).to_be_enabled()
+    assert t.evaluate("cancelled[0]===requests[0].id")
+    t.evaluate("sessionStorage.defer='no';sessionStorage.unavailable='yes'")
+    t.reload()
+    expect(t.locator(".lockPanel [role=status]")).to_contain_text("nije dostupna")
+    assert t.evaluate("requests.length===0")
+    t.fill(".lockPin input","614285")
+    t.locator(".lockPanel form button").click()
+    expect(t.locator('nav')).to_be_visible()
+    assert not errors,errors
+    print("PASS automatic biometric prompt on cold entry, delayed focus, no loop after cancellation, consent and PIN fallback")
     b.close()

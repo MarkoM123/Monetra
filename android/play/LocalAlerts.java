@@ -7,14 +7,35 @@ import org.json.*;
 final class LocalAlerts {
     private static final String CHANNEL="balance-review";
     private static final String DEBIT="sms-debit-review";
+    static void createChannels(Context c,boolean sr){
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        for(String id:new String[]{CHANNEL,DEBIT}){
+            String name=id.equals(CHANNEL)?(sr?"Provera stanja":"Balance review"):
+                (sr?"Transakcije za proveru":"Transactions to review");
+            NotificationChannel channel=new NotificationChannel(id,name,NotificationManager.IMPORTANCE_HIGH);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+            manager.createNotificationChannel(channel);
+        }
+    }
+    static void disableBalance(Context c){
+        PlayCapture.prefs(c).edit().remove("projection").apply();
+        cancelGroup(c,CHANNEL);
+    }
+    static void cancelGroup(Context c,String id){
+        try{
+            NotificationManager n=c.getSystemService(NotificationManager.class);
+            for(android.service.notification.StatusBarNotification sb:n.getActiveNotifications())
+                if(id.equals(sb.getNotification().getChannelId()))n.cancel(sb.getTag(),sb.getId());
+        }catch(RuntimeException ignored){}
+    }
     static boolean debitAllowed(Context c){
         NotificationManager n=c.getSystemService(NotificationManager.class);
         NotificationChannel channel=n.getNotificationChannel(DEBIT);
         return n.areNotificationsEnabled() && (channel==null || channel.getImportance()!=NotificationManager.IMPORTANCE_NONE);
     }
     static void cancelDebit(Context c){c.getSystemService(NotificationManager.class).cancel(DEBIT,1);}
-    static void debit(Context c){debit(c,false);}
-    static void debit(Context c,boolean test){
+    static void debit(Context c,boolean test){debit(c,test,null,null);}
+    static void debit(Context c,boolean test,String receipt,String text){
         try{
             SharedPreferences p=PlayCapture.prefs(c);
             if(!p.getBoolean("notifyDebit",true)){diagnose(c,"disabled");return;}
@@ -26,11 +47,19 @@ final class LocalAlerts {
             n.createNotificationChannel(channel);
             Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.SMS_REVIEW")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            if(receipt!=null)i.putExtra("receipt",receipt);
+            String mode=p.getString("preview","private");
+            BalanceSignal signal=null;
+            if(text!=null && !"private".equals(mode)){
+                try{signal=BalanceSignal.parse(text);}catch(RuntimeException ignored){}
+            }
+            String body=test?(sr?"Probno obaveštenje Monetre.":"Monetra test notification."):
+                BalanceSignal.preview(mode,sr,signal);
             PendingIntent open=PendingIntent.getActivity(c,1,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
             n.notify(DEBIT,1,new Notification.Builder(c,DEBIT).setSmallIcon(R.drawable.monetra_notice).setColor(0xff08634f)
                 .setLargeIcon(android.graphics.drawable.Icon.createWithResource(c,R.drawable.icon))
                 .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(open)
-                .setContentTitle("Monetra").setContentText(test?(sr?"Probno obaveštenje Monetre.":"Monetra test notification."):(sr?"Stigla je bankarska transakcija. Otvorite Monetru za pregled.":"Bank transaction received. Open Monetra to review.")).build());
+                .setContentTitle("Monetra").setContentText(body).build());
             diagnose(c,"sent");
         }catch(Exception ignored){diagnose(c,"error");/* A notification failure must never block queue delivery. */}
     }

@@ -31,7 +31,7 @@ public final class BankBridge {
                 .setPositiveButton(sr?"Slažem se – nastavi":"I agree – continue",(d,w)->{
                     synchronized(PlayCapture.class){
                         SharedPreferences p=PlayCapture.prefs(a);PlayCapture.active(a,p,channel);
-                        if(!p.edit().putInt(channel+"_consent",PlayCapturePolicy.VERSION)
+                        if(!p.edit().remove(channel+"_lost").putInt(channel+"_consent",PlayCapturePolicy.VERSION)
                             .putBoolean(channel+"_hadGrant",PlayCapture.granted(a,channel)).commit())return;
                     }
                     if(sms){
@@ -91,7 +91,7 @@ public final class BankBridge {
         a.runOnUiThread(()->{
             PlayCapture.prefs(a).edit().putBoolean("alerts",enabled).putBoolean("sr","sr".equals(language))
                 .putInt("interval",Math.max(5,Math.min(1440,minutes))).apply();
-            if(!enabled){LocalAlerts.clear(a);return;}
+            if(!enabled){LocalAlerts.disableBalance(a);return;}
             if(android.os.Build.VERSION.SDK_INT>=33&&a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
                 a.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},341);
             }else if(!LocalAlerts.granted(a)){
@@ -110,6 +110,14 @@ public final class BankBridge {
         }
     }
     @JavascriptInterface public void mismatch(String account,String event){try{LocalAlerts.notifyAccount(a,account,event);}catch(Exception ignored){}}
+    @JavascriptInterface public String previewMode(){return PlayCapture.prefs(a).getString("preview","private");}
+    @JavascriptInterface public void setPreviewMode(String mode,String lang){
+        if(!Arrays.asList("private","kind","amount").contains(mode))return;
+        synchronized(PlayCapture.class){
+            PlayCapture.prefs(a).edit().putString("preview",mode).putBoolean("sr","sr".equals(lang)).apply();
+            LocalAlerts.cancelDebit(a);
+        }
+    }
     private NotificationChannel channel(String id,boolean sr){
         String title="budget".equals(id)?(sr?"Budžeti":"Budgets"):
             "reminder".equals(id)?(sr?"Podsetnici":"Reminders"):(sr?"Sistemska obaveštenja":"Service notifications");
@@ -121,6 +129,7 @@ public final class BankBridge {
         a.runOnUiThread(()->{
             try{
                 NotificationManager manager=a.getSystemService(NotificationManager.class);
+                LocalAlerts.createChannels(a,"sr".equals(lang));
                 for(String id:new String[]{"budget","reminder","service"})manager.createNotificationChannel(channel(id,"sr".equals(lang)));
                 a.startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,a.getPackageName()));
             }catch(RuntimeException ignored){android.widget.Toast.makeText(a,"Settings unavailable",android.widget.Toast.LENGTH_SHORT).show();}
@@ -131,7 +140,7 @@ public final class BankBridge {
         try{
             SharedPreferences p=PlayCapture.prefs(a);
             NotificationManager manager=a.getSystemService(NotificationManager.class);
-            if(!manager.areNotificationsEnabled()||!p.getBoolean("alerts",true))return;
+            if(!manager.areNotificationsEnabled())return;
             boolean sr="sr".equals(lang);
             String token="local."+PlayCapture.hash(key);
             if(p.contains(token))return;
@@ -143,6 +152,7 @@ public final class BankBridge {
             String body="budget".equals(id)?(sr?"Proveri potrošnju u budžetu.":"Review your spending limit."):
                 "reminder".equals(id)?(sr?"Predstoji obaveza.":"A payment is due soon."):(sr?"Proveri automatsko praćenje.":"Check automatic tracking.");
             manager.notify(id,3,new Notification.Builder(a,id).setSmallIcon(R.drawable.monetra_notice)
+                .setLargeIcon(android.graphics.drawable.Icon.createWithResource(a,R.drawable.icon))
                 .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(tap)
                 .setContentTitle("Monetra").setContentText(body).build());
             p.edit().putBoolean(token,true).apply();
@@ -151,7 +161,11 @@ public final class BankBridge {
     @JavascriptInterface public String review(){
         Intent i=a.getIntent();
         if(i!=null&&"rs.monetra.CENTER".equals(i.getAction())){i.setAction(null);return ":alerts";}
-        if(i!=null&&"rs.monetra.SMS_REVIEW".equals(i.getAction())){i.setAction(null);return ":sms-review";}
+        if(i!=null&&"rs.monetra.SMS_REVIEW".equals(i.getAction())){
+            i.setAction(null);
+            String receipt=i.getStringExtra("receipt");
+            return receipt!=null&&receipt.matches("[a-zA-Z0-9+/]{43}=")?":receipt:"+receipt:":sms-review";
+        }
         if(i==null||!"rs.monetra.REVIEW".equals(i.getAction()))return "";
         String id=i.getStringExtra("account");
         i.setAction(null);
@@ -165,6 +179,7 @@ public final class BankBridge {
             return new JSONObject().put("play",true).put("sms","direct").put("apps",new JSONArray(PlayCapture.sources(p)))
                 .put("on",sms||push).put("granted",smsGranted||pushGranted).put("connected",BankListener.connected)
                 .put("smsOn",sms).put("pushOn",push).put("smsGranted",smsGranted).put("pushGranted",pushGranted)
+                .put("smsLost",p.getBoolean("sms_lost",false)).put("pushLost",p.getBoolean("push_lost",false))
                 .put("smsConsented",PlayCapture.consented(p,"sms")).put("pushConsented",PlayCapture.consented(p,"push"))
                 .put("smsAccepted",p.getLong("smsAccepted",0)).put("smsFiltered",p.getLong("smsFiltered",0)).put("smsErrors",p.getLong("smsErrors",0))
                 .put("lastNotice",p.getLong("lastNotice",0)).put("noticeState",p.getString("noticeState","")).put("lastBalanceSignal",p.getLong("lastBalanceSignal",0)).put("lastSms",p.getLong("lastSms",0)).put("notifyDebit",p.getBoolean("notifyDebit",true)).put("debitAllowed",LocalAlerts.debitAllowed(a))

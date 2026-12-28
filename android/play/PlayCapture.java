@@ -36,7 +36,7 @@ final class PlayCapture {
         try(SQLiteDatabase db=queue(c)){db.delete("events","channel=?",new String[]{channel});}
     }
     static void withdraw(Context c,SharedPreferences p,String channel){
-        p.edit().putBoolean(channel+"_on",false).putInt(channel+"_consent",0)
+        p.edit().remove(channel+"_lost").putBoolean(channel+"_on",false).putInt(channel+"_consent",0)
             .putBoolean(channel+"_hadGrant",false).commit();
         // Delete unprocessed raw events for this channel. Previously booked ledger entries remain.
         if(PlayCapturePolicy.SMS.equals(channel))p.edit().remove("lastSms").apply();
@@ -46,7 +46,9 @@ final class PlayCapture {
         boolean permission=granted(c,channel);
         boolean knowRevocation=PlayCapturePolicy.SMS.equals(channel)||android.os.Build.VERSION.SDK_INT>=27;
         if(!permission&&knowRevocation&&p.getBoolean(channel+"_hadGrant",false)){
+            boolean enabled=p.getBoolean(channel+"_on",false);
             withdraw(c,p,channel);
+            if(enabled)p.edit().putBoolean(channel+"_lost",true).apply();
             return false;
         }
         if(permission&&consented(p,channel)&&!p.getBoolean(channel+"_hadGrant",false))
@@ -110,7 +112,7 @@ final class PlayCapture {
                 if(PlayCapturePolicy.SMS.equals(channel)){
                     p.edit().putLong("lastSms",now).apply();countSms(p,"smsAccepted");
                 }
-                LocalAlerts.debit(c);
+                LocalAlerts.debit(c,false,id,text);
                 LocalAlerts.inspect(c,source,text,now,id);
             }
             // Bound pending raw storage even if the app stays closed. Signal truncation without logging content.

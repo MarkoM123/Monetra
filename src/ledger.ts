@@ -148,22 +148,31 @@ export function accountBalance(d: Data, a: Account, asOf = today()) {
   return n;
 }
 export function balanceHistory(d: Data, a: Account, asOf = today()) {
-  const dates = new Set([
-    a.opened,
-    ...(a.checks || []).map((x) => x.date),
-    ...d.transactions
-      .filter((t) => t.account === a.id || t.transfer?.to === a.id)
-      .map((t) => t.date),
-    ...d.assets.flatMap((x) => [
-      x.account === a.id ? x.date : "",
-      ...x.sales.filter((t) => t.account === a.id).map((t) => t.date),
-    ]),
-    asOf,
-  ]);
-  return [...dates]
-    .filter((x) => x && x >= a.opened && x <= asOf)
-    .sort()
-    .map((date) => ({ date, balance: accountBalance(d, a, date) }));
+  // One ledger scan, then a running total. A check without adjustment still
+  // gets a point on the chart, even on a day with no transactions.
+  const delta = new Map<string, number>();
+  const add = (date: string, value: number) => {
+    if (date <= asOf) delta.set(date, sum([delta.get(date) ?? 0, value]));
+  };
+  add(a.opened, a.opening);
+  add(asOf, 0);
+  for (const check of a.checks || [])
+    add(check.date, check.action === "adjust" ? check.bank - check.ledger : 0);
+  for (const t of d.transactions) {
+    if (t.account === a.id)
+      add(t.date, t.type === "in" ? t.amount : t.type === "out" || t.transfer ? -t.amount : 0);
+    if (t.transfer?.to === a.id) add(t.date, t.transfer.received);
+  }
+  for (const asset of d.assets) {
+    if (asset.account === a.id) add(asset.date, -cost(asset));
+    for (const sale of asset.sales)
+      if (sale.account === a.id) add(sale.date, proceeds(sale));
+  }
+  let balance = 0;
+  return Array.from(delta.keys()).sort().flatMap((date) => {
+    balance = sum([balance, delta.get(date)!]);
+    return date < a.opened ? [] : [{ date, balance }];
+  });
 }
 export const qtyScale = 100000000;
 export const priceScale = 1000000;
@@ -476,4 +485,33 @@ export function report(d: Data, m: string, now = today()) {
     actual,
     elapsed,
   };
+}
+
+// Historical cash balances use only actual dated rates. Do not backfill gaps
+// with today's exchange rate, or subtract today's savings goals retroactively.
+export function cashHistory(d: Data, month: string) {
+  const start = at(month, d.settings.first);
+  const end = at(shift(month, 1), d.settings.first);
+  const now = today();
+  const accounts = d.accounts.filter(included);
+  if (start > now || !accounts.length) return [];
+  const rates = new Map(d.rateHistory.map((r) => [r.date, r]));
+  const points = accounts.map((a) => ({
+    a, series: balanceHistory(d, a, now < end ? now : end),
+    balance: 0, cursor: 0,
+  }));
+  const result = [];
+  for (let i = 0; i < days(start, end); i++) {
+    const date = new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10);
+    if (date > now) break;
+    const fx = date === now ? snapshot(d, date) : rates.get(date);
+    const balance = sum(points.map((p) => {
+      while (p.cursor < p.series.length && p.series[p.cursor].date <= date)
+        p.balance = p.series[p.cursor++].balance;
+      if (!p.balance || p.a.currency === d.settings.currency) return p.balance;
+      return fx ? convert(d.settings, { amount: p.balance, currency: p.a.currency, fx }) : NaN;
+    }));
+    if (accounts.some((a) => a.opened <= date)) result.push({ date, balance });
+  }
+  return result;
 }

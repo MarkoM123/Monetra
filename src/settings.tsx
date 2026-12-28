@@ -1,6 +1,6 @@
 import { removeCheckpoint } from "./db";
 import { useState } from "react";
-import { FrankfurterProvider, recordRate } from "./rates";
+import { FrankfurterProvider, recordRate, enterRates } from "./rates";
 import { encryptBackup, decryptBackup, isEncrypted } from "./security";
 import { today } from "./finance";
 import { LockSettings } from "./lock";
@@ -13,7 +13,13 @@ export function Preferences() {
   const { d, s, l, save, go, methods } = useApp();
   const [rateDate, setRateDate] = useState(today()),
     [busy, setBusy] = useState(false),
-    [password, setPassword] = useState("");
+    [password, setPassword] = useState(""),
+    [rateMessage, describe] = useState("");
+  const exact = d.rateHistory.find((x) => x.date === rateDate);
+  const selectDate = (date: string) => {
+    setRateDate(date);
+    describe("");
+  };
   return (
     <>
       <section>
@@ -21,7 +27,7 @@ export function Preferences() {
         {import.meta.env.VITE_MONETRA_PLAY !== "1" && window.MonetraUpdates && (
           <>
             <button onClick={() => window.MonetraUpdates?.check()}>
-              Proveri ažuriranja
+              {l("Proveri ažuriranja", "Check for updates")}
             </button>
             <button
               onClick={() =>
@@ -35,7 +41,7 @@ export function Preferences() {
                 )
               }
             >
-              Izvezi dijagnostiku
+              {l("Izvezi dijagnostiku", "Export diagnostics")}
             </button>
           </>
         )}
@@ -62,7 +68,7 @@ export function Preferences() {
           <button onClick={() => go("goals")}>{l("Ciljevi", "Goals")}</button>
         </div>
       </section>
-      <section>
+      <section id="notice-settings" tabIndex={-1}>
         <h2>{l("Podešavanja", "Settings")}</h2>
         <form
           key={JSON.stringify(s)}
@@ -210,48 +216,88 @@ export function Preferences() {
           </button>
         </form>
       </section>
-      {s.provider === "frankfurter" && !window.MonetraNative && (
-        <section>
-          <h2>{l("Istorijski kursevi", "Historical rates")}</h2>
-          <input
-            type="date"
-            value={rateDate}
-            onChange={(e) => setRateDate(e.target.value)}
-            max={today()}
-          />
+      <section id="notice-rates" tabIndex={-1}>
+        <h2>{l("Istorijski kursevi", "Historical rates")}</h2>
+        <p>
+          {l(
+            "Unesi vrednost 1 EUR na izabrani datum. Prazna polja zadržavaju ranije vrednosti za taj dan. Knjižene transakcije zadržavaju originalni kurs.",
+            "Enter the value of 1 EUR on this date. Blank fields keep any rates already saved for the day. Posted transactions keep their original rates.",
+          )}
+        </p>
+        <form
+          key={JSON.stringify(exact) || "new"}
+          onChange={() => describe("")}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (busy || !rateDate) return;
+            const f = new FormData(e.currentTarget);
+            const values = Object.fromEntries(currencies.slice(1).map((c) =>
+              [c, String(f.get("fx" + c) || "")]));
+            if (exact && !confirm(l(
+              "Ažurirati kurseve za izabrani datum?",
+              "Update rates for the selected date?",
+            ))) return;
+            setBusy(true);
+            try {
+              const ok = await save((data) => enterRates(data, rateDate, values, !!exact),
+                () => describe(l(
+                  "Proveri datum i unesi bar jedan pozitivan kurs sa najviše šest decimala.",
+                  "Check the date and enter at least one positive rate with up to six decimal places.",
+                )));
+              if (ok) describe(l("Kurs je sačuvan.", "Rate saved."));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label>
+            {l("Datum kursa", "Rate date")}
+            <input name="rateDate" type="date" required value={rateDate}
+              disabled={busy} max={today()} onChange={(e) => selectDate(e.target.value)} />
+          </label>
+          <div className="pair" key={rateDate}>
+            {currencies.slice(1).map((c) => (
+              <label key={c}>
+                {c}
+                <input name={"fx" + c} inputMode="decimal" disabled={busy}
+                  defaultValue={exact?.rates[c] ? exact.rates[c] / 1e6 : ""} />
+              </label>
+            ))}
+          </div>
+          <button disabled={busy || !rateDate}>
+            {exact ? l("Ažuriraj kurs", "Update rate") : l("Sačuvaj kurs", "Save rate")}
+          </button>
+        </form>
+        {s.provider === "frankfurter" && !window.MonetraNative && (
           <button
-            disabled={busy || !rateDate || !!window.MonetraNative}
+            disabled={busy || !rateDate || !!exact}
             onClick={async () => {
+              if (window.MonetraNative) return;
               setBusy(true);
               try {
                 const fx = await new FrankfurterProvider().rates(rateDate);
-                await save((d) => recordRate(d, fx));
-              } catch (e) {
-                alert(String(e));
+                if (await save((d) => recordRate(d, fx)))
+                  describe(l("Kurs je preuzet.", "Rate downloaded."));
+              } catch {
+                describe(l("Kurs nije dostupan za ovaj datum.", "No rate available for this date."));
               } finally {
                 setBusy(false);
               }
             }}
           >
-            {l(
-              "Preuzmi kurs (bez slanja podataka)",
-              "Fetch rate (no financial data sent)",
-            )}
+            {l("Preuzmi kurs (bez slanja podataka)", "Fetch rate (no financial data sent)")}
           </button>
-          <small>
-            {l(
-              "Preuzeti kurs ne menja stare transakcije.",
-              "Fetched rates never alter existing transactions.",
-            )}
-          </small>
-          {d.rateHistory.slice(-12).map((x) => (
-            <p key={x.date}>
-              {x.date} · {x.source}
-            </p>
-          ))}
-        </section>
-      )}
-      <section>
+        )}
+        <small role="status">{rateMessage}</small>
+        {[...d.rateHistory].sort((a,b) => b.date.localeCompare(a.date)).slice(0,12).map((x) => (
+          <button className="route" key={x.date} disabled={busy}
+            onClick={() => selectDate(x.date)}>
+            {x.date} · {x.source === "provider" ? "Frankfurter" :
+              x.source === "manual" ? l("Ručni unos", "Manual") : l("Sačuvan kurs", "Saved rate")}
+          </button>
+        ))}
+      </section>
+      <section id="notice-backup" tabIndex={-1}>
         <h2>{l("Podaci i kopije", "Data & backup")}</h2>
         <p>
           {l(
@@ -268,20 +314,20 @@ export function Preferences() {
                   await encryptBackup(JSON.stringify(v), password),
                   "json",
                 );
-              else alert("Proverite lozinku i dostupnost kopije");
+              else alert(l("Proveri lozinku i dostupnost kopije", "Check your password and backup availability"));
             }}
           >
-            Šifrovani izvoz pre migracije baze
+            {l("Šifrovani izvoz pre migracije baze", "Encrypted export before database migration")}
           </button>
         )}
         <button
           onClick={async () => {
-            if (confirm("Obrisati lokalne kontrolne kopije?"))
+            if (confirm(l("Obrisati lokalne kontrolne kopije?", "Delete local recovery copies?")))
               for (const id of ["v1", "before-restore", "before-vault"])
                 await removeCheckpoint(id);
           }}
         >
-          Obriši kontrolne kopije
+          {l("Obriši kontrolne kopije", "Delete recovery copies")}
         </button>
         <div className="actions">
           <button
