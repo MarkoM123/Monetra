@@ -449,6 +449,7 @@ function App() {
                 key={i}
                 style={{ order: i < 2 ? i : 1 + i }}
                 className={page === tabs[i] ? "active" : ""}
+                aria-label={labels[i]}
                 onClick={() => go(tabs[i])}
               >
                 <Icon size={22} />

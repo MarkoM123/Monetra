@@ -24,27 +24,38 @@ def open_app():
 
 def nodes():
     time.sleep(0.65)
-    shell("uiautomator","dump","/sdcard/window.xml")
+    for _ in range(3):
+        if "dumped to" in shell("uiautomator","dump","/sdcard/window.xml"):
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("UI not idle")
     tree = ET.fromstring(adb("exec-out","cat","/sdcard/window.xml"))
     return [e.attrib for e in tree.iter("node") if e.get("package")==package]
 
-def locate(pattern, scroll=False, role=None):
+def bounds(a):
+    return [int(i) for i in re.findall(r"-?\d+",a["bounds"])]
+
+def locate(pattern, scroll=False, role=None, inside_menu=False):
     for run in range(10):
         view = nodes()
         for a in view:
             if role and not a.get("class","").endswith(role):
                 continue
             if any(re.search(pattern,a.get(k,"").strip(),re.I) for k in ("text","content-desc")):
-                x,y,r,b = map(int, re.findall(r"\d+",a["bounds"]))
+                x,y,r,b = bounds(a)
+                # The fixed navigation covers the last part of the scroll area.
+                if inside_menu and (y+b)//2 > 1950:
+                    continue
                 if r>x and b>y:
                     return (str((x+r)//2),str((y+b)//2),a.get("enabled"))
         if scroll and run>=1:
-            shell("input","swipe","520","1520","520","510","380")
+            shell("input","swipe","520","1500","520","710","580")
     # Only synthetic UI labels from the new emulator. Do not dump user data.
-    raise AssertionError((pattern,[(a.get("text","")[:34],a.get("class","").split(".")[-1]) for a in view if a.get("text")][:16]))
+    raise AssertionError((pattern,[(a.get("text","")[:32],a["bounds"]) for a in view if a.get("text")][-35:]))
 
-def tap(pattern, scroll=False, role=None):
-    x,y,enabled = locate(pattern,scroll,role)
+def tap(pattern, scroll=False, role=None, inside_menu=False):
+    x,y,enabled = locate(pattern,scroll,role,inside_menu)
     assert enabled=="true", pattern
     shell("input","tap",x,y)
 
@@ -62,22 +73,40 @@ for i in range(3):
 tap("^(Preskoči|Skip)$",True)
 tap("^(Nastavi ili preskoči|Continue or skip)$",True)
 tap("^(Završi|Finish)$",True)
-locate("^Profil(e)?$")
+dashboard = "Automatsko praćenje|Automatic monitoring"
+locate(dashboard)
+print("PASS setup complete on 10013",flush=True)
 shell("am","force-stop",package)
 assert "Success" in adb("install","-r",str(root/"next-10014.apk"))
 verify_version(10014)
 open_app()
-tap("^Profil(e)?$")
+locate(dashboard)
+# Pixel 5, portrait. Some WebViews omit fixed-position navigation nodes
+# from the accessibility dump. In either case verify the actual destination.
+view = nodes()
+for a in view:
+    if re.search(r"\bProfil(e)?\b",a.get("text","")+" "+a.get("content-desc",""),re.I):
+        x,y,r,b = bounds(a)
+        if r>x and b>y and y>1580:
+            shell("input","tap",str((x+r)//2),str((y+b)//2))
+            break
+else:
+    display = next(a for a in view if a["class"].endswith("WebView"))
+    x,y,r,b = bounds(display)
+    assert 1000 <= r-x <= 1100 and b-y>1800
+    shell("input","tap",str(x+(r-x)*9//10),str(b-146))
+locate("Moj profil|My profile|Moje finansije|My finances")
 print("PASS installed over 10013 without removal and preserved completed onboarding",flush=True)
-reset = "^(Počni od nule|Start over)"
-tap(reset,True)
+reset = "Počni od nule|Start over"
+tap(reset,True,inside_menu=True)
 assert locate("^(Obriši podatke|Erase data)$")[2] == "false"
 tap("^(Otkaži|Cancel)$")
-tap(reset, True)
+tap(reset,True,inside_menu=True)
+print("PASS cancelled reset and reopened the confirmation",flush=True)
 tap(".*",role="EditText")
 shell("input","text","RESET")
-if "mInputShown=true" in shell("dumpsys","input_method"):
-    shell("input","keyevent","KEYCODE_BACK")
+# Let adjustResize lay out the positive button above the keyboard.
+assert locate("^(Obriši podatke|Erase data)$")[2] == "true"
 tap("^(Obriši podatke|Erase data)$")
 time.sleep(4)
 open_app()
