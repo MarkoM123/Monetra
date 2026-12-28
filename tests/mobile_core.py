@@ -9,7 +9,8 @@ with sync_playwright() as p:
     t.on('dialog',lambda x:(errors.append(x.message),x.dismiss()))
     t.add_init_script("""{
       const s={play:true,sms:'direct',apps:[],days:7,on:false,connected:true,granted:false,notifications:true};
-      window.MonetraNative={isPlay:()=>true,privacy:()=>{}};
+      window.MonetraNative={isPlay:()=>true,privacy:()=>{},
+        requestLocalReset:(lang)=>document.documentElement.dataset.resetRequested=lang};
       Object.assign(s,JSON.parse(sessionStorage.nativeState||'{}'))
       window.FamilyFolder={
         choose:()=>window.familyReply("choose","ok"),
@@ -303,6 +304,10 @@ with sync_playwright() as p:
         t.locator('[data-page='+route+']').click()
         expect(t.locator('#notice-'+route)).to_be_focused()
     t.locator('nav button').last.click()
+    expect(t.locator('html')).not_to_have_attribute('data-reset-requested','sr')
+    t.get_by_text("Počni od nule",exact=True).click()
+    expect(t.locator('html')).to_have_attribute('data-reset-requested','sr')
+    expect(t.locator('.household')).to_contain_text('3.000')
     t.locator('.frequent > summary').click()
     t.locator('.frequent details summary').first.click()
     expect(t.locator('.frequent details p').first).to_contain_text('Android')

@@ -205,6 +205,63 @@ public final class MainActivity extends Activity {
     private final android.os.Handler captureTimer=new android.os.Handler(android.os.Looper.getMainLooper());
     private volatile boolean resumed, focused;
     private String authNonce;
+    private android.app.AlertDialog resetDialog;
+
+    private void cancelReset() {
+        if (resetDialog != null) resetDialog.dismiss();
+        resetDialog = null;
+    }
+
+    // Only the native dialog can perform a reset. The bridge cannot supply
+    // the confirmation text or accept on behalf of a person.
+    private void askForLocalReset(boolean sr) {
+        if (!resumed || !focused || isFinishing() || isDestroyed() || auth != null ||
+                resetDialog != null || !Distribution.isPlay() ||
+                !"rs.monetra.personal".equals(getPackageName()) ||
+                getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) return;
+        protectScreen.run();
+        final android.widget.EditText word = new android.widget.EditText(this);
+        word.setSingleLine(true);
+        word.setHint("RESET");
+        word.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        word.setSaveEnabled(false);
+        word.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+            .setTitle(sr ? "Počni od nule?" : "Start over?")
+            .setMessage(sr ?
+                "Trajno brišeš sve podatke Monetre na ovom telefonu, uključujući račune, kartice, promet, PIN, podešavanja i lokalne kopije. Spoljni izvozi, deljena fascikla i drugi telefoni ostaju netaknuti. Aplikacija će se zatvoriti. Otvori je ponovo za početno podešavanje. Za brisanje unesi RESET." :
+                "Permanently delete all Monetra data on this phone, including accounts, cards, activity, PIN, preferences and local backups. External exports, the shared folder and other phones are unaffected. Reopen Monetra after it closes to start setup. Type RESET to erase.")
+            .setView(word)
+            .setNegativeButton(sr ? "Otkaži" : "Cancel", null)
+            .setPositiveButton(sr ? "Obriši podatke" : "Erase data", null)
+            .create();
+        dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(d -> { if (resetDialog == dialog) resetDialog = null; });
+        resetDialog = dialog;
+        dialog.show();
+        android.widget.Button erase = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+        erase.setFilterTouchesWhenObscured(true);
+        erase.setEnabled(false);
+        word.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            public void afterTextChanged(android.text.Editable s) { erase.setEnabled("RESET".contentEquals(s)); }
+        });
+        erase.setOnClickListener(v -> {
+            if (!resumed || resetDialog != dialog || !dialog.isShowing() || !word.hasWindowFocus() ||
+                    !"RESET".contentEquals(word.getText()) || auth != null ||
+                    getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) return;
+            erase.setEnabled(false);
+            try {
+                if (getSystemService(android.app.ActivityManager.class).clearApplicationUserData()) return;
+            } catch (RuntimeException denied) { /* Leave the existing ledger untouched. */ }
+            dialog.dismiss();
+            Toast.makeText(this, sr ? "Brisanje nije pokrenuto. Proveri Android podešavanja." :
+                "Reset could not start. Check Android settings.", Toast.LENGTH_LONG).show();
+        });
+    }
+
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         focused=hasFocus;
@@ -221,6 +278,7 @@ public final class MainActivity extends Activity {
     private android.os.CancellationSignal auth;
     private final android.content.BroadcastReceiver screenOff=new android.content.BroadcastReceiver(){
         @Override public void onReceive(android.content.Context c,Intent i){
+            cancelReset();
             if(auth!=null)auth.cancel();
             protectScreen.run();
             web.evaluateJavascript("window.dispatchEvent(new Event('monetra-lock'))",null);
@@ -230,7 +288,14 @@ public final class MainActivity extends Activity {
         if(!isDestroyed())web.evaluateJavascript("window.monetraAuth?.('"+nonce+"',"+(ok&&resumed)+")",null);
     }
     public final class Documents {
-        @JavascriptInterface public void protect(){runOnUiThread(protectScreen);}
+        @JavascriptInterface public void protect(){runOnUiThread(()->{cancelReset();protectScreen.run();});}
+        @JavascriptInterface public void requestLocalReset(String lang) {
+            runOnUiThread(() -> {
+                if (!resumed || !focused || isDestroyed() || isFinishing()) return;
+                web.evaluateJavascript("!!document.querySelector('[data-ledger]:not([inert]):not([hidden]) .profileMenu [data-reset-local]')",
+                    allowed -> { if ("true".equals(allowed)) askForLocalReset("sr".equals(lang)); });
+            });
+        }
         @JavascriptInterface public boolean canPrompt(){
             return resumed && focused && !getSystemService(android.app.KeyguardManager.class).isDeviceLocked();
         }
@@ -398,6 +463,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume(){super.onResume(); resumed=true; if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('monetra-resume'))",null); Distribution.resume(this);}
     @Override protected void onPause() {
+        cancelReset();
         resumed=false; captureEpoch++; captureTimer.removeCallbacks(protectScreen);
         // Never allow a snapshot in Recents. Only a still-unlocked session can resume capture.
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);

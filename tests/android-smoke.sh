@@ -69,3 +69,7 @@ echo 'PASS Android configuration change and large text'
 adb shell am force-stop "$package"
 open_app
 echo 'PASS Android cold process restart'
+
+if [[ "$GITHUB_REF" == refs/pull/27/merge ]]; then
+  python3 tests/android-upgrade.py
+fi

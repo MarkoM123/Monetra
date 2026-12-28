@@ -2,6 +2,7 @@ interface Window {
   Capacitor?: { isNativePlatform?: () => boolean };
   MonetraNative?: {
     protect?(): void;
+    requestLocalReset?(lang: string): void;
     available?(): boolean;
     canPrompt?(): boolean;
     cancelAuthentication?(nonce: string): void;

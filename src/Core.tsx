@@ -582,6 +582,13 @@ function Profile() {
           )}
           {keys.includes("protection") && (
             <>
+              {window.MonetraNative?.isPlay?.() && window.MonetraNative?.requestLocalReset && (
+                <button type="button" className="route" data-reset-local=""
+                  onClick={() => window.MonetraNative?.requestLocalReset?.(s.lang)}>
+                  <Wallet size={19} />
+                  {l("Počni od nule", "Start over")} <span>›</span>
+                </button>
+              )}
               <details>
                 <summary>
                   {l("Bezbednost i privatnost", "Security and privacy")}
