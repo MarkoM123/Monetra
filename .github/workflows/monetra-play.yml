@@ -62,6 +62,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=high
       - run: npm run lint && npm test
+      - name: Measure encrypted ledger operations on synthetic data
+        if: github.event_name == 'pull_request'
+        run: node --import tsx tools/benchmark.mts
       - run: bash tools/test-notification-consent.sh
       - run: python3 tools/render-play-privacy.py --check
       - run: VITE_MONETRA_PLAY=1 npm run build
