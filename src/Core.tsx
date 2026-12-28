@@ -586,7 +586,7 @@ function Profile() {
                 <button type="button" className="route" data-reset-local=""
                   onClick={() => window.MonetraNative?.requestLocalReset?.(s.lang)}>
                   <Wallet size={19} />
-                  {l("Počni od nule", "Start over")} <span>›</span>
+                  {l("Počni od nule", "Start over")} <span aria-hidden="true">›</span>
                 </button>
               )}
               <details>

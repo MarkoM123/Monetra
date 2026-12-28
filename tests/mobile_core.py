@@ -305,7 +305,7 @@ with sync_playwright() as p:
         expect(t.locator('#notice-'+route)).to_be_focused()
     t.locator('nav button').last.click()
     expect(t.locator('html')).not_to_have_attribute('data-reset-requested','sr')
-    t.get_by_text("Počni od nule",exact=True).click()
+    t.get_by_role("button", name="Počni od nule", exact=True).click()
     expect(t.locator('html')).to_have_attribute('data-reset-requested','sr')
     expect(t.locator('.household')).to_contain_text('3.000')
     t.locator('.frequent > summary').click()
