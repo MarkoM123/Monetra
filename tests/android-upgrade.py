@@ -63,9 +63,9 @@ def verify_version(code):
     assert "versionCode="+str(code)+" " in shell("dumpsys","package",package)
 
 shell("settings","put","system","font_scale","1.0")
-assert "Success" in adb("install","-r",str(root/"base-10013.apk"))
+assert "Success" in adb("install","-r",str(root/"base-10014.apk"))
 assert "Success" in shell("pm","clear",package)
-verify_version(10013)
+verify_version(10014)
 open_app()
 locate("Dobro došli|Welcome")
 for i in range(3):
@@ -75,10 +75,10 @@ tap("^(Nastavi ili preskoči|Continue or skip)$",True)
 tap("^(Završi|Finish)$",True)
 dashboard = "Automatsko praćenje|Automatic monitoring"
 locate(dashboard)
-print("PASS setup complete on 10013",flush=True)
+print("PASS setup complete on 10014",flush=True)
 shell("am","force-stop",package)
-assert "Success" in adb("install","-r",str(root/"next-10014.apk"))
-verify_version(10014)
+assert "Success" in adb("install","-r",str(root/"next-10015.apk"))
+verify_version(10015)
 open_app()
 locate(dashboard)
 # Pixel 5, portrait. Some WebViews omit fixed-position navigation nodes
@@ -96,7 +96,7 @@ else:
     assert 1000 <= r-x <= 1100 and b-y>1800
     shell("input","tap",str(x+(r-x)*9//10),str(b-146))
 locate("Moj profil|My profile|Moje finansije|My finances")
-print("PASS installed over 10013 without removal and preserved completed onboarding",flush=True)
+print("PASS installed over 10014 without removal and preserved completed onboarding",flush=True)
 reset = "Počni od nule|Start over"
 tap(reset,True,inside_menu=True)
 assert locate("^(Obriši podatke|Erase data)$")[2] == "false"
@@ -110,6 +110,6 @@ assert locate("^(Obriši podatke|Erase data)$")[2] == "true"
 tap("^(Obriši podatke|Erase data)$")
 time.sleep(4)
 open_app()
-verify_version(10014)
+verify_version(10015)
 locate("Dobro došli|Welcome")
-print("PASS native reset requires confirmation, cancel preserves state, confirmed reset starts at step one on 10014")
+print("PASS native reset requires confirmation, cancel preserves state, confirmed reset starts at step one on 10015")

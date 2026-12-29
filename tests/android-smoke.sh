@@ -70,6 +70,8 @@ adb shell am force-stop "$package"
 open_app
 echo 'PASS Android cold process restart'
 
-if [[ "$GITHUB_REF" == refs/pull/27/merge ]]; then
+if [[ "$GITHUB_REF" == refs/pull/28/merge ]]; then
   python3 tests/android-upgrade.py
 fi
+
+bash tests/posting-qa.sh run

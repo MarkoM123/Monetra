@@ -33,6 +33,8 @@ for node in list(app):
 doc.write(p,encoding='UTF-8',xml_declaration=True)
 for java in root.glob('*.java'):
     if java.name!='Distribution.java':java.unlink()
+p=root/'Distribution.java'
+p.write_text(''.join(line for line in p.read_text().splitlines(True) if 'web.addJavascriptInterface(' not in line))
 p=Path('android/MainActivity.java')
 p.write_text(''.join(line for line in p.read_text().splitlines(True) if 'new BankBridge(' not in line))
 p=Path('android/build-play.sh')
@@ -60,7 +62,7 @@ for variant,suffix in [('Full',''),('Lite','.lite.stable')]:
     assert ('POST_NOTIFICATIONS' in perms)==(variant=='Full')
     with zipfile.ZipFile(root+'.apk') as apk:
         dex=b''.join(apk.read(n) for n in apk.namelist() if n.endswith('.dex'))
-        for cls in ('BankBridge','BankListener','BankSmsReceiver','PlayCapture','LocalAlerts'):
+        for cls in ('BankBridge','BankListener','BankSmsReceiver','PlayCapture','LocalAlerts','PostingJob','HouseholdBridge','RateBridge'):
             assert (('Lrs/monetra/personal/'+cls+';').encode() in dex)==(variant=='Full')
         for p in [P('dist/index.html'),*P('dist/assets').glob('*')]:
             if p.is_file():assert apk.read('assets/'+str(p.relative_to('dist')))==p.read_bytes(),p

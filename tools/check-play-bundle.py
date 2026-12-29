@@ -5,16 +5,18 @@ NS = "{http://schemas.android.com/apk/res/android}"
 root = ET.parse(sys.argv[2]).getroot()
 assert root.attrib["package"] == "rs.monetra.personal", "wrong Full package"
 assert int(root.find("uses-sdk").get(NS+"targetSdkVersion")) >= 36, "target API"
-assert {i.get(NS+"name") for i in root if i.tag.startswith("uses-permission")} == {"android.permission.RECEIVE_SMS","android.permission.POST_NOTIFICATIONS","android.permission.USE_BIOMETRIC"}, "unexpected permissions"
+assert {i.get(NS+"name") for i in root if i.tag.startswith("uses-permission")} == {"android.permission.RECEIVE_SMS","android.permission.POST_NOTIFICATIONS","android.permission.USE_BIOMETRIC","android.permission.RECEIVE_BOOT_COMPLETED","android.permission.INTERNET"}, "unexpected permissions"
 app = root.find("application")
 assert app is not None
 for key in ("debuggable", "allowBackup", "usesCleartextTraffic"):
     assert app.get(NS+key) == "false", key
 components = {i.get(NS+"name").rsplit(".",1)[-1]: i for i in app if i.tag in {"activity","receiver","provider","service","activity-alias"}}
-assert set(components) == {"MainActivity","BankListener","BankSmsReceiver"}, components.keys()
+assert set(components) == {"MainActivity","BankListener","BankSmsReceiver","PostingJob"}, components.keys()
 assert components["MainActivity"].get(NS+"exported") == "true"
 assert components["BankListener"].get(NS+"exported") == "false"
 assert components["BankListener"].get(NS+"permission") == "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+assert components["PostingJob"].get(NS+"exported") == "false"
+assert components["PostingJob"].get(NS+"permission") == "android.permission.BIND_JOB_SERVICE"
 assert components["BankSmsReceiver"].get(NS+"exported") == "true"
 assert components["BankSmsReceiver"].get(NS+"permission") == "android.permission.BROADCAST_SMS"
 assert components["BankSmsReceiver"].find("intent-filter/action").get(NS+"name") == "android.provider.Telephony.SMS_RECEIVED"
