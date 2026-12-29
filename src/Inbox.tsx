@@ -1,3 +1,5 @@
+import { postBatch, delivery } from "./posting";
+import { notices } from "./experience";
 import { merchantKey } from "./serbian";
 import { MemberField } from "./Household";
 import { Statements } from "./Statements";
@@ -17,7 +19,6 @@ import {
   confirmPair,
   suggestedAccount,
   incompatibleCard,
-  ingest,
   options,
   book,
   checkPosting,
@@ -35,6 +36,12 @@ const smsGroups = [
 ];
 const bridge = window.BankInbox;
 type Status = {
+  queued?: number;
+  postingError?: boolean;
+  overdue?: boolean;
+  postingFailures?: number;
+  lastProcessed?: number;
+  lastFailure?: number;
   interval?: number;
   lastEvent?: number;
   lastSms?: number;
@@ -82,12 +89,21 @@ export function Monitor() {
     let projected = false;
     let busy = false;
     async function tick() {
-      if (busy || !bridge || document.hidden) return;
+      // A mounted foreground may be hidden behind the PIN screen. Leave
+      // capture to the restricted worker and preserve tap destinations.
+      const unlocked = () => !document.hidden && !document.querySelector("[data-ledger][inert]");
+      if (busy || !bridge || !unlocked()) return;
       busy = true;
       try {
         // Accept navigation only while the unlocked application is visible.
-        const target = document.querySelector("[data-ledger][inert]") ? "" : bridge.review?.();
+        const target = bridge.review?.();
         if (target === ":alerts") go("alerts");
+        else if (target?.startsWith(":notice:")) {
+          const key=target.slice(8);
+          const item=notices(d,"",365).find(n=>n.id===key);
+          if (item?.target) go(item.target, {focus:item.focus,account:item.account,receipt:item.receipt});
+          else go("alerts", {focus:key});
+        }
         else if (target?.startsWith(":receipt:")) go("inbox", { receipt: target.slice(9) });
         else if (target === ":sms-review") go("inbox");
         else if (target && d.accounts.some((a) => a.id === target))
@@ -146,14 +162,15 @@ export function Monitor() {
               bridge.mismatch?.(c.account.id, c.event.id);
           projected = true;
         }
-        if (
-          rows.length &&
-          (await save((data) => {
-            for (const r of rows) ingest(data, r);
-          }))
-        ) {
-          projected = false;
-          for (const r of rows) bridge.ack(r.id);
+        if (rows.length) {
+          const ids=JSON.stringify(rows.map(r=>r.id));
+          const {data}=await postBatch(rows,()=>bridge?.validBatch?.(ids) ?? true);
+          projected=false;
+          for (const row of rows) {
+            const {state,noticeId}=delivery(data,row);
+            if (bridge.ackEvent) bridge.ackEvent(row.id,state,noticeId,unlocked() && document.documentElement.dataset.masked !== "true");
+            else bridge.ack(row.id);
+          }
         }
       } catch {
         set(true);
@@ -1050,8 +1067,15 @@ export function Inbox({
       : apps[key] || key;
   }
   const apps: Record<string, string> = JSON.parse(bridge?.apps() || "{}");
+  const confirmDiscard = (current:Status) =>
+    !current.play || !current.queued || confirm(l(
+      "U redu ima neobrađenih poruka. Isključivanje ili uklanjanje izvora trajno briše njegove poruke na čekanju. Nastaviti?",
+      "Messages are still pending. Turning off or removing a source permanently removes its queued messages. Continue?",
+    ));
   const config = (v: Partial<Status>) => {
-    const n = { ...status(), ...v };
+    const previous=status();
+    const n = { ...previous, ...v };
+    if (previous.apps.some(x=>!n.apps.includes(x)) && !confirmDiscard(previous)) return;
     const configured = n.play
       ? bridge?.configurePlay?.(
           !!n.smsOn,
@@ -1092,6 +1116,14 @@ export function Inbox({
   ] as const;
   return (
     <>
+      {s.play && (!!s.queued || s.postingError || s.overdue) && (
+        <section role={s.postingError || s.overdue ? "alert" : "status"}>
+          <strong>{l("Poruke na čekanju", "Queued messages")} · {s.queued ?? "—"}</strong>
+          {s.postingError && <p>{l("Obrada je prekinuta. Monetra će pokušati ponovo.", "Processing stopped. Monetra will retry.")}</p>}
+          {s.overdue && <p>{l("Red je velik ili obrada kasni. Poruke su i dalje sačuvane. Proveri dozvole i skladište.", "Backlog or delay. Messages are retained. Check permissions and storage.")}</p>}
+          {!!s.lastProcessed && <small>{l("Poslednja obrada", "Last processed")} · {shortTime(s.lastProcessed,l)}</small>}
+        </section>
+      )}
       {quick && (
         <section className="quickSetup">
           <p>
@@ -1467,7 +1499,8 @@ export function Inbox({
                         }
                         onClick={() => {
                           if (s.smsOn) {
-                            bridge.withdrawChannel?.("sms");
+                            if (!confirmDiscard(status())) return;
+                          bridge.withdrawChannel?.("sms");
                             set(status());
                           } else config({ smsOn: true });
                         }}
@@ -1597,6 +1630,7 @@ export function Inbox({
                       }
                       onClick={() => {
                         if (s.pushOn) {
+                          if (!confirmDiscard(status())) return;
                           bridge.withdrawChannel?.("push");
                           set(status());
                         } else config({ pushOn: true });
@@ -1636,7 +1670,7 @@ export function Inbox({
               {(!quick || panel === "links") && (
                 <>
                   <label>
-                    {l(
+                    {s.play ? l("Upozori ako obrada kasni (dana)", "Warn about pending messages after (days)") : l(
                       "Čuvaj poruke na čekanju (dana)",
                       "Keep pending messages (days)",
                     )}
@@ -1681,8 +1715,8 @@ export function Inbox({
                   </small>
                   <p>
                     {l(
-                      "Kod prve kupovine proveri predloženi račun i izaberi da zapamtiš vezu. Sledeće pouzdane kupovine mogu se knjižiti kada otvoriš Monetru.",
-                      "Review the suggested account on your first purchase and save the link. Future reliable purchases can be posted when you open Monetra.",
+                      "Kod prve kupovine proveri predloženi račun i izaberi da zapamtiš vezu. Sledeće pouzdane kupovine mogu se knjižiti i u pozadini, kada Android dozvoli obradu.",
+                      "Review the suggested account on your first purchase and save the link. Future reliable purchases can also be posted in the background when Android permits processing.",
                     )}
                   </p>
                   <form

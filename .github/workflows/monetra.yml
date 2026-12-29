@@ -5,6 +5,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_pages:
+        description: 'Publish the web app to GitHub Pages only (separate from Android signing)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -91,11 +97,12 @@ jobs:
           name: Monetra-PWA
           path: dist/
           if-no-files-found: error
-      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # upload-pages-artifact@v4
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_pages
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # upload-pages-artifact@v4
         with:
           path: dist/
   pages:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_pages
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -110,7 +117,7 @@ jobs:
       - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # deploy-pages@v4
         id: deployment
   android:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.ref_protected
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.ref_protected && !inputs.publish_pages
     environment: production-signing
     needs: build
     runs-on: ubuntu-24.04
@@ -175,7 +182,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   ios:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.publish_pages
     needs: build
     runs-on: macos-latest
     permissions:

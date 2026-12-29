@@ -3,11 +3,13 @@ import { Trash2, CheckCheck } from "lucide-react";
 import { relativeDay, useApp, Transactions } from "./ui";
 import type { notices } from "./experience";
 export function Center({
+  focus,
   items,
   flags,
   mark,
   retain,
 }: {
+  focus?: string;
   items: ReturnType<typeof notices>;
   flags: Record<string, number>;
   mark: (ids: string[], n: number) => void;
@@ -17,6 +19,11 @@ export function Center({
     [group, set] = useState(0),
     [limit, more] = useState(30);
   const list = items.filter((x) => !group || x.group === group);
+  const visible = Math.max(limit, list.findIndex(x => x.id === focus) + 1);
+  const labels = {
+    received:l("Primljeno","Received"), awaiting:l("Čeka potvrdu","Awaiting confirmation"),
+    posted:l("Proknjiženo","Posted"), failed:l("Neuspešno","Failed"), resolved:l("Rešeno","Resolved"),
+  };
   const day = (n: number) =>
     n
       ? relativeDay(n, l) || new Date(n).toLocaleDateString(l("sr-Latn-RS", "en"), {
@@ -60,8 +67,8 @@ export function Center({
         {l("Označi sve kao pročitano", "Mark all as read")}
       </button>
       {!list.length && <p>{l("Nema obaveštenja", "No notifications")}</p>}
-      {list.slice(0, limit).map((x, i) => (
-        <div key={x.id}>
+      {list.slice(0, visible).map((x, i) => (
+        <div key={x.id} id={"notice-" + x.id} tabIndex={-1}>
           {(!i || day(x.time) !== day(list[i - 1].time)) && (
             <h3>{day(x.time)}</h3>
           )}
@@ -69,6 +76,8 @@ export function Center({
             <div onClickCapture={() => mark([x.id], 1)}>
               {x.tx ? (
                 <Transactions list={[x.tx]} />
+              ) : !x.target ? (
+                <button onClick={() => mark([x.id], 1)}>{x.title}</button>
               ) : (
                 <button
                   onClick={() =>
@@ -81,6 +90,7 @@ export function Center({
                     : ""}
                 </button>
               )}
+              {x.status && <small>{labels[x.status]}</small>}
               {x.time > 0 && (
                 <small>
                   {new Date(x.time).toLocaleTimeString(l("sr-Latn-RS", "en"), {
@@ -99,8 +109,8 @@ export function Center({
           </div>
         </div>
       ))}
-      {list.length > limit && (
-        <button onClick={() => more(limit + 30)}>{l("Još", "More")}</button>
+      {list.length > visible && (
+        <button onClick={() => more(visible + 30)}>{l("Još", "More")}</button>
       )}
       <label>
         {l(

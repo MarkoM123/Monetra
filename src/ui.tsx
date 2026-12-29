@@ -116,7 +116,7 @@ export function format(s: Settings, masked = false) {
       ? v
       : new Date(v).toLocaleDateString(s.format === "sr-RS" ? "sr-Latn-RS" : s.format, { timeZone: "UTC" });
   const month = (m: string) =>
-    new Date(m + "-01").toLocaleDateString(l("sr-Latn", "en"), {
+    new Date(m + "-01").toLocaleDateString(l("sr-Latn-RS", "en"), {
       month: "long",
       year: "numeric",
       timeZone: "UTC",
@@ -161,8 +161,10 @@ export function Amount({
   name?: string;
   required?: boolean;
 }) {
+  const { l } = useApp();
   return (
     <input
+      aria-label={name === "amount" ? l("Iznos", "Amount") : undefined}
       autoFocus={focus}
       required={required}
       placeholder="0,00"
@@ -304,7 +306,8 @@ export function Transactions({ list, grouped = false }: { list: Tx[]; grouped?: 
                 {Number.isFinite(convert(s, t))
                   ? "≈ " + money(convert(s, t))
                   : l("Nema kursa", "Missing rate")}
-                {t.fx?.source === "legacy-estimate" ? " *" : ""}
+                {t.fx?.source === "legacy-estimate" ? " *" :
+                  t.fx?.source === "nbs" ? " · NBS" : ""}
               </small>
             )}
           </strong>
@@ -339,7 +342,7 @@ export function Sheet({
     ref.current!.showModal();
   }, []);
   return (
-    <dialog ref={ref} onCancel={() => open(null)}>
+    <dialog aria-label={title} ref={ref} onCancel={() => open(null)}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

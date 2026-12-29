@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      - 'backend/**'
       - 'src/**'
       - 'public/**'
       - 'docs/play/**'
@@ -22,7 +23,7 @@ on:
         description: 'Unique increasing Play versionCode (>=10001); never reuse a published code'
         required: true
         type: string
-        default: '10014'
+        default: '10015'
 
 permissions:
   contents: read
@@ -62,7 +63,15 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=high
       - run: npm run lint && npm test
+      - name: Measure encrypted ledger operations on synthetic data
+        if: github.event_name == 'pull_request'
+        run: node --import tsx tools/benchmark.mts
       - run: bash tools/test-notification-consent.sh
+      - name: Household isolation, queue recovery and NBS contract
+        run: |
+          python3 -m unittest discover -s backend
+          python3 tests/posting_queue.py
+          python3 tools/check-nbs.py
       - run: python3 tools/render-play-privacy.py --check
       - run: VITE_MONETRA_PLAY=1 npm run build
       - run: python3 tools/security.py
@@ -83,6 +92,8 @@ jobs:
           done
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" python tests/mobile_play_capture.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" python tests/mobile_core.py
+          TEST_URL=http://127.0.0.1:4175/Monetra/ python tests/mobile_analytics.py
+          TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_household.py
           node --import tsx tools/make-play-demo.mts "$RUNNER_TEMP/monetra-demo.json"
           TEST_URL=http://127.0.0.1:4175/Monetra/ PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" DEMO_BACKUP="$RUNNER_TEMP/monetra-demo.json" python tests/play_store_previews.py
           rm -f "$RUNNER_TEMP/monetra-demo.json"
@@ -109,7 +120,8 @@ jobs:
           mv out-play/Monetra.apk "$RUNNER_TEMP/qa.apk"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             bash tools/core-qa.sh "$passfile"
-            if [[ "$GITHUB_REF" == refs/pull/27/merge ]]; then
+            bash tests/posting-qa.sh build
+            if [[ "$GITHUB_REF" == refs/pull/28/merge ]]; then
               bash tools/upgrade-qa.sh
             fi
           fi

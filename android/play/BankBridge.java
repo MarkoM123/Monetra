@@ -11,7 +11,25 @@ import org.json.*;
 /** Play release bridge. Independent affirmative opt-in, system grants and enable switches. */
 public final class BankBridge {
     private final Activity a;
-    BankBridge(Activity activity){a=activity;}
+    private final PostingTaps taps=new PostingTaps();
+    private void route(Intent i){
+        if(i==null)return;
+        String action=i.getAction();
+        String field="rs.monetra.CENTER".equals(action)?"notice":
+            "rs.monetra.SMS_REVIEW".equals(action)?"receipt":
+            "rs.monetra.REVIEW".equals(action)?"account":null;
+        if(field==null)return;
+        try{taps.accept(action,i.getStringExtra(field));}
+        catch(RuntimeException ignored){/* Untrusted or malformed external intent. */}
+        i.setAction(null);
+    }
+    BankBridge(Activity activity){
+        a=activity;
+        ((MainActivity)a).notificationTap=this::route;
+        route(a.getIntent());
+        Context app=activity.getApplicationContext();
+        new Thread(()->PostingJob.recover(app),"monetra-resume").start();
+    }
     @JavascriptInterface public void settingsChannel(String channel,String lang){
         if(!PlayCapturePolicy.channel(channel))return;
         a.runOnUiThread(()->{
@@ -146,37 +164,26 @@ public final class BankBridge {
             if(p.contains(token))return;
             manager.createNotificationChannel(channel(id,sr));
             if(manager.getNotificationChannel(id).getImportance()==NotificationManager.IMPORTANCE_NONE)return;
-            Intent i=new Intent(a,MainActivity.class).setAction("rs.monetra.CENTER")
+            Intent i=new Intent(a,MainActivity.class).setAction("rs.monetra.CENTER").putExtra("notice",key)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            PendingIntent tap=PendingIntent.getActivity(a,3,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent tap=LocalAlerts.tap(a,i,token);
             String body="budget".equals(id)?(sr?"Proveri potrošnju u budžetu.":"Review your spending limit."):
                 "reminder".equals(id)?(sr?"Predstoji obaveza.":"A payment is due soon."):(sr?"Proveri automatsko praćenje.":"Check automatic tracking.");
-            manager.notify(id,3,new Notification.Builder(a,id).setSmallIcon(R.drawable.monetra_notice)
+            manager.notify(token,token.hashCode(),new Notification.Builder(a,id).setSmallIcon(R.drawable.monetra_notice)
                 .setLargeIcon(android.graphics.drawable.Icon.createWithResource(a,R.drawable.icon))
                 .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(tap)
                 .setContentTitle("Monetra").setContentText(body).build());
             p.edit().putBoolean(token,true).apply();
         }catch(Exception ignored){}
     }
-    @JavascriptInterface public String review(){
-        Intent i=a.getIntent();
-        if(i!=null&&"rs.monetra.CENTER".equals(i.getAction())){i.setAction(null);return ":alerts";}
-        if(i!=null&&"rs.monetra.SMS_REVIEW".equals(i.getAction())){
-            i.setAction(null);
-            String receipt=i.getStringExtra("receipt");
-            return receipt!=null&&receipt.matches("[a-zA-Z0-9+/]{43}=")?":receipt:"+receipt:":sms-review";
-        }
-        if(i==null||!"rs.monetra.REVIEW".equals(i.getAction()))return "";
-        String id=i.getStringExtra("account");
-        i.setAction(null);
-        return id==null?"":id;
-    }
+    // Only the visible, authenticated foreground Monitor consumes a target.
+    @JavascriptInterface public String review(){return taps.take();}
     @JavascriptInterface public String status()throws JSONException{
         synchronized(PlayCapture.class){
             SharedPreferences p=PlayCapture.prefs(a);
             boolean sms=PlayCapture.active(a,p,"sms"),push=PlayCapture.active(a,p,"push");
             boolean smsGranted=PlayCapture.granted(a,"sms"),pushGranted=PlayCapture.granted(a,"push");
-            return new JSONObject().put("play",true).put("sms","direct").put("apps",new JSONArray(PlayCapture.sources(p)))
+            return PostingQueue.status(a,p).put("play",true).put("sms","direct").put("apps",new JSONArray(PlayCapture.sources(p)))
                 .put("on",sms||push).put("granted",smsGranted||pushGranted).put("connected",BankListener.connected)
                 .put("smsOn",sms).put("pushOn",push).put("smsGranted",smsGranted).put("pushGranted",pushGranted)
                 .put("smsLost",p.getBoolean("sms_lost",false)).put("pushLost",p.getBoolean("push_lost",false))
@@ -184,7 +191,7 @@ public final class BankBridge {
                 .put("smsAccepted",p.getLong("smsAccepted",0)).put("smsFiltered",p.getLong("smsFiltered",0)).put("smsErrors",p.getLong("smsErrors",0))
                 .put("lastNotice",p.getLong("lastNotice",0)).put("noticeState",p.getString("noticeState","")).put("lastBalanceSignal",p.getLong("lastBalanceSignal",0)).put("lastSms",p.getLong("lastSms",0)).put("notifyDebit",p.getBoolean("notifyDebit",true)).put("debitAllowed",LocalAlerts.debitAllowed(a))
                 .put("notifications",LocalAlerts.granted(a)).put("alerts",p.getBoolean("alerts",true)).put("interval",p.getInt("interval",5)).put("lastEvent",p.getLong("lastEvent",0))
-                .put("days",p.getInt("days",7)).put("error",p.getBoolean("error",false)).put("expired",p.getBoolean("expired",false)).toString();
+                .put("days",p.getInt("days",7)).put("expired",p.getBoolean("expired",false)).toString();
         }
     }
     @JavascriptInterface public boolean configure(boolean on,String names,int days){return false;} // Legacy route never enables Play capture.
@@ -198,13 +205,36 @@ public final class BankBridge {
             if(!PlayCapturePolicy.validSmsSource(source)&&!(PlayCapturePolicy.bankApp(source)&&installed.has(source)))return false;
             set.add(source);
         }
-        synchronized(PlayCapture.class){return PlayCapture.configure(a,PlayCapture.prefs(a),smsOn,pushOn,set,days);}
+        synchronized(PlayCapture.class){
+            boolean applied=PlayCapture.configure(a,PlayCapture.prefs(a),smsOn,pushOn,set,days);
+            if(applied)PostingJob.recover(a);
+            return applied;
+        }
     }
     @JavascriptInterface public String batch()throws Exception{
-        synchronized(PlayCapture.class){return PlayCapture.read(a,null).toString();}
+        synchronized(PlayCapture.class){return PostingQueue.batch(a).toString();}
+    }
+    @JavascriptInterface public boolean validBatch(String ids){
+        synchronized(PlayCapture.class){
+            try{
+                if(ids==null||ids.length()>4096)return false;
+                JSONArray list=new JSONArray(ids);
+                Set<String> requested=new HashSet<>();
+                for(int i=0;i<list.length();i++)requested.add(list.getString(i));
+                return PostingQueue.valid(a,requested);
+            }catch(Exception e){return false;}
+        }
+    }
+    @JavascriptInterface public void ackEvent(String id,String state,String notice,boolean allowPreview)throws Exception{
+        synchronized(PlayCapture.class){PostingQueue.acknowledge(a,id,state,notice,allowPreview);}
     }
     @JavascriptInterface public void ack(String id)throws Exception{
-        if(id!=null&&("*".equals(id)||id.matches("[a-zA-Z0-9+/]{43}=")))
-            synchronized(PlayCapture.class){PlayCapture.read(a,id);}
+        if(!"*".equals(id)){ackEvent(id,"review","e:"+id,false);return;}
+        synchronized(PlayCapture.class){
+            try(android.database.sqlite.SQLiteDatabase db=PlayCapture.queue(a)){
+                db.delete("events",null,null);
+                PostingQueue.recovered(a);
+            }
+        }
     }
 }

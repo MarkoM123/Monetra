@@ -1,6 +1,9 @@
 /// <reference types="vite/client" />
 import { sourceIndex } from "./overview";
 import { inverseEntry } from "./entry";
+import { runBackground } from "./background";
+import { HouseholdAgent } from "./HouseholdRemote";
+import { RateSync } from "./RateSync";
 import { FolderMonitor } from "./FolderSync";
 import { Center } from "./Center";
 import { readIncidents, problems, recordIncidents, serviceNotices } from "./serviceHistory";
@@ -8,7 +11,7 @@ import { health, notices } from "./experience";
 import { Inbox, Monitor, status } from "./Inbox";
 import { Gate } from "./lock";
 import { createRoot } from "react-dom/client";
-import { Fragment, useEffect, useState, useMemo } from "react";
+import { Fragment, useEffect, useState, useMemo, useRef } from "react";
 import {
   House,
   ArrowLeftRight,
@@ -23,7 +26,8 @@ import {
   ArrowLeft,
   CalendarDays,
 } from "lucide-react";
-import { commit } from "./db";
+import { withHistory } from "./journal";
+import { db, commit } from "./db";
 import { Context, format, type Save, type Editor, type Filter } from "./ui";
 import { Entry, OtherEditor } from "./editors";
 import { Core } from "./Core";
@@ -111,29 +115,56 @@ function App() {
     [editor, open] = useState<Editor | null>(null),
     [selected, select] = useState(""),
     [error, fail] = useState("");
+  const activeRevision = useRef("");
   useEffect(() => {
-    function load() {
-      commit("")
-        .then(set)
-        .catch(() => fail("Greška otvaranja baze / Could not open database"));
-    }
-    load();
+    let disposed = false;
     let day = today();
-    function tick() {
-      if (today() !== day) {
-        day = today();
-        load();
+    async function load(force = false) {
+      try {
+        if (!force) {
+          const current = await db.table("meta").get("state");
+          if (disposed || activeRevision.current === current?.revision) return;
+        }
+        const next = await commit("");
+        if (disposed || activeRevision.current === next.revision) return;
+        activeRevision.current = next.revision;
+        rememberUndo(undefined);
+        set(next);
+      } catch {
+        if (!disposed) fail("Greška otvaranja baze / Could not open database");
       }
     }
+    void load(true);
+    function tick() {
+      if (document.hidden) return;
+      const changed = today() !== day;
+      day = today();
+      void load(changed);
+    }
+    function storage(e: StorageEvent) {
+      if (e.key === "posting-revision") tick();
+    }
     const timer = setInterval(tick, 30000);
-    window.onfocus = tick;
-    window.onhashchange = () => {
+    window.addEventListener("monetra-posted", tick);
+    window.addEventListener("storage", storage);
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+    function navigate() {
       add(false);
       route(read());
       open(null);
       scrollTo(0, 0);
+    }
+    window.addEventListener("hashchange", navigate);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      window.removeEventListener("monetra-posted", tick);
+      window.removeEventListener("storage", storage);
+      window.removeEventListener("focus", tick);
+      window.removeEventListener("hashchange", navigate);
+      document.removeEventListener("visibilitychange", tick);
     };
-    return () => clearInterval(timer);
   }, []);
   const entrySource = useMemo(
     () => state ? sourceIndex(state.data) : () => "manual",
@@ -142,7 +173,7 @@ function App() {
   const all = useMemo(() => {
     if (!state) return [];
     const now = Date.now();
-    const list = notices(state.data, history.some((x) => !x.end) ? "" : system, retention, now);
+    const list = withHistory(notices(state.data, history.some((x) => !x.end) ? "" : system, retention, now), state.journal, state.data.settings.lang === "sr", retention, now);
     list.push(...serviceNotices(history, state.data.settings.lang));
     return list.sort((a, b) => (b.time || now) - (a.time || now));
   }, [state, system, retention, history]);
@@ -153,11 +184,12 @@ function App() {
       el.scrollIntoView({ block: "center" });
       el.focus({ preventScroll: true });
     }
-  }, [filter, page, !!state]);
+  }, [filter, page, state]);
   useEffect(() => {
     const bridge = window.BankInbox;
     if (!bridge?.localNotice || page === "setup") return;
     for (const x of all) {
+      if (x.status === "resolved") continue;
       const channel = x.id.startsWith("b:")
         ? "budget"
         : x.id.startsWith("r:") || x.id.startsWith("card:")
@@ -199,6 +231,7 @@ function App() {
   const save: Save = async (edit, onError, manual) => {
     try {
       const next = await commit(state.revision, edit);
+      activeRevision.current = next.revision;
       const restore = manual
         ? inverseEntry(d, next.data, editor?.tx)
         : undefined;
@@ -282,6 +315,8 @@ function App() {
           <>
             <Monitor />
             <FolderMonitor />
+            <HouseholdAgent />
+            <RateSync />
           </>
         )}
         {undo && undo.revision === state.revision && !editor && (
@@ -292,7 +327,7 @@ function App() {
             </button>
           </aside>
         )}
-        {nav.indexOf(page) < 4 && (
+        {nav.indexOf(page) < 4 && page !== "analytics" && (
           <>
             <div className="month">
               <button
@@ -351,6 +386,7 @@ function App() {
         ) : page === "alerts" ? (
           <Center
             items={items}
+            focus={filter.focus}
             flags={flags}
             mark={mark}
             retain={(n) => {
@@ -469,13 +505,14 @@ function App() {
   );
 }
 if (window.top !== window.self) throw Error("Embedded context blocked");
-createRoot(document.getElementById("root")!).render(
+if (window.MonetraPosting) void runBackground();
+else createRoot(document.getElementById("root")!).render(
   <Gate>
     <App />
   </Gate>,
 );
 if (
-  !window.MonetraNative &&
+  !window.MonetraPosting && !window.MonetraNative &&
   !window.Capacitor?.isNativePlatform?.() &&
   "serviceWorker" in navigator &&
   import.meta.env.PROD

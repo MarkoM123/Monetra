@@ -1,5 +1,7 @@
 import { Support, diagnosticText, buildLabel } from "./Support";
 import { latestCheck, undoCorrection } from "./reconcile";
+import { analysisRange, monthEnd, type RangeKind } from "./analysisRange";
+import { PeriodPicker } from "./PeriodPicker";
 import { CashTrend } from "./CashTrend";
 import { MonthlyReview } from "./MonthlyReview";
 import { Household } from "./Household";
@@ -12,7 +14,13 @@ import {
   PiggyBank,
   ShieldCheck,
   Settings as Gear,
-  CalendarDays,
+  ChartPie,
+  RefreshCw,
+  Tags,
+  CircleHelp,
+  ArrowLeftRight,
+  PlusCircle,
+  ChevronRight,
   FileText,
 } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
@@ -33,6 +41,7 @@ import {
 } from "./ledger";
 import {
   totals,
+  matches,
   today,
   rows,
   parseMoney,
@@ -361,7 +370,7 @@ function Actions({
   );
 }
 function Alerts() {
-  const { d, m, money, go, l } = useApp(),
+  const { d, m, money, go, l, date } = useApp(),
     [hide, set] = useState(!!localStorage.getItem("quiet"));
   return (
     <>
@@ -391,7 +400,7 @@ function Alerts() {
       ))}
       {due(d).map((r) => (
         <button key={r.id} className="notice" onClick={() => go("rules")}>
-          {r.next} · {r.description} · {money(r.amount, r.currency)}
+          {date(r.next)} · {r.description} · {money(r.amount, r.currency)}
         </button>
       ))}
       {full && !hide && !status().smsOn && (
@@ -515,8 +524,8 @@ function Profile() {
     ["statements", "Uvoz izvoda", "Import statements"],
     [
       "settings",
-      "Podešavanja · jezik, tema i valuta",
-      "Settings · language, theme and currency",
+      "Jezik, tema i valuta",
+      "Language, theme and currency",
     ],
     ["rates", "Istorijski kursevi", "Historical rates"],
     ["protection", "PIN, biometrija i zaključavanje", "PIN, biometrics and lock"],
@@ -550,14 +559,18 @@ function Profile() {
                 (
                   {
                     accounts: Landmark,
-                    newAccount: Landmark,
+                    setup: CircleHelp,
+                    newAccount: PlusCircle,
+                    budgets: ChartPie,
+                    inbox: Landmark,
+                    categories: Tags,
                     details: Wallet,
                     cards: CreditCard,
                     protection: ShieldCheck,
                     backup: FileText,
-                    rates: Wallet,
+                    rates: ArrowLeftRight,
                     goals: PiggyBank,
-                    rules: CalendarDays,
+                    rules: RefreshCw,
                     statements: FileText,
                   } as Record<string, typeof Landmark>
                 )[k] || Gear;
@@ -570,7 +583,7 @@ function Profile() {
                     ? go("settings", { focus: k }) : go(k)}
                 >
                   <Icon size={19} />
-                  {l(s, e)} <span>›</span>
+                  {l(s, e)} <span><ChevronRight size={17} aria-hidden /></span>
                 </button>
               );
             })}
@@ -820,7 +833,7 @@ function Home() {
                 }).format(new Date(m + "-01T12:00"))}
               </small>
               {!Number.isFinite(cash) && (
-                <button onClick={() => go("settings")}>
+                <button onClick={() => go("settings", {focus: "rates"})}>
                   {l("Nedostaje kurs", "Missing exchange rate")}
                 </button>
               )}
@@ -858,7 +871,8 @@ function Home() {
                 a={l("Preostalo", "Remaining")}
                 b={money(b.amount - used, b.currency)}
               />
-              <Bar value={(100 * used) / b.amount} />
+              {Number.isFinite(used) ? <Bar value={(100 * used) / b.amount} /> :
+                <small>{l("Nedostaje istorijski kurs", "Missing historical rate")}</small>}
               <small>
                 {money(used, b.currency)} / {money(b.amount, b.currency)} ·{" "}
                 {pct((100 * used) / b.amount)}{" "}
@@ -1076,7 +1090,7 @@ function Home() {
   );
 }
 function Detail({ id }: { id: string }) {
-  const { d, m, save, money, l, go } = useApp();
+  const { d, m, save, money, l, go, date, month } = useApp();
   const [limit, more] = useState(30);
   const list = overview(d),
     x = list.find((x) => x.a.id === id) || list[0];
@@ -1182,7 +1196,7 @@ function Detail({ id }: { id: string }) {
                 ["Income", "Expenses", "Net transfers"][i],
               ) +
               " · " +
-              m
+              month(m)
             }
             b={show(
               sum(
@@ -1269,12 +1283,12 @@ function Detail({ id }: { id: string }) {
                 "Check holds and missing entries. Adjustment only changes balance. Repeat a manual check after entering a transaction.",
               )}
             </p>
-            <input name="reason" placeholder={l("Razlog", "Reason")} />
-            <select name="tx">
+            <input name="reason" aria-label={l("Razlog", "Reason")} placeholder={l("Razlog", "Reason")} />
+            <select name="tx" aria-label={l("Postojeća transakcija", "Existing transaction")}>
               <option value="">—</option>
               {ts.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.date} · {t.description} · {money(t.amount, t.currency)}
+                  {date(t.date)} · {t.description} · {money(t.amount, t.currency)}
                 </option>
               ))}
             </select>
@@ -1331,7 +1345,7 @@ function Detail({ id }: { id: string }) {
             .filter((e) => e.account === a.id && e.available)
             .map((e) => (
               <p key={e.id}>
-                {e.date} · {money(e.available!.amount, e.available!.currency)}
+                {date(e.date)} · {money(e.available!.amount, e.available!.currency)}
               </p>
             ))}
         </details>
@@ -1362,7 +1376,7 @@ function Detail({ id }: { id: string }) {
         <details>
           <summary>{l("Po datumima", "By date")}</summary>
           {points.map((p) => (
-            <Line key={p.date} a={p.date} b={show(p.balance)} />
+            <Line key={p.date} a={date(p.date)} b={show(p.balance)} />
           ))}
         </details>
         <Transactions list={ts.slice(0, limit)} />
@@ -1373,8 +1387,13 @@ function Detail({ id }: { id: string }) {
 }
 function Analysis() {
   const ctx = useApp(),
-    { d, l, money, types } = ctx,
+    { d, l, money, types, s, date } = ctx,
+    [kind, choose] = useState<RangeKind>("1"),
+    [anchor, setAnchor] = useState(() => monthEnd(ctx.m, s.first)),
+    [custom, edit] = useState({from: anchor, to: anchor}),
     [f, set] = useState<Record<string, string>>({});
+  const range = analysisRange(s, kind, anchor, custom);
+  const positions = d.positions?.filter((p) => range && p.date >= range.from && p.date <= range.to);
   const filter = (k: string, name: string, items: string[][]) => (
     <label>
       {name}
@@ -1407,7 +1426,7 @@ function Analysis() {
       (!f.card || t.cardId === f.card) &&
       (!f.type || t.type === f.type) &&
       (!f.currency || t.currency === f.currency) &&
-      (!f.category || t.category === f.category) &&
+      (!f.category || matches(d, t, f.category)) &&
       (!source || source(t) === f.source),
     );
     return { ...d, transactions };
@@ -1415,6 +1434,7 @@ function Analysis() {
   return (
     <>
       <section>
+        <PeriodPicker {...{ kind, choose, anchor, setAnchor, custom, edit, range }} />
         <details>
           <summary>
             {l("Filteri analize", "Activity filters")} ·{" "}
@@ -1472,28 +1492,29 @@ function Analysis() {
           </button>
         </details>
       </section>
-      {d.positions?.length ? (
+      {data === d && positions?.length ? (
         <section>
           <details>
             <summary>
               {l("Neto imovina · svi računi", "Net worth · all accounts")}
             </summary>
-            {d.positions.map((p) => (
+            {positions.map((p) => (
               <Line
                 key={p.date}
-                a={p.date}
+                a={date(p.date)}
                 b={money(p.assets - p.debt, p.currency)}
               />
             ))}
           </details>
         </section>
       ) : null}
-      <Context.Provider value={{ ...ctx, d: data }}>
-        <MonthlyReview filtered={Object.values(f).some(Boolean)} />
-        {data === d && <CashTrend />}
-        <Insights />
-        <Dashboard analytics />
-      </Context.Provider>
+      {range && <Context.Provider key={range.kind + range.from + range.to + JSON.stringify(f)}
+        value={{ ...ctx, m: range.month, d: data }}>
+        <Dashboard range={range} filtered={data !== d} />
+        {data === d && <CashTrend range={range} />}
+        <Insights range={range} />
+        {range.kind === "1" && range.to < today() && <MonthlyReview filtered={data !== d} />}
+      </Context.Provider>}
     </>
   );
 }

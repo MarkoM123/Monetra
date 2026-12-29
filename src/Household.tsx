@@ -1,3 +1,4 @@
+import { HouseholdRemote } from "./HouseholdRemote";
 import { FamilySync } from "./FamilySync";
 import { useState } from "react";
 import { uid } from "./model";
@@ -34,10 +35,11 @@ export function Household() {
   return (
     <details className="household">
       <summary>{l("Porodični budžet", "Family budget")}</summary>
+      <HouseholdRemote />
       <p>
         {l(
-          "Jedna zajednička evidencija na ovom telefonu. Svi koji otključaju Monetru vide sve stavke. Za više telefona izaberi šifrovanu razmenu zbirnih iznosa i izabranih troškova.",
-          "One shared ledger on this phone. Anyone who unlocks Monetra sees all entries. Exchange encrypted totals and selected expenses with other phones.",
+          "Jedna zajednička evidencija na ovom telefonu. Svi koji otključaju Monetru vide sve stavke. Postojeća razmena zbirnih iznosa i izabranih troškova ostaje odvojena.",
+          "One shared ledger on this phone. Anyone who unlocks Monetra sees all entries. Existing exchange of totals and selected expenses remains separate.",
         )}
       </p>
       <form

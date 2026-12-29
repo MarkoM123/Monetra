@@ -69,6 +69,9 @@ export function Entry({
   const linked = tx && d.inbox?.events.find((e) => e.posted === tx.id);
   const cash = eligible.find((a) => a.id === paidFrom)?.type === "cash";
   const [split, setSplit] = useState(false);
+  const [pickedDate, setPickedDate] = useState("");
+  const opening = eligible.filter(a=> a.id === paidFrom || (type==="move" && a.id===destination))
+    .map(a=>a.opened).sort().at(-1);
   if (!old && !d.accounts.some((a) => !a.archived))
     return (
       <Sheet
@@ -109,6 +112,8 @@ export function Entry({
       }
       submit={(f) => {
         const date = get(f, "date");
+        if (opening && date < opening)
+          throw Error(l("Datum je pre početnog stanja računa. Najraniji datum je ", "Date precedes the opening balance. Earliest date is ") + opening);
         const item = {
           id: suggestion ? uid() : old?.id || uid(),
           type,
@@ -240,6 +245,7 @@ export function Entry({
                     const value = get(f, "fx-" + c).trim();
                     const n = value ? parseMoney(value, 6) : 0;
                     if (n !== fx.rates[c]) {
+                      fx.nbsQuotes = fx.nbsQuotes?.filter(k => k !== c);
                       fx.rates[c] = n;
                       changed = true;
                     }
@@ -293,6 +299,9 @@ export function Entry({
           >
             {categories(d, type, false, old?.category)}
           </select>
+          {!categories(d,type,false,old?.category).length && <small role="alert">
+            {l("U Profilu dodaj ili vrati kategoriju za ovu vrstu transakcije.", "Add or restore a category for this transaction type in Profile.")}
+          </small>}
         </label>
       )}
       {top.length > 0 && (
@@ -428,7 +437,15 @@ export function Entry({
       </label>
       <label>
         {l("Datum", "Date")}
-        <input required type="date" name="date" defaultValue={start} />
+        <input required type="date" name="date" defaultValue={start}
+          onChange={e=>setPickedDate(e.currentTarget.value)} />
+        {opening && (pickedDate || start) < opening && <small role="alert">
+          {l("Izaberi datum od ", "Choose a date on or after ")}{opening}
+          {l(" ili proveri izabrani račun.", " or check the selected account.")}
+        </small>}
+        {!repeat && (pickedDate || start) > today() && <small role="status">
+          {l("Buduća stavka ulazi u stanje na izabrani datum.", "This future entry will affect your balance on the selected date.")}
+        </small>}
         {type === "in" && !old && !s.noPay && (
           <button
             type="button"
@@ -439,6 +456,7 @@ export function Entry({
               const date = at(m, s.pay);
               input.value =
                 period(date, s.first) === m ? date : at(shift(m, 1), s.pay);
+              setPickedDate(input.value);
             }}
           >
             {l("Dan plate", "Payday")} · {s.pay}

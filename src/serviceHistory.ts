@@ -6,6 +6,7 @@ const labels = {
   push: ["Nema pristupa bankarskim obaveštenjima", "Bank notification access unavailable"],
   listener: ["Prekinuta veza sa bankarskim obaveštenjima", "Bank notification listener disconnected"],
   error: ["Greška pri obradi poruka", "Message processing error"],
+  overdue: ["Poruke kasne sa obradom", "Delayed message processing"],
   expired: ["Neke poruke su istekle pre obrade", "Some messages expired before processing"],
 } as const;
 type Issue = keyof typeof labels;
@@ -19,7 +20,8 @@ export function problems(s: State) {
     result.push("push");
   else if ((s.play ? s.pushOn && s.pushGranted : s.on && s.granted) && !s.connected)
     result.push("listener");
-  if (s.error) result.push("error");
+  if (s.error || s.postingError) result.push("error");
+  if (s.overdue) result.push("overdue");
   if (s.expired) result.push("expired");
   return result;
 }
@@ -55,6 +57,7 @@ export function serviceNotices(history: Incident[], lang: string) {
   return history.map(({ issue, start, end }) => ({
     id: (end ? "closed:" : "s:") + issue + ":" + start,
     group: 3,
+    status: end ? "resolved" as const : "failed" as const,
     time: end || start,
     title: (end ? (sr ? "Završeno · " : "Ended · ") : "") + labels[issue][sr ? 0 : 1],
     target: "inbox",

@@ -24,7 +24,7 @@
   --accent: #007455;
   --green: #007455;
   --red: #bd3149;
-  --amber: #be7500;
+  --amber: #8b5700;
   --hero: #def7eb;
 }
 @media (prefers-color-scheme: light) {
@@ -39,7 +39,7 @@
     --accent: #007455;
     --green: #007455;
     --red: #bd3149;
-    --amber: #be7500;
+    --amber: #8b5700;
     --hero: #def7eb;
   }
 }
@@ -854,6 +854,7 @@ nav .fab {
   position: static;
   order: 2;
   flex: 0 0 48px;
+  width: 48px;
   height: 48px;
   align-self: center;
   border-radius: 16px;
@@ -1091,3 +1092,75 @@ main.lockScreen {
 .frequent details { padding-inline-start: 12px; }
 .reportIssue strong { overflow-wrap: anywhere; }
 .reportIssue pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--bg); border-radius: 12px; font-size: 13px; user-select: text; }
+
+/* Allow numbers to move to the next line before wrapping digits. */
+.line,
+.item,
+.dailySpend summary {
+  flex-wrap: wrap;
+  row-gap: .25rem;
+}
+.line > strong, .item > strong, .dailySpend summary strong {
+  max-width: 100%;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.item > span { flex: 1 1 7rem; }
+.hero h1, .compact h1 { font-size: clamp(1.55rem, 8vw, 2.3rem); letter-spacing: -.035em; }
+.hero .pair, .periodPicker .pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6rem), 1fr)); }
+.hero button[data-flow] { min-height: 48px; }
+.item > strong, .hero strong { font-size: 1rem; }
+.line, .profileMenu h3, label, p, .hero > span { font-size: .9rem; }
+small, .acct small { font-size: .825rem; }
+nav button { font-size: clamp(12px, .775rem, 3.8vw); }
+input, select { font-size: 1rem; }
+:where(button, input, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+:where(button, input, select, summary) { scroll-margin-block: 4.5rem 8rem; }
+nav { align-items: center; display: grid; grid-template-columns: 1fr 1fr 48px 1fr 1fr; }
+main { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
+.periodRow, .anchorDate { display:flex; align-items:center; gap:.25rem; }
+.periodRow select, .anchorDate input { flex:1; margin: 0; }
+.periodRow button { justify-self:stretch; }
+.anchorDate { flex-wrap: wrap; justify-content: space-between; margin-block: .5rem; }
+.anchorDate input { flex:1 1 10rem; max-width:100%; }
+.periodPicker > small { font-weight: 600; color: var(--text); }
+.periodPicker { margin-bottom:.5rem; border-bottom:1px solid var(--line); padding-bottom:.75rem; }
+.bars { overflow-x: auto; }
+.bars > div { min-width: 48px; height: 100%; }
+.bars button {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: end;
+  justify-content: center;
+  padding: 0;
+  gap: 2px;
+}
+.bars button[aria-pressed=true], .cumulative[aria-pressed=true],
+.item[aria-expanded=true] { background: var(--field); }
+.cashTrend { cursor: pointer; }
+.dayplot button { min-width: 48px; }
+.dayplot { padding-bottom: 1.65rem; }
+.dayplot small { bottom: -1.45rem; font-size: .76rem; }
+.chartKey .check { color: var(--text); }
+.cumulative { display: block; text-align: left; width: 100%; }
+.cumulative .track, .cumulative .track span { display: block; margin: .25rem 0; }
+.cumulative .track span { height: 100%; background: var(--red); }
+.ringbox { max-width: 100%; }
+@media (max-width: 360px) {
+  .periodRow { display:grid; grid-template-columns: repeat(3,1fr); }
+  .periodRow select { order:-1; grid-column:1 / -1; }
+  .hero .pair, .periodPicker .pair, dialog .cash { grid-template-columns: minmax(0, 1fr); }
+  .brand { flex-wrap: wrap; }
+}
+@media print {
+  .periodPicker { display:none; }
+  .bars button, .dayplot button { display:flex !important; }
+  .bars > div, .dayplot button { min-width:0; flex:1; }
+}

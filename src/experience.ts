@@ -12,6 +12,8 @@ export function health(v: {
   pushOn?: boolean;
   smsGranted?: boolean;
   pushGranted?: boolean;
+  postingError?: boolean;
+  overdue?: boolean;
   error: boolean;
   expired: boolean;
   smsConsented?: boolean;
@@ -23,7 +25,7 @@ export function health(v: {
   );
   const problem =
     v.smsLost || v.pushLost ||
-    v.error ||
+    v.error || v.postingError || v.overdue ||
     v.expired ||
     (!!v.pushOn && !bank) || (!!v.pushConsented && !v.pushGranted) ||
     (!!v.smsOn && !sms) || (!!v.smsConsented && !v.smsGranted) ||
@@ -55,6 +57,7 @@ export function notices(
   const result: {
     id: string;
     group: number;
+    status?: import("./journal").RecordState["status"];
     time: number;
     title: string;
     target: string;
@@ -93,6 +96,13 @@ export function notices(
         target: "inbox",
         value: e.amount,
         currency: e.currency,
+      });
+    else if (e.time >= cut && e.state === "ignored" && ["failed", "pending"].includes(e.type))
+      result.push({
+        id: "e:" + e.id, receipt:e.id, group:2, time:e.time,
+        title:e.type==="failed" ? l("Odbijena transakcija","Declined transaction") : l("Rezervacija","Pending authorization"),
+        target:"inbox", status:e.type==="failed" ? "failed" : "received",
+        value:e.amount, currency:e.currency,
       });
   for (const x of overview(d))
     if (x.stamp && !x.pending && (x.alert || (!x.difference && x.stamp >= cut)))

@@ -1,6 +1,7 @@
+import { consentKey } from "./RateSync";
 import { removeCheckpoint } from "./db";
 import { useState } from "react";
-import { FrankfurterProvider, recordRate, enterRates } from "./rates";
+import { FrankfurterProvider, cacheQuotes, nbsLabel, enterRates } from "./rates";
 import { encryptBackup, decryptBackup, isEncrypted } from "./security";
 import { today } from "./finance";
 import { LockSettings } from "./lock";
@@ -10,11 +11,12 @@ import { migrationBackup, restore } from "./db";
 import { csv, download } from "./export";
 import { useApp } from "./ui";
 export function Preferences() {
-  const { d, s, l, save, go, methods } = useApp();
+  const { d, s, l, save, go, methods, date } = useApp();
   const [rateDate, setRateDate] = useState(today()),
     [busy, setBusy] = useState(false),
     [password, setPassword] = useState(""),
     [rateMessage, describe] = useState("");
+  const network = !!window.RateBridge || !window.MonetraNative;
   const exact = d.rateHistory.find((x) => x.date === rateDate);
   const selectDate = (date: string) => {
     setRateDate(date);
@@ -35,7 +37,7 @@ export function Preferences() {
                   JSON.stringify({
                     update: window.MonetraUpdates?.report(),
                     database: "opened",
-                    schema: 5,
+                    schema: 6,
                   }),
                   "json",
                 )
@@ -81,6 +83,7 @@ export function Preferences() {
               for (const c of currencies.slice(1))
                 rates[c] = v(c) ? parseMoney(v(c), 6) : 0;
 
+              const autoRates = !!window.RateBridge && f.has("autoRates");
               if (
                 await save((d) => {
                   d.settings = {
@@ -94,16 +97,18 @@ export function Preferences() {
                     locale: v("locale"),
                     format: v("format"),
                     rates,
-                    provider: window.MonetraNative
-                      ? "manual"
-                      : (v("provider") as Settings["provider"]),
+                    provider: autoRates ? "frankfurter" : network ? v("provider") : "manual",
+                    autoRates,
                   } as Settings;
                   return d;
                 })
-              )
+              ) {
+                if (autoRates) localStorage.setItem(consentKey, "1");
+                else localStorage.removeItem(consentKey);
                 alert(l("Sačuvano", "Saved"));
-            } catch (err) {
-              alert(String(err));
+              }
+            } catch {
+              alert(l("Proveri iznose i pristup lokalnom skladištu.", "Check the amounts and local storage access."));
             }
           }}
         >
@@ -193,17 +198,37 @@ export function Preferences() {
             {l("Dobavljač kurseva (opciono)", "Rate provider (optional)")}
             <select
               name="provider"
-              defaultValue={
-                window.MonetraNative ? "manual" : s.provider || "manual"
-              }
+              defaultValue={network ? s.provider || "manual" : "manual"}
+              onChange={(e) => {
+                const auto = e.currentTarget.form?.elements.namedItem("autoRates") as HTMLInputElement | null;
+                if (auto && e.target.value === "manual") auto.checked = false;
+              }}
             >
               <option value="manual">{l("Ručno", "Manual")}</option>
-              {!window.MonetraNative && (
-                <option value="frankfurter">Frankfurter</option>
+              {network && (
+                <option value="frankfurter">NBS · Frankfurter</option>
               )}
             </select>
           </label>
-          {window.MonetraNative && (
+          {window.RateBridge && (
+            <>
+              <label className="check">
+                <input type="checkbox" name="autoRates"
+                  onChange={(e) => {
+                    const provider = e.currentTarget.form?.elements.namedItem("provider") as HTMLSelectElement;
+                    if (e.target.checked) provider.value = "frankfurter";
+                  }}
+                  defaultChecked={!!s.autoRates && localStorage.getItem(consentKey) === "1"} />
+                {l("Automatski dopuni nedostajuće kurseve sa NBS preko Frankfurtera",
+                   "Automatically fill missing rates from NBS via Frankfurter")}
+              </label>
+              <small>{l(
+                "Dok je aplikacija otvorena, za transakcije i današnje stanje bez kursa šaljemo datum i istu listu valuta servisu api.frankfurter.dev. Servis vidi IP adresu. Ne šaljemo račune, iznose ni opise. Dopuna važi i za ranije stavke bez kursa. Postojeći kursevi ostaju isti. Bez kursa za tačan datum nema preračuna.",
+                "While the app is open we send dates with missing rates for transactions and current balances and a fixed currency list to api.frankfurter.dev. The service sees your IP address. No account, amount or description is sent. This includes older entries without quotes. Saved quotes stay unchanged. Conversion needs an exact date.",
+              )}</small>
+            </>
+          )}
+          {!network && (
             <small>
               {l(
                 "U Android izdanju kursevi se unose ručno; mrežno preuzimanje nije dostupno.",
@@ -268,16 +293,18 @@ export function Preferences() {
             {exact ? l("Ažuriraj kurs", "Update rate") : l("Sačuvaj kurs", "Save rate")}
           </button>
         </form>
-        {s.provider === "frankfurter" && !window.MonetraNative && (
+        {s.provider === "frankfurter" && network && (
           <button
-            disabled={busy || !rateDate || !!exact}
+            disabled={busy || !rateDate || currencies.every((c) => !!exact?.rates[c])}
             onClick={async () => {
-              if (window.MonetraNative) return;
               setBusy(true);
               try {
                 const fx = await new FrankfurterProvider().rates(rateDate);
-                if (await save((d) => recordRate(d, fx)))
-                  describe(l("Kurs je preuzet.", "Rate downloaded."));
+                if (await save((d) => { cacheQuotes(d, fx); })) {
+                  const absent = currencies.filter((c) => !exact?.rates[c] && !fx.rates[c]);
+                  describe(absent.length ? l("Nedostaje kurs za ", "Missing rates for ") + absent.join(", ") :
+                    l("Kurs je preuzet.", "Rate downloaded."));
+                }
               } catch {
                 describe(l("Kurs nije dostupan za ovaj datum.", "No rate available for this date."));
               } finally {
@@ -285,15 +312,17 @@ export function Preferences() {
               }
             }}
           >
-            {l("Preuzmi kurs (bez slanja podataka)", "Fetch rate (no financial data sent)")}
+            {l("Preuzmi kurs NBS · Frankfurter (šalje se datum)", "Fetch NBS rates via Frankfurter (sends date)")}
           </button>
         )}
         <small role="status">{rateMessage}</small>
+        {exact && <small>{nbsLabel(exact)} {currencies.some((c) => !exact.rates[c]) &&
+          l("Nedostaje kurs za ", "Missing rates for ") + currencies.filter((c) => !exact.rates[c]).join(", ")}</small>}
         {[...d.rateHistory].sort((a,b) => b.date.localeCompare(a.date)).slice(0,12).map((x) => (
           <button className="route" key={x.date} disabled={busy}
             onClick={() => selectDate(x.date)}>
-            {x.date} · {x.source === "provider" ? "Frankfurter" :
-              x.source === "manual" ? l("Ručni unos", "Manual") : l("Sačuvan kurs", "Saved rate")}
+            <time dateTime={x.date} aria-label={date(x.date)}>{x.date}</time> · {x.source === "provider" ? "Frankfurter" :
+              x.source === "manual" ? l("Ručni unos", "Manual") : x.source === "nbs" ? "" : l("Sačuvan kurs", "Saved rate")} {nbsLabel(x)}
           </button>
         ))}
       </section>

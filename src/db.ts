@@ -1,3 +1,5 @@
+import { openLedger } from "./ledgerStore";
+import { recordNotices, type RecordState } from "./journal";
 import { vault, seal, unseal } from "./vault";
 import Dexie from "dexie";
 import { schema, uid, type Data } from "./model";
@@ -30,10 +32,14 @@ db.version(2).stores(oldTables);
 db.version(3).stores(tables);
 db.version(4).stores({ ...tables, extensions: "id" });
 db.version(5).stores({ ...tables, extensions: "id", sealed: "id" });
+db.version(6).stores({ ...tables, extensions: "id", sealed: "id", processed: "id" });
 const oldKeys = ["cats", "transactions", "budgets", "rules", "goals"] as const;
 const keys = [...oldKeys, "accounts", "assets"] as const;
 export function validate(raw: unknown) {
-  const d = migrate(raw); // Missing historical conversion is represented as NaN, never zero.
+  return verifyTotals(migrate(raw));
+}
+function verifyTotals(d: Data) {
+  // Missing historical conversion is represented as NaN, never zero.
   totals(d.settings, d.transactions);
   for (const a of d.accounts) accountBalance(d, a, "9999-12-31");
   portfolio(d, "9999-12-31");
@@ -93,12 +99,10 @@ export async function commit(
       );
     const stored = await db.table("sealed").get("ledger");
     if (!!stored !== !!meta?.encrypted) throw Error("Incomplete vault");
-    const decoded = stored
-      ? JSON.parse(unseal("ledger", stored.cipher))
-      : undefined;
-    if (stored && (!decoded?.data || decoded.revision !== meta.revision))
-      throw Error("Revision mismatch");
-    const raw = stored ? decoded.data : meta ? await load(meta) : null;
+    const encrypted = await openLedger(db.table("sealed"), stored, meta?.revision);
+    const raw = stored ? encrypted.data : meta ? await load(meta) : null;
+    const records: RecordState[] = stored ? encrypted.journal :
+      (await db.table("extensions").get("journal"))?.value || [];
     const encrypting = !!vault() && !stored;
     if (encrypting) {
       if (raw) await checkpoint("before-vault", raw);
@@ -107,29 +111,30 @@ export async function commit(
     }
     const legacy = raw?.version === 1;
     if (legacy) await checkpoint("v1", raw);
-    const old = raw ? validate(raw) : emptyData();
-    const draft = edit ? structuredClone(old) : old;
+    // migrate() returns a fresh schema-validated object. The original remains
+    // untouched for rollback checkpoints, without another full structuredClone.
+    const draft = raw ? validate(raw) : emptyData();
     const result = edit?.(draft);
     if (result && result !== draft && raw)
       await checkpoint("before-restore", raw);
-    const data = normalize(result || draft);
+    let data = normalize(result || draft);
     const startTracking = !data.settings.trackingFrom;
     data.settings.trackingFrom ??= today();
-    if (edit) schema.parse(data);
+    if (edit) data = schema.parse(data);
     const count = generate(data);
     normalize(data);
     if (!startTracking && !edit && meta && !count && !legacy && !encrypting)
-      return { data, revision: meta.revision as string };
-    validate(data);
+      return { data, journal: records, revision: meta.revision as string };
+    data = count ? validate(data) : verifyTotals(data);
+    const journal = recordNotices(data, result && result !== draft ? [] : records);
     if (vault()) {
       const revision = uid();
-      const cipher = seal("ledger", JSON.stringify({ revision, data }));
-      await db.table("sealed").put({ id: "ledger", cipher });
+      await encrypted.write(data, journal, revision);
       if (encrypting)
         for (const table of [...keys, "extensions", "rateHistory"])
           await db.table(table).clear();
       await db.table("meta").put({ id: "state", encrypted: true, revision });
-      return { data, revision };
+      return { data, journal, revision };
     }
     // All rows, rate snapshots, and revision are written atomically. Primary keys remain unchanged.
     for (const k of keys) {
@@ -153,11 +158,12 @@ export async function commit(
         ...(data.inbox ? { inbox: data.inbox } : {}),
       },
     });
+    await db.table("extensions").put({id:"journal", value: journal});
     const rev = uid();
     await db
       .table("meta")
       .put({ id: "state", version: 2, settings: data.settings, revision: rev });
-    return { data, revision: rev };
+    return { data, journal, revision: rev };
   });
 }
 export function missingRate(d: Data, t: Data["transactions"][number]) {
