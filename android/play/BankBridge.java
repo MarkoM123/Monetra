@@ -225,11 +225,11 @@ public final class BankBridge {
             }catch(Exception e){return false;}
         }
     }
-    @JavascriptInterface public void ackEvent(String id,String state,String notice)throws Exception{
-        synchronized(PlayCapture.class){PostingQueue.acknowledge(a,id,state,notice,true);}
+    @JavascriptInterface public void ackEvent(String id,String state,String notice,boolean allowPreview)throws Exception{
+        synchronized(PlayCapture.class){PostingQueue.acknowledge(a,id,state,notice,allowPreview);}
     }
     @JavascriptInterface public void ack(String id)throws Exception{
-        if(!"*".equals(id)){ackEvent(id,"review","e:"+id);return;}
+        if(!"*".equals(id)){ackEvent(id,"review","e:"+id,false);return;}
         synchronized(PlayCapture.class){
             try(android.database.sqlite.SQLiteDatabase db=PlayCapture.queue(a)){
                 db.delete("events",null,null);

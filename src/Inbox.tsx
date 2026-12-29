@@ -89,11 +89,14 @@ export function Monitor() {
     let projected = false;
     let busy = false;
     async function tick() {
-      if (busy || !bridge || document.hidden) return;
+      // A mounted foreground may be hidden behind the PIN screen. Leave
+      // capture to the restricted worker and preserve tap destinations.
+      const unlocked = () => !document.hidden && !document.querySelector("[data-ledger][inert]");
+      if (busy || !bridge || !unlocked()) return;
       busy = true;
       try {
         // Accept navigation only while the unlocked application is visible.
-        const target = document.querySelector("[data-ledger][inert]") ? "" : bridge.review?.();
+        const target = bridge.review?.();
         if (target === ":alerts") go("alerts");
         else if (target?.startsWith(":notice:")) {
           const key=target.slice(8);
@@ -165,7 +168,7 @@ export function Monitor() {
           projected=false;
           for (const row of rows) {
             const {state,noticeId}=delivery(data,row);
-            if (bridge.ackEvent) bridge.ackEvent(row.id,state,noticeId);
+            if (bridge.ackEvent) bridge.ackEvent(row.id,state,noticeId,unlocked() && document.documentElement.dataset.masked !== "true");
             else bridge.ack(row.id);
           }
         }

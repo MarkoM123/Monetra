@@ -50,7 +50,7 @@ interface Window {
     configure(on: boolean, apps: string, days: number): boolean;
     batch(): string;
     validBatch?(ids: string): boolean;
-    ackEvent?(id: string, state: string, noticeId: string): void;
+    ackEvent?(id: string, state: string, noticeId: string, allowPreview: boolean): void;
     ack(id: string): void;
   };
 }

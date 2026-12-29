@@ -20,10 +20,12 @@ declare global {
 
 // A background client cannot prove that an app protected by PIN or
 // biometrics is unlocked. Keep the preview private in that case.
-function canPreview() {
+export function canPreview() {
   try {
-    return !window.localStorage.getItem(
-      "finance:screen:" + window.location.pathname,
+    return (
+      window.localStorage.getItem("mask") !== "1" &&
+      window.localStorage.getItem("maskStart") !== "1" &&
+      !window.localStorage.getItem("finance:screen:" + window.location.pathname)
     );
   } catch {
     return false;

@@ -37,7 +37,7 @@ export function Preferences() {
                   JSON.stringify({
                     update: window.MonetraUpdates?.report(),
                     database: "opened",
-                    schema: 5,
+                    schema: 6,
                   }),
                   "json",
                 )

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { commit, db } from "../src/db";
 import { options } from "../src/inbox";
 import { accountBalance, defaultAccount } from "../src/ledger";
-import { runBackground } from "../src/background";
+import { canPreview, runBackground } from "../src/background";
 
 test("background worker fails closed and replays BPŠ after a lost acknowledgement", async () => {
   const row = {
@@ -91,6 +91,32 @@ test("background worker fails closed and replays BPŠ after a lost acknowledgeme
     assert.equal(finished.at(-1), true);
   } finally {
     db.close();
+    Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("headless previews honor masking, screen protection and unavailable preferences", () => {
+  const values = new Map<string, string>();
+  const host = {
+    location: { pathname: "/index.html" },
+    localStorage: { getItem: (key: string) => values.get(key) },
+  };
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: host,
+  });
+  try {
+    assert.equal(canPreview(), true);
+    for (const key of ["mask", "maskStart", "finance:screen:/index.html"]) {
+      values.set(key, "1");
+      assert.equal(canPreview(), false);
+      values.clear();
+    }
+    host.localStorage.getItem = () => {
+      throw Error("Storage unavailable");
+    };
+    assert.equal(canPreview(), false);
+  } finally {
     Reflect.deleteProperty(globalThis, "window");
   }
 });
