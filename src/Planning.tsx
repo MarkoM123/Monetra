@@ -1,3 +1,4 @@
+import type { AnalysisRange } from "./analysisRange";
 import { useMemo, useState } from "react";
 import {
   layout,
@@ -5,11 +6,10 @@ import {
   obligations,
   runway,
   breakdown,
-  closedPayPeriod,
   type Block,
 } from "./planning";
 import { useApp, Line, Transactions, pct, decimal } from "./ui";
-import { parseMoney, today, at, shift, days, period } from "./finance";
+import { parseMoney, today, days } from "./finance";
 import { uid } from "./model";
 const defaultHidden: Block[] = ["upcoming", "payday", "subscriptions"];
 export function Arrange() {
@@ -300,75 +300,23 @@ export function Blocks({
     </>
   );
 }
-const offset = (day: string, n: number) =>
-  new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10);
-export function Insights() {
-  const { d, s, m, l, date, money } = useApp();
-  const [range, choose] = useState("1"),
-    [by, group] = useState("merchant"),
-    [start, setStart] = useState(today()),
-    [end, setEnd] = useState(today()),
-    [limit, more] = useState(12);
-  const current = today(),
-    month = period(current, s.first) === m;
-  const last = month ? current : offset(at(shift(m, 1), s.first), -1);
-  const payMonth = period(last, s.pay);
-  const cycle = useMemo(() => range === "cycle" && !s.noPay
-    ? closedPayPeriod(last, s.pay) : null, [range, last, s.noPay, s.pay]);
-  const from = cycle ? cycle.from :
-    range === "custom"
-      ? start
-      : range === "pay"
-        ? at(payMonth, s.pay)
-        : range === "day"
-          ? last
-          : range === "week"
-            ? offset(last, -6)
-            : at(shift(m, 1 - Number(range)), s.first);
-  const to = cycle ? cycle.to : range === "custom" ? end : last;
-  const valid = !!from && !!to && from <= to && to <= current;
+export function Insights({ range }: { range: AnalysisRange }) {
+  const { d, l, date, money, month } = useApp();
+  const [by, group] = useState("merchant");
+  const [limit, more] = useState(12);
+  const { from, to } = range;
+  const cycle = range.kind === "cycle";
   const result = useMemo(() => breakdown(d, from, to, by), [d, from, to, by]);
-  const previous = useMemo(
-    () =>
-      valid
-        ? breakdown(d, cycle?.previousFrom ?? offset(from, -days(from, to) - 1),
-            cycle?.previousTo ?? offset(from, -1), by)
-        : null,
-    [valid, d, from, to, by, cycle],
-  );
+  const previous = useMemo(() => range.previous
+    ? breakdown(d, range.previous.from, range.previous.to, by)
+    : null, [d, range.previous, by]);
+  if (!result.data.length || !Number.isFinite(result.net)) return null;
   const peak = result.data.reduce((v, x) => Math.max(v, x.value), 1);
   return (
     <details className="explore">
       <summary>
         {l("Poređenje perioda i potrošnja", "Compare periods and spending")}
       </summary>
-      <div className="pair">
-        <select
-          aria-label={l("Period", "Period")}
-          value={range}
-          onChange={(e) => {
-            choose(e.target.value);
-            more(12);
-          }}
-        >
-          {[
-            ["day", "Dan", "Day"],
-            ["week", "7 dana", "7 days"],
-            ["1", "Mesec", "Month"],
-            ["3", "3 meseca", "3 months"],
-            ["6", "6 meseci", "6 months"],
-            ["12", "Godina", "Year"],
-            ["pay", "Od plate", "Since payday"],
-            ["cycle", "Između dve plate", "Last full pay cycle"],
-            ["custom", "Izaberi datume", "Custom dates"],
-          ]
-            .filter(([id]) => !["pay", "cycle"].includes(id) || !s.noPay)
-            .map(([id, sr, en]) => (
-              <option value={id} key={id}>
-                {l(sr, en)}
-              </option>
-            ))}
-        </select>
         <select
           aria-label={l("Grupisanje", "Group by")}
           value={by}
@@ -391,58 +339,6 @@ export function Insights() {
             </option>
           ))}
         </select>
-      </div>
-      {range === "custom" && (
-        <div className="pair">
-          <label>
-            {l("Od", "From")}
-            <input
-              type="date"
-              max={current}
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-            />
-          </label>
-          <label>
-            {l("Do", "To")}
-            <input
-              type="date"
-              max={current}
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-            />
-          </label>
-        </div>
-      )}
-      {!valid ? (
-        <p>
-          {l(
-            "Izaberi važeći period do danas.",
-            "Select a valid period through today.",
-          )}
-        </p>
-      ) : (
-        <>
-          <small>
-            {date(from)} – {date(to)}
-          </small>
-          {!result.entries.length ? (
-            <p>
-              {l("Nema transakcija u periodu.", "No activity in this period.")}
-            </p>
-          ) : !Number.isFinite(result.net) ? (
-            <p>{l("Nedostaje istorijski kurs.", "Missing historical rate.")}</p>
-          ) : (
-            <>
-              <Line a={l("Prihodi", "Income")} b={money(result.income)} />
-              <Line a={l("Rashodi", "Expenses")} b={money(result.expense)} />
-              <Line a={l("Neto rezultat", "Net flow")} b={money(result.net)} />
-              {result.rate !== null && (
-                <Line
-                  a={l("Stopa štednje", "Savings rate")}
-                  b={pct(result.rate)}
-                />
-              )}
               {previous &&
                 previous.expense > 0 &&
                 Number.isFinite(previous.expense) && (
@@ -469,6 +365,9 @@ export function Insights() {
                             ? d.cats.find((c) => c.id === x.id)?.name
                             : by === "merchant"
                               ? x.list[0].description
+                              : by === "day" ? date(x.id)
+                              : by === "week" ? l("Od ", "From ") + date(x.id < from ? from : x.id)
+                              : by === "month" ? month(x.id)
                               : x.id) || l("Bez naziva", "Unnamed")
                       }
                       b={money(x.value)}
@@ -490,10 +389,6 @@ export function Insights() {
                   {l("Još", "More")}
                 </button>
               )}
-            </>
-          )}
-        </>
-      )}
     </details>
   );
 }

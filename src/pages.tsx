@@ -72,7 +72,7 @@ export function History({ filter }: { filter: Filter }) {
       </h2>
       <input
         placeholder={l("Pretraži transakcije", "Search transactions")}
-        {...field("q")}
+        aria-label={l("Pretraži transakcije", "Search transactions")} {...field("q")}
       />
       <button onClick={() => edit({ ...applied })}>
         {l("Filteri i sortiranje", "Filters and sorting")}
@@ -98,10 +98,10 @@ export function History({ filter }: { filter: Filter }) {
           </select>
           <input
             placeholder={l("Trgovac", "Merchant")}
-            {...field("merchant")}
+            aria-label={l("Trgovac", "Merchant")} {...field("merchant")}
           />
 
-          <select {...field("all")}>
+          <select aria-label={l("Period", "Period")} {...field("all")}>
             <option value="">{l("Izabrani mesec", "Selected month")}</option>
             <option value="1">{l("Svi meseci", "All months")}</option>
           </select>
@@ -116,7 +116,7 @@ export function History({ filter }: { filter: Filter }) {
               ))}
             </select>
           ) : null}
-          <select {...field("account")}>
+          <select aria-label={l("Račun", "Account")} {...field("account")}>
             <option value="">{l("Svi računi", "All accounts")}</option>
             {d.accounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -124,7 +124,7 @@ export function History({ filter }: { filter: Filter }) {
               </option>
             ))}
           </select>
-          <select {...field("card")}>
+          <select aria-label={l("Kartica", "Card")} {...field("card")}>
             <option value="">{l("Sve kartice", "All cards")}</option>
             {d.cards?.map((a) => (
               <option key={a.id} value={a.id}>
@@ -132,7 +132,7 @@ export function History({ filter }: { filter: Filter }) {
               </option>
             ))}
           </select>
-          <select {...field("source")}>
+          <select aria-label={l("Izvor", "Source")} {...field("source")}>
             <option value="">{l("Svi izvori", "All sources")}</option>
             <option value="auto">
               {l("Automatski izvori", "Automatic sources")}
@@ -150,13 +150,13 @@ export function History({ filter }: { filter: Filter }) {
               </option>
             ))}
           </select>
-          <select {...field("category")}>
+          <select aria-label={l("Kategorija", "Category")} {...field("category")}>
             <option value="">{l("Sve kategorije", "All categories")}</option>
             {categories(d, "in", true)}
             {categories(d, "out", true)}
           </select>
           <div className="pair">
-            <select {...field("type")}>
+            <select aria-label={l("Vrsta", "Type")} {...field("type")}>
               <option value="">{l("Svi tipovi", "All types")}</option>
               {Object.entries(types).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -164,7 +164,7 @@ export function History({ filter }: { filter: Filter }) {
                 </option>
               ))}
             </select>
-            <select disabled={pendingMode} {...field("method")}>
+            <select disabled={pendingMode} aria-label={l("Način plaćanja", "Method")} {...field("method")}>
               <option value="">{l("Plaćanje", "Payment")}</option>
               {methods.map((v, i) => (
                 <option key={v} value={i}>
@@ -183,12 +183,13 @@ export function History({ filter }: { filter: Filter }) {
             {["min", "max"].map((k) => (
               <input
                 key={k}
+                aria-label={k === "min" ? l("Najmanji iznos", "Minimum amount") : l("Najveći iznos", "Maximum amount")}
                 placeholder={k + " " + s.currency}
                 inputMode="decimal"
                 {...field(k)}
               />
             ))}
-            <select {...field("sort")}>
+            <select aria-label={l("Redosled", "Sort")} {...field("sort")}>
               <option value="">{l("Najnovije", "Latest")}</option>
               <option value="old">{l("Najstarije", "Oldest")}</option>
               <option disabled={pendingMode} value="high">
@@ -198,7 +199,7 @@ export function History({ filter }: { filter: Filter }) {
                 ↑ {s.currency}
               </option>
             </select>
-            <select disabled={pendingMode} {...field("group")}>
+            <select disabled={pendingMode} aria-label={l("Grupiši", "Group by")} {...field("group")}>
               <option value="">{l("Grupiši", "Group")}</option>
               <option value="date">{l("Datum", "Date")}</option>
               <option value="cat">{l("Kategorija", "Category")}</option>
@@ -288,11 +289,11 @@ export function History({ filter }: { filter: Filter }) {
       )}{" "}
       {last > 0 && (
         <header>
-          <button disabled={!p} onClick={() => paginate(p - 1)}>
+          <button aria-label={l("Prethodna strana", "Previous page")} disabled={!p} onClick={() => paginate(p - 1)}>
             ←
           </button>
           {p + 1}/{last + 1}
-          <button disabled={p === last} onClick={() => paginate(p + 1)}>
+          <button aria-label={l("Sledeća strana", "Next page")} disabled={p === last} onClick={() => paginate(p + 1)}>
             →
           </button>
         </header>
@@ -302,7 +303,7 @@ export function History({ filter }: { filter: Filter }) {
 }
 export function Budgets() {
   const { l, d, m, save, open, money } = useApp(),
-    ts = rows(d, m);
+    ts = rows(d, m).filter((t) => t.date <= today());
   const previous = d.budgets.filter((b) => b.month === shift(m, -1));
   return (
     <>
@@ -354,7 +355,7 @@ export function Budgets() {
                         : "") + a.name
                     : l("Ukupno", "Overall")}
                 </h2>
-                <button onClick={() => open({ kind: "budget", budget: b })}>
+                <button aria-label={l("Uredi budžet", "Edit budget")} onClick={() => open({ kind: "budget", budget: b })}>
                   <PenLine />
                 </button>
               </header>
@@ -418,7 +419,7 @@ export function Goals() {
               <h2>
                 {g.icon} {g.name}
               </h2>
-              <button onClick={() => open({ kind: "goal", goal: g })}>
+              <button aria-label={l("Uredi cilj", "Edit goal")} onClick={() => open({ kind: "goal", goal: g })}>
                 <PenLine />
               </button>
             </header>
@@ -467,16 +468,16 @@ export function Rules() {
       </p>
       <Suggestions empty />
       {d.rules.map((r) => {
-        const expired = r.end && r.next > r.end;
+        const expired = !r.next || (r.end && r.next > r.end);
         return (
           <section key={r.id} id={"notice-" + r.id} tabIndex={-1}>
             <header>
               <h2>
                 {r.description ||
                   d.cats.find((a) => a.id === r.category)?.name ||
-                  "⇄"}
+                  l("Prenos", "Transfer")}
               </h2>
-              <button onClick={() => open({ kind: "rule", rule: r })}>
+              <button aria-label={l("Uredi pravilo", "Edit schedule")} onClick={() => open({ kind: "rule", rule: r })}>
                 <PenLine />
               </button>
             </header>
@@ -537,13 +538,14 @@ export function Categories() {
           {a.archived ? " (×)" : ""}
         </button>
         {!a.parent && (
-          <button onClick={() => open({ kind: "cat", dir, parent: a.id })}>
+          <button aria-label={l("Dodaj potkategoriju", "Add subcategory")} onClick={() => open({ kind: "cat", dir, parent: a.id })}>
             <Plus />
           </button>
         )}
         {[-1, 1].map((n) => (
           <button
             key={n}
+            aria-label={n < 0 ? l("Pomeri gore", "Move up") : l("Pomeri dole", "Move down")}
             disabled={!peers[i + n]}
             onClick={() =>
               save((d) => {
@@ -564,7 +566,7 @@ export function Categories() {
     <section>
       <header>
         <h2>{l("Kategorije", "Categories")}</h2>
-        <button className="primary" onClick={() => open({ kind: "cat", dir })}>
+        <button aria-label={l("Dodaj kategoriju", "Add category")} className="primary" onClick={() => open({ kind: "cat", dir })}>
           <Plus />
         </button>
       </header>
