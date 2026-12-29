@@ -322,9 +322,11 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   // Ask for review rather than applying the same debit for a second time.
   const adjusted = a?.checks?.some((c) =>
     c.action === "adjust" &&
-    c.ledger - c.bank === e.amount &&
+    !c.revertedAt &&
+    a.currency === e.currency &&
+    (e.type === "deposit" ? c.bank - c.ledger : c.ledger - c.bank) === e.amount &&
     Math.abs(days(c.date, e.date)) <= 1 &&
-    (!e.available || e.available.amount === c.bank),
+    (!e.available || e.available.currency !== a.currency || e.available.amount === c.bank),
   );
   e.related = prior?.posted || match?.id;
   b.events.unshift(e);

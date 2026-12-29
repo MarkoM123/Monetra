@@ -366,3 +366,16 @@ test("Manual adjustment undo restores the discrepancy and refuses an obsolete ch
   assert.equal(overview(d)[0].alert, true);
   assert.equal(d.transactions.length, 0);
 });
+
+test("Late Cyrillic credit following a confirmed positive adjustment is reviewed once, even without the original message", () => {
+  const { d, a } = setup();
+  const date = new Date(time);
+  const day = [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+  a.checks=[{id:uid(),date:day,at:time-1000,bank:a.opening+20000,ledger:a.opening,action:"adjust",reason:"Late salary"}];
+  const receipt=ingest(d,raw("Уплата 200,00 РСД ****1234"))!;
+  assert.equal(receipt.type,"deposit");
+  assert.equal(receipt.amount,20000);
+  assert.equal(receipt.state,"duplicate");
+  assert.equal(d.transactions.length,0);
+  assert.equal(accountBalance(d,a),a.opening+20000);
+});
