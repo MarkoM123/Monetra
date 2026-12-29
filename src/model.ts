@@ -30,7 +30,9 @@ export const ratesSchema = z
 export const fxSchema = z.strictObject({
   date,
   rates: ratesSchema,
+  nbsQuotes: z.array(currencySchema).max(4).optional(),
   source: z.enum([
+    "nbs",
     "manual",
     "legacy-estimate",
     "configured",
@@ -219,6 +221,7 @@ export const familyPacket = z
       Number.isSafeInteger(x.people.reduce((n, p) => n + p.expense, 0)),
   );
 const settings = z.strictObject({
+  autoRates: z.boolean().optional(),
   family: z
     .strictObject({
       group: id,

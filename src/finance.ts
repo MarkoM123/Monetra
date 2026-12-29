@@ -126,6 +126,7 @@ export function advance(r: Rule, date: string) {
 }
 export function generate(d: Data, now = today()) {
   let count = 0;
+  const ratesByDate = new Map(d.rateHistory.map(x => [x.date, x]));
   for (const r of d.rules) {
     while (r.active && r.next && r.next <= now && (!r.end || r.next <= r.end)) {
       if (++count > 50000)
@@ -159,16 +160,11 @@ export function generate(d: Data, now = today()) {
           cardId: r.cardId,
           transfer: r.transfer,
           classification: r.classification,
-          fx: {
+          fx: structuredClone(ratesByDate.get(r.next) ?? {
             date: r.next,
-            rates: {
-              ...(d.rateHistory.find((x) => x.date === r.next)?.rates ||
-                d.settings.rates),
-            },
-            source:
-              d.rateHistory.find((x) => x.date === r.next)?.source ||
-              "configured",
-          },
+            rates: d.settings.autoRates ? { EUR:1000000, RSD:0, USD:0, CHF:0, GBP:0 } : d.settings.rates,
+            source: d.settings.autoRates ? "missing" as const : "configured" as const,
+          }),
         });
       r.last = r.next;
       r.next = advance(r, r.last);

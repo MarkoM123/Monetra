@@ -28,6 +28,8 @@ export function snapshot(
   source: Fx["source"] = "configured",
 ): Fx {
   const exact = d.rateHistory.find((r) => r.date === date);
+  if (!exact && d.settings.autoRates && source === "configured")
+    return { date, rates: { EUR:1000000, RSD:0, USD:0, CHF:0, GBP:0 }, source:"missing" };
   return exact && source === "configured"
     ? structuredClone(exact)
     : { date, rates: { ...d.settings.rates }, source };
@@ -489,9 +491,9 @@ export function report(d: Data, m: string, now = today()) {
 
 // Historical cash balances use only actual dated rates. Do not backfill gaps
 // with today's exchange rate, or subtract today's savings goals retroactively.
-export function cashHistory(d: Data, month: string) {
-  const start = at(month, d.settings.first);
-  const end = at(shift(month, 1), d.settings.first);
+export function cashHistory(d: Data, month: string, range?: {from: string; to: string}) {
+  const start = range?.from ?? at(month, d.settings.first);
+  const end = range?.to ?? at(shift(month, 1), d.settings.first);
   const now = today();
   const accounts = d.accounts.filter(included);
   if (start > now || !accounts.length) return [];
@@ -501,7 +503,10 @@ export function cashHistory(d: Data, month: string) {
     balance: 0, cursor: 0,
   }));
   const result = [];
-  for (let i = 0; i < days(start, end); i++) {
+  const count = days(start, end) + (range ? 1 : 0);
+  // For very long custom periods, sample at most 733 actual closing balances.
+  const step = Math.max(1, Math.ceil(count / 732));
+  for (let i = 0; i < count; i = i === count - 1 ? count : Math.min(count - 1, i + step)) {
     const date = new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10);
     if (date > now) break;
     const fx = date === now ? snapshot(d, date) : rates.get(date);
