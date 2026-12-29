@@ -49,6 +49,8 @@ interface Window {
     withdraw?(): void;
     configure(on: boolean, apps: string, days: number): boolean;
     batch(): string;
+    validBatch?(ids: string): boolean;
+    ackEvent?(id: string, state: string, noticeId: string): void;
     ack(id: string): void;
   };
 }
