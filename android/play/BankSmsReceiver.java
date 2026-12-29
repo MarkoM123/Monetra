@@ -3,14 +3,27 @@ package rs.monetra.personal;
 import android.content.*;
 import android.provider.Telephony;
 import android.telephony.SmsMessage;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 /** RECEIVE_SMS only: newly received SMS broadcasts, never an inbox query. */
 public final class BankSmsReceiver extends BroadcastReceiver {
+    private static final Executor CAPTURE=Executors.newSingleThreadExecutor();
     @Override public void onReceive(Context c,Intent intent){
+        if(intent==null||!PlayCapturePolicy.canReceiveSms(intent.getAction(),true))return;
+        // Keep the broadcast alive through the encrypted insert, off the UI thread.
+        Context app=c.getApplicationContext();
+        PendingResult pending=goAsync();
+        CAPTURE.execute(()->{
+            try{receive(app,intent);}
+            finally{pending.finish();}
+        });
+    }
+    private void receive(Context c,Intent intent){
         synchronized(PlayCapture.class){
             SharedPreferences p=PlayCapture.prefs(c);
-            if(intent==null||!PlayCapturePolicy.canReceiveSms(intent.getAction(),PlayCapture.active(c,p,PlayCapturePolicy.SMS)))return;
             try{
+                if(!PlayCapture.active(c,p,PlayCapturePolicy.SMS))return;
                 SmsMessage[] parts=Telephony.Sms.Intents.getMessagesFromIntent(intent);
                 if(parts==null||parts.length==0||parts.length>20||parts[0]==null)return;
                 String source=PlayCapturePolicy.smsSource(parts[0].getOriginatingAddress());
@@ -28,7 +41,7 @@ public final class BankSmsReceiver extends BroadcastReceiver {
                 long sent=parts[0].getTimestampMillis();
                 // The SMS timestamp contributes to event identity; the ledger uses local receive time.
                 PlayCapture.capture(c,PlayCapturePolicy.SMS,selected,String.valueOf(sent),sent,text.toString());
-            }catch(Exception e){p.edit().putBoolean("error",true).apply();PlayCapture.countSms(p,"smsErrors");}
+            }catch(Exception e){PlayCapture.countSms(p,"smsErrors");PlayCapture.captureError(c);}
         }
     }
 }

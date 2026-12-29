@@ -201,7 +201,14 @@ public final class MainActivity extends Activity {
                 }
             });
         }
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);}
+    // Installed by the Full notification bridge only. Preserve each tap while
+    // authentication is pending without bringing the ledger to the foreground.
+    java.util.function.Consumer<Intent> notificationTap;
+    @Override protected void onNewIntent(Intent i){
+        super.onNewIntent(i);
+        setIntent(i);
+        if(notificationTap!=null)notificationTap.accept(i);
+    }
     private final android.os.Handler captureTimer=new android.os.Handler(android.os.Looper.getMainLooper());
     private volatile boolean resumed, focused;
     private String authNonce;

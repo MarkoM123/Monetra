@@ -33,9 +33,38 @@ final class LocalAlerts {
         NotificationChannel channel=n.getNotificationChannel(DEBIT);
         return n.areNotificationsEnabled() && (channel==null || channel.getImportance()!=NotificationManager.IMPORTANCE_NONE);
     }
-    static void cancelDebit(Context c){c.getSystemService(NotificationManager.class).cancel(DEBIT,1);}
-    static void debit(Context c,boolean test){debit(c,test,null,null);}
-    static void debit(Context c,boolean test,String receipt,String text){
+    static void cancelDebit(Context c){cancelGroup(c,DEBIT);}
+    // Android ignores extras for PendingIntent equality. Use an opaque data
+    // URI as well as a stable tag so hash collisions cannot cross-route taps.
+    static PendingIntent tap(Context c,Intent target,String token){
+        target.setData(android.net.Uri.fromParts("monetra",token,null));
+        return PendingIntent.getActivity(c,token.hashCode(),target,
+            PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
+    private static final String FAILURE="posting-retry";
+    static void cancelFailure(Context c){
+        try{c.getSystemService(NotificationManager.class).cancel(FAILURE,FAILURE.hashCode());}
+        catch(RuntimeException ignored){}
+    }
+    static void interrupted(Context c){
+        try{
+            SharedPreferences p=PlayCapture.prefs(c);
+            NotificationManager n=c.getSystemService(NotificationManager.class);
+            if(!p.getBoolean("notifyDebit",true)||!n.areNotificationsEnabled())return;
+            boolean sr=p.getBoolean("sr",true);
+            NotificationChannel channel=new NotificationChannel("service",sr?"Sistemska obaveštenja":"Service notifications",NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+            n.createNotificationChannel(channel);
+            Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.CENTER")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            n.notify(FAILURE,FAILURE.hashCode(),new Notification.Builder(c,"service")
+                .setSmallIcon(R.drawable.monetra_notice).setVisibility(Notification.VISIBILITY_SECRET)
+                .setAutoCancel(true).setOnlyAlertOnce(true).setContentIntent(tap(c,i,FAILURE))
+                .setContentTitle("Monetra").setContentText(sr?"Proveri automatsko praćenje.":"Check automatic tracking.").build());
+        }catch(RuntimeException ignored){}
+    }
+    static void debit(Context c,boolean test){debit(c,test,null,null,"test",false);}
+    static void debit(Context c,boolean test,String receipt,String text,String state,boolean allowPreview){
         try{
             SharedPreferences p=PlayCapture.prefs(c);
             if(!p.getBoolean("notifyDebit",true)){diagnose(c,"disabled");return;}
@@ -48,15 +77,18 @@ final class LocalAlerts {
             Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.SMS_REVIEW")
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
             if(receipt!=null)i.putExtra("receipt",receipt);
-            String mode=p.getString("preview","private");
+            String mode=!allowPreview||c.getSystemService(KeyguardManager.class).isKeyguardLocked()?"private":p.getString("preview","private");
             BalanceSignal signal=null;
             if(text!=null && !"private".equals(mode)){
                 try{signal=BalanceSignal.parse(text);}catch(RuntimeException ignored){}
             }
             String body=test?(sr?"Probno obaveštenje Monetre.":"Monetra test notification."):
                 BalanceSignal.preview(mode,sr,signal);
-            PendingIntent open=PendingIntent.getActivity(c,1,i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-            n.notify(DEBIT,1,new Notification.Builder(c,DEBIT).setSmallIcon(R.drawable.monetra_notice).setColor(0xff08634f)
+            String token=DEBIT+"."+(test?"test":receipt);
+            PendingIntent open=tap(c,i,token);
+            if(!test&&"kind".equals(mode)&&signal==null&&("automatic".equals(state)||"confirmed".equals(state)))
+                body=sr?"Transakcija je knjižena.":"Transaction posted.";
+            n.notify(token,token.hashCode(),new Notification.Builder(c,DEBIT).setSmallIcon(R.drawable.monetra_notice).setColor(0xff08634f)
                 .setLargeIcon(android.graphics.drawable.Icon.createWithResource(c,R.drawable.icon))
                 .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(open)
                 .setContentTitle("Monetra").setContentText(body).build());
@@ -79,7 +111,7 @@ final class LocalAlerts {
         SharedPreferences p=PlayCapture.prefs(c);
         if(!p.getBoolean("alerts",true)||!granted(c)||!id.matches("[a-zA-Z0-9-]{8,64}"))return;
         long now=System.currentTimeMillis();
-        String key="sent."+id.hashCode();
+        String key="sent."+PlayCapture.hash(id);
         String token=PlayCapture.hash(event);
         if(token.equals(p.getString(key+".event","")))return;
         if(now-p.getLong(key,0)<p.getInt("interval",5)*60000L)return;
@@ -90,8 +122,8 @@ final class LocalAlerts {
         n.createNotificationChannel(channel);
         Intent i=new Intent(c,MainActivity.class).setAction("rs.monetra.REVIEW").putExtra("account",id)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent open=PendingIntent.getActivity(c,id.hashCode(),i,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        n.notify(id.hashCode(),new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.monetra_notice).setColor(0xff08634f)
+        PendingIntent open=tap(c,i,token);
+        n.notify(CHANNEL+"."+token,token.hashCode(),new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.monetra_notice).setColor(0xff08634f)
                 .setLargeIcon(android.graphics.drawable.Icon.createWithResource(c,R.drawable.icon))
             .setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(open)
             .setContentTitle(sr?"Monetra · Proverite stanje":"Monetra · Check your balance")

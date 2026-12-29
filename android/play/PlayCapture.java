@@ -4,14 +4,12 @@ import android.Manifest;
 import android.app.NotificationManager;
 import android.content.*;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.security.keystore.*;
 import android.util.Base64;
 import java.security.*;
 import java.util.*;
 import javax.crypto.*;
-import javax.crypto.spec.GCMParameterSpec;
 import org.json.*;
 
 /** Play-only encrypted queue and independent SMS/push permission gates.
@@ -64,23 +62,25 @@ final class PlayCapture {
         if(push&&!PlayCapturePolicy.canMonitor(p.getInt("push_consent",0),granted(c,PlayCapturePolicy.PUSH),true,true))return false;
         Set<String> removed=sources(p);removed.removeAll(updated);
         try(SQLiteDatabase db=queue(c)){
-            for(String source:removed)db.delete("events","source_hash=?",new String[]{hash(source)});
-            if(!sms)db.delete("events","channel=?",new String[]{PlayCapturePolicy.SMS});
-            if(!push)db.delete("events","channel=?",new String[]{PlayCapturePolicy.PUSH});
+            db.beginTransaction();
+            try{
+                for(String source:removed)db.delete("events","source_hash=?",new String[]{hash(source)});
+                if(!sms)db.delete("events","channel=?",new String[]{PlayCapturePolicy.SMS});
+                if(!push)db.delete("events","channel=?",new String[]{PlayCapturePolicy.PUSH});
+                if(!p.edit().putBoolean("sms_on",sms).putBoolean("push_on",push).putStringSet("apps",updated)
+                    .putInt("days",days).commit())return false;
+                db.setTransactionSuccessful();
+            }finally{db.endTransaction();}
         }
-        return p.edit().putBoolean("sms_on",sms).putBoolean("push_on",push).putStringSet("apps",updated)
-            .putInt("days",days).commit();
+        return true;
     }
     static SQLiteDatabase queue(Context c){
-        SQLiteDatabase db=c.openOrCreateDatabase("play-inbox-v2.db",0,null);
-        db.execSQL("CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,ts INTEGER,channel TEXT,source_hash TEXT,iv BLOB,body BLOB)");
-        long limit=System.currentTimeMillis()-86400000L*prefs(c).getInt("days",7);
-        if(db.delete("events","ts<?",new String[]{String.valueOf(limit)})>0)prefs(c).edit().putBoolean("expired",true).apply();
-        return db;
+        return PostingQueue.open(c);
     }
-    static Key key()throws Exception{
+    static Key key(boolean create)throws Exception{
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
         if(ks.containsAlias("play-inbox-v2"))return ks.getKey("play-inbox-v2",null);
+        if(!create)throw new InvalidKeyException();
         KeyGenerator g=KeyGenerator.getInstance("AES","AndroidKeyStore");
         g.init(new KeyGenParameterSpec.Builder("play-inbox-v2",KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
             .setKeySize(256).setBlockModes("GCM").setEncryptionPaddings("NoPadding").setRandomizedEncryptionRequired(true).build());
@@ -88,6 +88,12 @@ final class PlayCapture {
     }
     static String hash(String s)throws Exception{
         return Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8")),Base64.NO_WRAP);
+    }
+    static void captureError(Context c){
+        SharedPreferences p=prefs(c);
+        boolean first=!p.getBoolean("error",false);
+        p.edit().putBoolean("error",true).putLong("lastFailure",System.currentTimeMillis()).commit();
+        if(first)LocalAlerts.interrupted(c);
     }
     static void countSms(SharedPreferences p,String counter){
         p.edit().putLong(counter,Math.min(999999999L,p.getLong(counter,0)+1)).apply();
@@ -104,47 +110,18 @@ final class PlayCapture {
         String id=hash(key+"|"+sourceTime+"|"+text);
         long now=System.currentTimeMillis();
         JSONObject obj=new JSONObject().put("id",id).put("key",key).put("source",source).put("time",now).put("text",text);
-        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());
+        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key(true));
         cipher.updateAAD(id.getBytes("UTF-8"));byte[] payload=cipher.doFinal(obj.toString().getBytes("UTF-8"));
         try(SQLiteDatabase db=queue(c)){
-            db.execSQL("INSERT OR IGNORE INTO events VALUES(?,?,?,?,?,?)",new Object[]{id,now,channel,hash(source),cipher.getIV(),payload});
+            // Arm a persisted recovery path before the commit, including the process-death window.
+            PostingJob.schedule(c);
+            db.execSQL(PostingQueue.INSERT,new Object[]{id,now,channel,hash(source),cipher.getIV(),payload,id});
             if(android.database.DatabaseUtils.longForQuery(db,"SELECT changes()",null)==1){
                 if(PlayCapturePolicy.SMS.equals(channel)){
                     p.edit().putLong("lastSms",now).apply();countSms(p,"smsAccepted");
                 }
-                LocalAlerts.debit(c,false,id,text);
                 LocalAlerts.inspect(c,source,text,now,id);
             }
-            // Bound pending raw storage even if the app stays closed. Signal truncation without logging content.
-            long count=android.database.DatabaseUtils.queryNumEntries(db,"events");
-            if(count>500){
-                db.execSQL("DELETE FROM events WHERE id IN (SELECT id FROM events ORDER BY ts,rowid LIMIT ?)",new Object[]{count-500});
-                p.edit().putBoolean("expired",true).apply();
-            }
         }
-    }
-    static JSONArray read(Context c,String ack)throws Exception{
-        SharedPreferences p=prefs(c);
-        boolean sms=active(c,p,PlayCapturePolicy.SMS),push=active(c,p,PlayCapturePolicy.PUSH);
-        JSONArray rows=new JSONArray();
-        try(SQLiteDatabase db=queue(c)){
-            if(ack!=null){
-                if("*".equals(ack))db.delete("events",null,null);
-                else db.delete("events","id=?",new String[]{ack});
-            }else if(sms||push){
-                String selection=sms&&push?"channel IN (?,?)":"channel=?";
-                String[] args=sms&&push?new String[]{"sms","push"}:new String[]{sms?"sms":"push"};
-                try(Cursor cur=db.query("events",new String[]{"id","iv","body"},selection,args,null,null,"ts,rowid","25")){
-                    while(cur.moveToNext()){
-                        Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
-                        cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,cur.getBlob(1)));
-                        cipher.updateAAD(cur.getString(0).getBytes("UTF-8"));
-                        JSONObject row=new JSONObject(new String(cipher.doFinal(cur.getBlob(2)),"UTF-8"));
-                        if(sources(p).contains(row.getString("source")))rows.put(row);
-                    }
-                }
-            }
-        }
-        return rows;
     }
 }
