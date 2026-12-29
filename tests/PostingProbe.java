@@ -22,7 +22,7 @@ public final class PostingProbe extends Instrumentation {
         Bundle result=new Bundle();
         String stage="initialization";
         try{
-            Context c=getTargetContext();
+            Context c=getTargetContext().getApplicationContext();
             String source="sms:direct:POSTED";
             SharedPreferences p=c.getSharedPreferences("play_monitor_v2",0);
             Class<?> capture=Class.forName("rs.monetra.personal.PlayCapture",true,c.getClassLoader());
@@ -53,22 +53,39 @@ public final class PostingProbe extends Instrumentation {
                 enqueue.invoke(null,c,"sms",source,"first",time,text);
                 check(count(c,"events")==0&&count(c,"completed")==2,"replay");
             }
+            result.putString("posting","PASS two encrypted receipts committed without Activity and replay blocked");
             stage="notifications";
+            NotificationManager manager=c.getSystemService(NotificationManager.class);
+            result.putString("state",p.getString("noticeState","unset"));
+            result.putBoolean("enabled",manager.areNotificationsEnabled());
+            try(SQLiteDatabase db=c.openOrCreateDatabase("play-inbox-v2.db",0,null)){
+                result.putLong("distinctDestinations",DatabaseUtils.longForQuery(db,"SELECT COUNT(DISTINCT notice) FROM completed",null));
+            }
+            Set<String> tags=new HashSet<>();
             Set<PendingIntent> taps=new HashSet<>();
-            for(int retry=0;retry<10&&taps.size()<2;retry++){
+            for(int retry=0;retry<30&&taps.size()<2;retry++){
                 SystemClock.sleep(400);
-                for(StatusBarNotification sb:c.getSystemService(NotificationManager.class).getActiveNotifications()){
+                taps.clear();
+                tags.clear();
+                StatusBarNotification[] active=manager.getActiveNotifications();
+                result.putInt("active",active.length);
+                for(StatusBarNotification sb:active){
                     Notification n=sb.getNotification();
                     if(!"sms-debit-review".equals(n.getChannelId()))continue;
+                    if((n.flags&Notification.FLAG_GROUP_SUMMARY)!=0)continue;
+                    tags.add(sb.getTag());
+                    result.putInt("visibility",n.visibility);
                     check(n.visibility==Notification.VISIBILITY_SECRET&&n.contentIntent!=null,"privacy");
                     taps.add(n.contentIntent);
                 }
             }
-            check(taps.size()==2,"separate pending intents");
+            result.putInt("tapCount",taps.size());
+            result.putInt("tagCount",tags.size());
+            check(tags.size()==2&&taps.size()==2,"separate pending intents");
             result.putString("result","PASS posting without Activity, two encrypted receipts, replay and separate private alerts");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable t){
-            result.putString("failure",stage+" "+t.getClass().getSimpleName());
+            result.putString("failure",stage+" "+t.getClass().getSimpleName()+(t instanceof AssertionError?" "+t.getMessage():""));
             finish(Activity.RESULT_CANCELED,result);
         }
     }

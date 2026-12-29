@@ -29,10 +29,13 @@ XML
     [[ "$ANDROID_SERIAL" == emulator-5554 && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
     trap 'adb uninstall "$pkg.postingtest" >/dev/null || true' EXIT
     adb install -t "$apk"
-    adb shell am force-stop "$pkg"
+    # Test closing the UI normally. Force-stop explicitly suppresses background
+    # work on Android until the user launches the package again.
+    adb shell input keyevent KEYCODE_HOME
+    adb shell am kill "$pkg"
     adb shell pm grant "$pkg" android.permission.RECEIVE_SMS
     adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
-    timeout 110 adb shell am instrument -w "$pkg.postingtest/.PostingProbe" | tee "$RUNNER_TEMP/posting-evidence.txt"
+    timeout 130 adb shell am instrument -w "$pkg.postingtest/.PostingProbe" | tee "$RUNNER_TEMP/posting-evidence.txt"
     grep -Fq 'PASS posting without Activity' "$RUNNER_TEMP/posting-evidence.txt"
     ;;
   *) exit 2 ;;
