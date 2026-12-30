@@ -51,10 +51,19 @@ public final class LockProbe extends Instrumentation {
         throw new AssertionError(label);
     }
     private void press(int key) throws Exception {
-        try(ParcelFileDescriptor.AutoCloseInputStream pipe=new ParcelFileDescriptor.AutoCloseInputStream(
-                getUiAutomation().executeShellCommand("input keyevent "+key))) {
-            while(pipe.read()!=-1) { }
+        long start=SystemClock.uptimeMillis();
+        for(int action:new int[]{KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP}){
+            KeyEvent event=new KeyEvent(start,SystemClock.uptimeMillis(),action,key,0,0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD,0,KeyEvent.FLAG_FROM_SYSTEM,InputDevice.SOURCE_KEYBOARD);
+            if(!getUiAutomation().injectInputEvent(event,true))throw new AssertionError("key delivery");
         }
+        SystemClock.sleep(120);
+    }
+    private void requestCredential() throws Exception {
+        expect("gate ready","MonetraNative.canPrompt() && document.querySelector('.unlockDevice:not(:disabled)')");
+        js("document.querySelector('.unlockDevice').click()");
+        expect("Android prompt","window.monetraAuth && !MonetraNative.canPrompt() && !document.querySelector('[data-ledger]')");
+        SystemClock.sleep(1200);
     }
     @Override public void onStart() {
         Bundle result=new Bundle();
@@ -91,12 +100,15 @@ public final class LockProbe extends Instrumentation {
                 expect("no biometrics","!MonetraNative.available() && !localStorage[k]");
                 js("localStorage[k+':bio']='1';location.reload()");
                 expect("biometric gate","document.querySelector('.unlockDevice') && !document.querySelector('input,[data-ledger]')");
-                js("document.querySelector('.unlockDevice').click()");
-                SystemClock.sleep(1800);
+                requestCredential();
+                stage="cancel";
                 press(KeyEvent.KEYCODE_BACK);
+                SystemClock.sleep(1200);
+                // Android may consume the first Back to dismiss only the IME.
+                if("true".equals(js("!!window.monetraAuth && !MonetraNative.canPrompt()")))
+                    press(KeyEvent.KEYCODE_BACK);
                 expect("cancel stays locked","document.querySelector('.unlockDevice') && !document.querySelector('[data-ledger]') && MonetraNative.canPrompt()");
-                js("document.querySelector('.unlockDevice').click()");
-                SystemClock.sleep(1800);
+                requestCredential();
                 // The only target is the temporary emulator's system credential prompt.
                 stage="Android credential";
                 if (a.hasWindowFocus()) throw new AssertionError("no system dialog");
@@ -108,6 +120,9 @@ public final class LockProbe extends Instrumentation {
             result.putString("lock","PASS lock "+phase);
             finish(Activity.RESULT_OK,result);
         } catch(Throwable e) {
+            try {
+                result.putString("gate",js("JSON.stringify({focus:MonetraNative.canPrompt(),pending:!!window.monetraAuth,gate:!!document.querySelector('.lockPanel'),ledger:!!document.querySelector('[data-ledger]'),hidden:document.hidden})"));
+            } catch(Throwable ignored){}
             result.putString("lock","FAIL lock "+phase+" at "+stage+" "+e.getClass().getSimpleName());
             finish(Activity.RESULT_CANCELED,result);
         }
