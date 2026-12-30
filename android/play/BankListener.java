@@ -39,8 +39,13 @@ public final class BankListener extends NotificationListenerService {
                 CharSequence title=n.extras.getCharSequence(Notification.EXTRA_TITLE,"");
                 CharSequence body=n.extras.getCharSequence(Notification.EXTRA_TEXT,"");
                 CharSequence expanded=n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT,"");
+                if(title==null)title="";
+                if(body==null)body="";
+                if(expanded==null)expanded="";
                 String content=expanded.length()>body.length()?expanded.toString():body.toString();
-                String text=content.contains(title)?content:title+"\n"+content;
+                // Only an exact prefix is redundant. Never discard a negative status
+                // merely because a matching substring appears later in the body.
+                String text=content.startsWith(title.toString())?content:title+"\n"+content;
                 PlayCapture.capture(this,PlayCapturePolicy.PUSH,source,sb.getKey(),sb.getPostTime(),text);
             }catch(Exception e){PlayCapture.captureError(this);}
         }

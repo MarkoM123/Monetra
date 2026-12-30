@@ -23,7 +23,7 @@ on:
         description: 'Unique increasing Play versionCode (>=10001); never reuse a published code'
         required: true
         type: string
-        default: '10015'
+        default: '10016'
 
 permissions:
   contents: read
@@ -121,7 +121,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             bash tools/core-qa.sh "$passfile"
             bash tests/posting-qa.sh build
-            if [[ "$GITHUB_REF" == refs/pull/28/merge ]]; then
+            if [[ "$GITHUB_HEAD_REF" == monetra/bank-10016 ]]; then
               bash tools/upgrade-qa.sh
             fi
           fi

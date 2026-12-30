@@ -1727,6 +1727,7 @@ export function Inbox({
                       void save((data) => {
                         const box = options(data);
                         box.auto = f.has("auto");
+                        box.autoAccount = f.has("autoAccount");
                         box.threshold = Number(f.get("score"));
                         if (f.get("source")) {
                           const source = String(f.get("source")),
@@ -1761,6 +1762,14 @@ export function Inbox({
                         "Automatically post reliable purchases",
                       )}
                     </label>
+                    <label>
+                      <input type="checkbox" name="autoAccount" defaultChecked={b?.autoAccount ?? false} />
+                      {l("Automatski knjiži potvrđene prilive i odlive", "Automatically post verified account credits and debits")}
+                    </label>
+                    <small>{l(
+                      "Samo za jedan bankovni račun povezan bez broja kartice. Iznos mora da objasni promenu stanja. Moguće prenose proveravaš ručno.",
+                      "Requires a single bank account linked without a card number. The amount must match the balance change. Review possible transfers manually.",
+                    )}</small>
                     <details open>
                       <summary>
                         {l(

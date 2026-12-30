@@ -1,6 +1,8 @@
 import { bankText, merchantKey, textKey } from "./serbian";
 import { readAvailable, balanceAccount } from "./reconcile";
 import {
+  receiptText,
+  bankChannel,
   merchantCategory,
   canonical,
   detect,
@@ -8,7 +10,7 @@ import {
   type Raw,
 } from "./detect";
 import { type Data, type Evidence, type Tx, uid } from "./model";
-import { snapshot } from "./ledger";
+import { accountBalance, snapshot } from "./ledger";
 import { today, days } from "./finance";
 export function options(d: Data): NonNullable<Data["inbox"]> {
   return (d.inbox ??= {
@@ -25,10 +27,17 @@ export function classify(d: Data, e: Evidence) {
   const original = merchantKey(e.original || e.merchant);
   const key = merchantKey(e.merchant);
   let rules = box.rules.filter((r) => merchantKey(r.alias) === original);
-  if (!rules.length) rules = box.rules.filter((r) => merchantKey(r.alias) === key);
+  if (!rules.length)
+    rules = box.rules.filter((r) => merchantKey(r.alias) === key);
   // Old backups may contain two spellings with conflicting rules.
-  if (rules.some((r) => r.category !== rules[0].category ||
-      merchantKey(r.merchant) !== merchantKey(rules[0].merchant))) return;
+  if (
+    rules.some(
+      (r) =>
+        r.category !== rules[0].category ||
+        merchantKey(r.merchant) !== merchantKey(rules[0].merchant),
+    )
+  )
+    return;
   const rule = rules[0];
   if (rule) {
     e.merchant = rule.merchant;
@@ -37,9 +46,7 @@ export function classify(d: Data, e: Evidence) {
   if (!e.merchant) return;
   const past = new Set(
     d.transactions
-      .filter(
-        (t) => t.type === "out" && merchantKey(t.description) === key,
-      )
+      .filter((t) => t.type === "out" && merchantKey(t.description) === key)
       .map((t) => t.category),
   );
   if (past.size === 1) return [...past][0] || undefined;
@@ -48,10 +55,12 @@ export function classify(d: Data, e: Evidence) {
   if (!name) return;
   const candidates = d.cats.filter(
     (c) =>
-      !c.archived && c.type === "out" &&
+      !c.archived &&
+      c.type === "out" &&
       textKey(c.name) === textKey(name) &&
       (!c.parent ||
-        textKey(d.cats.find((p) => p.id === c.parent)?.name || "") !== "putovanja"),
+        textKey(d.cats.find((p) => p.id === c.parent)?.name || "") !==
+          "putovanja"),
   );
   return candidates.length === 1 ? candidates[0].id : undefined;
 }
@@ -225,18 +234,28 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   if (b.events.some((e) => e.id === r.id)) return;
   const e: Evidence = { ...detect(r), state: "review" };
   if (!statementAccount && !e.risk && !["failed", "pending"].includes(e.type))
-    e.available ??= readAvailable(r.text);
+    e.available ??= readAvailable(receiptText(r.source, r.text));
+  const bank = bankChannel(r.source);
+  // A confirmed card link can serve both explicitly enabled channels of the
+  // same bank. Never infer the account from a name, amount or loose suffix.
   const links = b.mappings.filter(
-    (m) => sameBankSource(m.source, r.source) && m.last === (e.last || ""),
+    (m) =>
+      m.last === (e.last || "") &&
+      (sameBankSource(m.source, r.source) ||
+        (!!bank && !!e.last && bankChannel(m.source) === bank)),
   );
   const mapping =
-    links.length === 1 && !incompatibleCard(d, links[0].last, links[0].account)
+    links.length &&
+    new Set(links.map((m) => (m.source.startsWith("sms:") ? "sms" : "push")))
+      .size === links.length &&
+    new Set(links.map((m) => m.account)).size === 1 &&
+    !incompatibleCard(d, links[0].last, links[0].account)
       ? links[0]
       : undefined;
   e.account = statementAccount || mapping?.account;
   // Domestic shorthand is inferred only for a linked RSD card and an explicit amount.
   if (
-    sms &&
+    (sms || bank === "yettel") &&
     mapping &&
     e.last &&
     !e.currency &&
@@ -258,7 +277,9 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     e.type === "fee"
       ? d.cats.find(
           (c) =>
-            !c.archived && c.type === "out" && textKey(c.name) === "bankarske naknade",
+            !c.archived &&
+            c.type === "out" &&
+            textKey(c.name) === "bankarske naknade",
         )?.id
       : classify(d, e);
   const a = d.accounts.find(
@@ -268,6 +289,19 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
       x.currency === e.currency &&
       x.opened <= e.date,
   );
+  // Prevent a generic template with an unreadable balance or promotional
+  // context from being trusted merely because its merchant was recognized.
+  if (
+    !statementAccount &&
+    ["card", "completed"].includes(e.type) &&
+    ((bank &&
+      /raspolo[žz]iv|\bstanje\b|\bbalance\b/i.test(r.text) &&
+      !e.available) ||
+      /\b(?:ponuda|akcija|popust|nagrad\w*|bonus|promo\w*|primer|testna|probna|potvrdi|sumnjiv\w*|cashback|offer|reward|discount|preporuk\w*)\b/i.test(
+        r.text,
+      ))
+  )
+    e.risk = true;
   // Require a second, distinct receipt with an exact balance step.
   const previous = b.events
     .filter((x) => x.account === e.account && x.available && x.time < e.time)
@@ -281,7 +315,8 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     previous.type === "card" &&
     previous.last === e.last &&
     e.last &&
-    previous.source === e.source &&
+    (previous.source === e.source ||
+      (!!bank && bankChannel(previous.source) === bank)) &&
     merchantKey(previous.merchant) === merchantKey(e.merchant) &&
     previous.amount === e.amount &&
     previous.available &&
@@ -291,6 +326,22 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
     (!e.ref || previous.ref !== e.ref) &&
     !b.events.some((x) => x.account === e.account && x.time >= e.time)
   );
+  const duplicate =
+    bank && e.account && e.amount && e.available
+      ? b.events.find(
+          (x) =>
+            x.posted &&
+            x.account === e.account &&
+            bankChannel(x.source) === bank &&
+            x.amount === e.amount &&
+            x.currency === e.currency &&
+            (x.type === "deposit") === (e.type === "deposit") &&
+            x.available?.currency === e.available?.currency &&
+            x.available?.amount === e.available?.amount &&
+            (!x.last || !e.last || x.last === e.last) &&
+            Math.abs(x.time - e.time) <= 86400000,
+        )
+      : undefined;
   const prior = b.events.find(
     (x) =>
       x.posted &&
@@ -320,15 +371,19 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   );
   // An accepted balance correction may already include a late card receipt.
   // Ask for review rather than applying the same debit for a second time.
-  const adjusted = a?.checks?.some((c) =>
-    c.action === "adjust" &&
-    !c.revertedAt &&
-    a.currency === e.currency &&
-    (e.type === "deposit" ? c.bank - c.ledger : c.ledger - c.bank) === e.amount &&
-    Math.abs(days(c.date, e.date)) <= 1 &&
-    (!e.available || e.available.currency !== a.currency || e.available.amount === c.bank),
+  const adjusted = a?.checks?.some(
+    (c) =>
+      c.action === "adjust" &&
+      !c.revertedAt &&
+      a.currency === e.currency &&
+      (e.type === "deposit" ? c.bank - c.ledger : c.ledger - c.bank) ===
+        e.amount &&
+      Math.abs(days(c.date, e.date)) <= 1 &&
+      (!e.available ||
+        e.available.currency !== a.currency ||
+        e.available.amount === c.bank),
   );
-  e.related = prior?.posted || match?.id;
+  e.related = duplicate?.posted || prior?.posted || match?.id;
   b.events.unshift(e);
   if (["failed", "pending", "balance"].includes(e.type)) e.state = "ignored";
   else if (["refund", "reversal"].includes(e.type)) {
@@ -346,6 +401,69 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   else if (e.type === "unknown" || !e.amount || !e.currency)
     e.state = "unknown";
   else if (
+    !statementAccount &&
+    bank &&
+    b.autoAccount &&
+    mapping &&
+    !mapping.last &&
+    a &&
+    ["checking", "foreign", "savings"].includes(a.type) &&
+    (e.type === "deposit" || e.type === "debit") &&
+    e.score === 100 &&
+    !e.original &&
+    !e.ref &&
+    e.date === today() &&
+    !e.risk &&
+    e.available?.currency === a.currency &&
+    // A cardless debit/credit can also be one side of an own transfer.
+    // Never book it as spending/income if another bank account is present.
+    !d.accounts.some(
+      (x) => !x.archived && x.id !== a.id && x.type !== "cash",
+    ) &&
+    accountBalance(d, a) + (e.type === "deposit" ? e.amount : -e.amount) ===
+      e.available.amount
+  ) {
+    const income = e.type === "deposit";
+    const type = income ? "in" : "out";
+    const categories = d.cats.filter(
+      (c) =>
+        c.type === type &&
+        !c.archived &&
+        !c.parent &&
+        c.name === (income ? "Ostali prihodi" : "Ostalo"),
+    );
+    if (categories.length === 1) {
+      e.category = categories[0].id;
+      const sr = d.settings.lang === "sr";
+      book(
+        d,
+        e,
+        {
+          id: uid(),
+          account: a.id,
+          type,
+          category: e.category,
+          amount: e.amount,
+          currency: a.currency,
+          date: e.date,
+          created: e.time,
+          fx: snapshot(d, e.date),
+          description: income
+            ? sr
+              ? "Uplata na račun"
+              : "Account credit"
+            : sr
+              ? "Odliv sa računa"
+              : "Account debit",
+          auto: null,
+          method: 3,
+          notes: "",
+          tags: "",
+        },
+        true,
+      );
+    }
+  } else if (
     !statementAccount &&
     b.auto &&
     (!sms || (!!e.last && !!mapping && a?.type !== "cash")) &&
