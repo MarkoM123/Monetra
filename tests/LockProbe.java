@@ -31,7 +31,15 @@ public final class LockProbe extends Instrumentation {
     }
     private String js(String script) throws Exception {
         ArrayBlockingQueue<String> result=new ArrayBlockingQueue<>(1);
-        runOnMainSync(()->web.evaluateJavascript(script,s->result.offer(s==null?"null":s)));
+        runOnMainSync(new Runnable() {
+            @Override public void run() {
+                web.evaluateJavascript(script,new android.webkit.ValueCallback<String>() {
+                    @Override public void onReceiveValue(String s) {
+                        result.offer(s==null?"null":s);
+                    }
+                });
+            }
+        });
         return result.poll(5,TimeUnit.SECONDS);
     }
     private void expect(String label,String check) throws Exception {
@@ -54,7 +62,9 @@ public final class LockProbe extends Instrumentation {
             Intent intent=new Intent().setClassName(getTargetContext(),"rs.monetra.personal.MainActivity")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             Activity a=startActivitySync(intent);
-            runOnMainSync(()->web=find(a.getWindow().getDecorView()));
+            runOnMainSync(new Runnable() {
+                @Override public void run() { web=find(a.getWindow().getDecorView()); }
+            });
             expect("webview ready","typeof MonetraNative!=='undefined' && MonetraNative.canPrompt() && document.querySelector('nav,.lockPanel,.stepButtons')");
             js("window.q=s=>document.querySelector(s); window.k='finance:screen:'+location.pathname");
             if("before".equals(phase)) {
