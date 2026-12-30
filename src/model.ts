@@ -296,6 +296,7 @@ const inbox = z.strictObject({
   mappings: z.array(z.strictObject({ source: note, last: note, account: id })),
   rules: z.array(z.strictObject({ alias: note, merchant: name, category: id })),
   auto: z.boolean(),
+  autoAccount: z.boolean().optional(),
   threshold: z.int().min(80).max(100),
 });
 const baseSchema = z.strictObject({

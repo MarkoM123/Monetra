@@ -71,6 +71,10 @@ public final class PlayCapturePolicyTest {
         expect(PlayCapturePolicy.sanitize("Картицом 1111****9876, износ: 550 РСД. Расположиво: 950 РСД").contains("Karticom ****9876"),"Yettel Cyrillic mask");
         expect(PlayCapturePolicy.accountDebit(PlayCapturePolicy.sanitize("Евидентиран је одлив са рачуна у износу од 1500 динара")),"BPŠ Cyrillic debit");
         expect(PlayCapturePolicy.selectedSms("sms:direct:ПОСТЕД",Collections.singleton("sms:direct:POSTED"))==null,"sender identity never translated");
+        for(String body:new String[]{"Пренос 2500 РСД","Podizanje gotovine 2500 RSD","Deposit EUR 55.50","Account debited EUR 55.50","Isplata 3300 RSD"})
+            expect(PlayCapturePolicy.sanitize(body)!=null,"transaction signal");
+        expect(PlayCapturePolicy.sanitize("Верификациони код 123456 за пренос 7500 РСД")==null,"no transfer codes");
+        expect(PlayCapturePolicy.sanitize("Yettel Bank\nKarticom 0000****1234 iznos 338 RSD Maxi trenutno raspoloživo 48.500 RSD").startsWith("Yettel Bank\nKarticom ****1234"),"masked bank header");
         System.out.println("Play capture policy: "+checks+" checks passed");
     }
 }
