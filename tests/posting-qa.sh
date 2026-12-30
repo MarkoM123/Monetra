@@ -15,11 +15,12 @@ case "${1:-}" in
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$pkg.postingtest">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
   <application android:label="Monetra QA" android:allowBackup="false" android:testOnly="true"/>
+  <instrumentation android:name=".LockProbe" android:targetPackage="$pkg"/>
   <instrumentation android:name=".PostingProbe" android:targetPackage="$pkg"/>
 </manifest>
 XML
     "$tools/aapt2" link -I "$platform" --manifest "$work/AndroidManifest.xml" -o "$work/probe.apk"
-    javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform" -d "$work" tests/PostingProbe.java
+    javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform" -d "$work" tests/PostingProbe.java tests/LockProbe.java
     "$tools/d8" --min-api 26 --lib "$platform" --output "$work" "$work"/rs/monetra/personal/postingtest/*.class
     (cd "$work" && zip -q probe.apk classes.dex)
     "$tools/zipalign" -f 4 "$work/probe.apk" "$work/aligned.apk"

@@ -70,7 +70,7 @@ adb shell am force-stop "$package"
 open_app
 echo 'PASS Android cold process restart'
 
-if [[ "$GITHUB_HEAD_REF" == monetra/bank-10016 ]]; then
+if [[ "$GITHUB_HEAD_REF" == monetra/biometrics-10017 ]]; then
   python3 tests/android-upgrade.py
 fi
 

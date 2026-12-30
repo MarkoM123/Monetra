@@ -25,7 +25,8 @@ export function canPreview() {
     return (
       window.localStorage.getItem("mask") !== "1" &&
       window.localStorage.getItem("maskStart") !== "1" &&
-      !window.localStorage.getItem("finance:screen:" + window.location.pathname)
+      !window.localStorage.getItem("finance:screen:" + window.location.pathname) &&
+      !window.localStorage.getItem("finance:screen:" + window.location.pathname + ":bio")
     );
   } catch {
     return false;
