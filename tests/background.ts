@@ -107,7 +107,7 @@ test("headless previews honor masking, screen protection and unavailable prefere
   });
   try {
     assert.equal(canPreview(), true);
-    for (const key of ["mask", "maskStart", "finance:screen:/index.html"]) {
+    for (const key of ["mask", "maskStart", "finance:screen:/index.html", "finance:screen:/index.html:bio"]) {
       values.set(key, "1");
       assert.equal(canPreview(), false);
       values.clear();

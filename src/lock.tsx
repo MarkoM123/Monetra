@@ -1,10 +1,32 @@
 import { vault, seal, unseal } from "./vault";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Fingerprint, LockKeyhole, ScanFace, Smartphone, ArrowRight } from "lucide-react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  Fingerprint,
+  LockKeyhole,
+  ScanFace,
+  Smartphone,
+  ArrowRight,
+} from "lucide-react";
 import { uid } from "./model";
 import { useApp } from "./ui";
 const key = "finance:screen:" + location.pathname;
-const locked = () => !!localStorage.getItem(key);
+const bio = key + ":bio",
+  timeout = key + ":delay";
+const hasPin = () => localStorage.getItem(key) !== null;
+const hasBio = () => localStorage.getItem(bio) !== null;
+const locked = () => hasPin() || hasBio();
+// Honor an existing 15-minute timeout from 10016 until the owner changes it.
+const delays = [0, 30, 60, 300];
+function seconds() {
+  const n = Number(localStorage.getItem(timeout));
+  return delays.includes(n) || n === 900 ? n : 0;
+}
 // Results started before a fresh lock must never open the next session.
 let lockSequence = 0;
 let cancelPrompt: (() => void) | undefined;
@@ -29,10 +51,10 @@ async function digest(pin: string, salt: string) {
   );
   return btoa(String.fromCharCode(...new Uint8Array(bits)));
 }
-async function check(pin: string) {
+async function check(pin: string, migrate = true) {
   const now = Date.now(),
     delay = Number(localStorage.getItem(key + ":until"));
-  if (delay > now || !/^[0-9]{6,12}$/.test(pin)) return false;
+  if (!hasPin() || delay > now || !/^[0-9]{6,12}$/.test(pin)) return false;
   const raw = localStorage.getItem(key) || "";
   const record = raw.startsWith("sealed:")
     ? unseal("screen", raw.slice(7))
@@ -47,14 +69,22 @@ async function check(pin: string) {
     );
   if (value !== (await digest(pin, salt)) || raw !== localStorage.getItem(key))
     return false;
-  if (vault() && !raw.startsWith("sealed:"))
+  if (migrate && vault() && !raw.startsWith("sealed:"))
     localStorage.setItem(key, "sealed:" + seal("screen", record));
   localStorage.removeItem(key + ":n");
   localStorage.removeItem(key + ":until");
   return true;
 }
-const bio = key + ":bio",
-  timeout = key + ":delay";
+function available() {
+  try {
+    return (
+      !!window.MonetraNative?.authenticate &&
+      window.MonetraNative.available?.() === true
+    );
+  } catch {
+    return false;
+  }
+}
 function promptUser(enroll = false, credential = false) {
   return new Promise<boolean>((resolve) => {
     const native = window.MonetraNative;
@@ -64,7 +94,11 @@ function promptUser(enroll = false, credential = false) {
     ).join("");
     const cancel = () => {
       window.monetraAuth?.(nonce, false);
-      try { native.cancelAuthentication?.(nonce); } catch { /* Android may already have closed the prompt. */ }
+      try {
+        native.cancelAuthentication?.(nonce);
+      } catch {
+        /* Android may already have closed the prompt. */
+      }
     };
     cancelPrompt = cancel;
     const timer = setTimeout(cancel, 60000);
@@ -73,162 +107,309 @@ function promptUser(enroll = false, credential = false) {
         clearTimeout(timer);
         cancelPrompt = undefined;
         delete window.monetraAuth;
-        resolve(ok && !document.hidden);
+        resolve(ok === true && !document.hidden);
       }
     };
     try {
-      native.authenticate(nonce, enroll, credential, localStorage.getItem("ui-lang") || "sr");
+      native.authenticate(
+        nonce,
+        enroll,
+        credential,
+        localStorage.getItem("ui-lang") || "sr",
+      );
     } catch {
       cancel();
     }
   });
 }
-async function writePin(pin: string, expected: string | null) {
+async function writePin(
+  pin: string,
+  expected: string | null,
+  valid: () => boolean,
+) {
   const start = lockSequence;
   const salt = uid();
   const record = salt + ":" + (await digest(pin, salt));
-  if (start !== lockSequence || document.hidden || document.querySelector("[data-ledger][inert]") ||
-      localStorage.getItem(key) !== expected) throw Error("Screen changed");
-  localStorage.setItem(key, vault() ? "sealed:" + seal("screen", record) : record);
+  if (
+    start !== lockSequence ||
+    document.hidden ||
+    document.querySelector("[data-ledger][inert]") ||
+    !valid() ||
+    localStorage.getItem(key) !== expected
+  )
+    throw Error("Screen changed");
+  localStorage.setItem(
+    key,
+    vault() ? "sealed:" + seal("screen", record) : record,
+  );
 }
 export function LockSettings() {
-  const { l } = useApp(),
-    [enabled, set] = useState(locked),
-    [changing, change] = useState(false),
-    [message, tell] = useState(""),
-    [busy, wait] = useState(false),
-    [active, toggle] = useState(!!localStorage.getItem(bio));
+  const { l } = useApp();
+  const [enabled, set] = useState(hasPin);
+  const [active, toggle] = useState(hasBio);
+  const [changing, change] = useState(false);
+  const [message, tell] = useState("");
+  const [busy, wait] = useState(false);
+  const [delay, select] = useState(seconds);
+  const form = useRef<HTMLFormElement>(null);
+  const pending = useRef(false);
+  const native = window.MonetraNative;
+  const supported = available();
+  const [offerDevice, setOfferDevice] = useState(false);
+  const [useDevice, chooseDevice] = useState(false);
+  const mode = enabled
+    ? active
+      ? l("PIN + biometrija", "PIN + biometrics")
+      : l("Samo PIN", "PIN only")
+    : active
+      ? l("Samo biometrija", "Biometrics only")
+      : l("Bez zaštite", "Off");
+  async function apply(
+    action: "pin" | "disable" | "bio" | "delay",
+    nextDelay = delay,
+  ) {
+    const el = form.current;
+    if (!el || pending.current || document.hidden || el.closest("[inert]"))
+      return;
+    const data = new FormData(el),
+      pin = String(data.get("pin") || "");
+    const start = lockSequence,
+      prior = localStorage.getItem(key);
+    const valid = () =>
+      start === lockSequence &&
+      !document.hidden &&
+      el.isConnected &&
+      !el.closest("[inert]") &&
+      prior === localStorage.getItem(key) &&
+      enabled === hasPin() &&
+      active === hasBio();
+    if (!valid()) return;
+    pending.current = true;
+    wait(true);
+    tell("");
+    try {
+      const next = changing ? String(data.get("nextPin") || "") : pin;
+      if (
+        action === "pin" &&
+        (!/^[0-9]{6,12}$/.test(next) || next !== data.get("again"))
+      )
+        return tell(
+          l(
+            "Ponovi isti PIN od 6 do 12 cifara.",
+            "Repeat the same 6–12 digit PIN.",
+          ),
+        );
+      // A shorter timeout cannot weaken the current protection.
+      if (action !== "delay" || nextDelay > seconds()) {
+        if (enabled) {
+          if (!(await check(pin, false)))
+            return tell(
+              l(
+                "Pogrešan PIN ili sačekaj pre novog pokušaja.",
+                "Incorrect PIN or try again later.",
+              ),
+            );
+        } else if (
+          active &&
+          !(await promptUser(false, useDevice || !available()))
+        ) {
+          setOfferDevice(true);
+          return tell(
+            l(
+              "Promena nije potvrđena. Pokušaj ponovo ili koristi zaključavanje uređaja.",
+              "Change not verified. Retry or use your device lock.",
+            ),
+          );
+        }
+      }
+      if (!valid()) return;
+      if (action === "bio" && !active) {
+        if (!supported || !(await promptUser(true)))
+          return tell(
+            l("Biometrija nije potvrđena.", "Biometrics not verified."),
+          );
+        if (!valid()) return;
+      }
+      if (action === "delay") {
+        if (!delays.includes(nextDelay)) return;
+        localStorage.setItem(timeout, String(nextDelay));
+        select(nextDelay);
+      } else {
+        if (!enabled && !active) {
+          localStorage.setItem(timeout, "30");
+          select(30);
+        }
+        if (action === "pin") {
+          await writePin(next, prior, valid);
+          tell(
+            changing
+              ? l("PIN je promenjen", "PIN changed")
+              : l("PIN je uključen.", "PIN enabled."),
+          );
+        } else if (action === "disable" && enabled) {
+          localStorage.removeItem(key);
+        } else if (action === "bio") {
+          if (active) localStorage.removeItem(bio);
+          else localStorage.setItem(bio, "1");
+        }
+        if (!locked()) localStorage.removeItem(timeout);
+        set(hasPin());
+        toggle(hasBio());
+        change(false);
+      }
+      setOfferDevice(false);
+      chooseDevice(false);
+      el.reset();
+    } catch {
+      tell(
+        l(
+          "Promena nije sačuvana. Pokušaj ponovo.",
+          "Change not saved. Try again.",
+        ),
+      );
+    } finally {
+      pending.current = false;
+      wait(false);
+    }
+  }
   return (
-    <section id="notice-protection" tabIndex={-1}>
-      <h2>{l("Zaključavanje ekrana", "Screen lock")}</h2>
-      <p>
-        {l(
-          "PIN je lokalna zaštita prikaza. Ne šifruje bazu i nije deo kopije. Aplikacija se zaključava pri otvaranju i nakon izabranog vremena u pozadini.",
-          "PIN protects the display only. It does not encrypt data and is excluded from backups. Locks on startup and after the selected background delay.",
-        )}
-      </p>
+    <section
+      id="notice-protection"
+      tabIndex={-1}
+      data-mode={enabled ? (active ? "both" : "pin") : active ? "bio" : "off"}
+    >
+      <h2>{l("Zaštita aplikacije", "App protection")}</h2>
+      <strong>{mode}</strong>
+      {enabled && active && (
+        <small>
+          {l(
+            "Možeš da se otključaš biometrijom ili Monetra PIN-om. Za promene unesi trenutni PIN.",
+            "Unlock with biometrics or your Monetra PIN. Enter the current PIN to make changes.",
+          )}
+        </small>
+      )}
+      {active && !enabled && (
+        <small>
+          {l(
+            "Android pri otvaranju proverava lice ili otisak. Ako provera ne uspe, koristi zaključavanje uređaja.",
+            "Android checks your face or fingerprint on entry. If verification fails, use your device lock.",
+          )}
+        </small>
+      )}
+      {enabled && !active && (
+        <small>
+          {l(
+            "Zapamti PIN. Bez njega se lokalni podaci ne mogu otključati.",
+            "Keep your PIN safe. Without it you cannot unlock local data.",
+          )}
+        </small>
+      )}
       <form
-        onSubmit={async (e) => {
+        ref={form}
+        onSubmit={(e) => {
           e.preventDefault();
-          const form = e.currentTarget,
-            f = new FormData(form, (e.nativeEvent as SubmitEvent).submitter),
-            pin = String(f.get("pin"));
-          if (busy) return;
-          const start = lockSequence;
-          tell("");
-          wait(true);
-          try {
-            if (enabled) {
-              if (!(await check(pin)))
-                return tell(l("Pogrešan PIN ili sačekaj pre novog pokušaja.", "Incorrect PIN or try again later."));
-              if (start !== lockSequence || document.hidden || !form.isConnected || form.closest("[inert]")) return;
-              if (changing) {
-                const next = String(f.get("nextPin"));
-                if (next !== f.get("again") || !/^[0-9]{6,12}$/.test(next))
-                  return tell(l("Novi PIN se ne poklapa", "New PIN mismatch"));
-                const old = localStorage.getItem(key);
-                if (!old) return;
-                await writePin(next, old);
-                change(false);
-                tell(l("PIN je promenjen", "PIN changed"));
-              } else if (f.get("action") === "bio") {
-                if (!active && !(await promptUser(true)))
-                  return tell(l("Biometrija nije potvrđena", "Biometrics not verified"));
-                if (start !== lockSequence || !form.isConnected || form.closest("[inert]") || !locked()) return;
-                if (active) localStorage.removeItem(bio);
-                else {
-                  localStorage.setItem(bio, "1");
-                  localStorage.offered = "1";
-                }
-                toggle(!active);
-              } else if (f.get("action") === "disable") {
-                localStorage.removeItem(bio);
-                toggle(false);
-                localStorage.removeItem(timeout);
-                localStorage.removeItem(key);
-              }
-            } else {
-              if (pin !== f.get("again"))
-                return tell(l("PIN se ne poklapa", "PIN mismatch"));
-              localStorage.setItem(timeout, "30");
-              await writePin(pin, null);
-            }
-            form.reset();
-            set(locked());
-          } catch {
-            tell(l("Zaštita nije promenjena.", "Protection was not changed."));
-          } finally {
-            wait(false);
-          }
+          if (!enabled || changing) void apply("pin");
         }}
       >
-        {!crypto.subtle && (
-          <p>
-            {l(
-              "Web Crypto nije dostupan na ovom uređaju.",
-              "Web Crypto is unavailable on this device.",
-            )}
-          </p>
-        )}
-        <Pin />
-        {changing && (
+        {active && !enabled && offerDevice && supported && (
           <label>
-            {l("Novi PIN", "New PIN")}
-            <Pin name="nextPin" />
+            <input
+              type="checkbox"
+              checked={useDevice}
+              disabled={busy}
+              onChange={(e) => chooseDevice(e.target.checked)}
+            />
+            {l(
+              "Potvrdi promenu zaključavanjem uređaja",
+              "Verify change with device lock",
+            )}
           </label>
         )}
-        {(!enabled || changing) && <Pin repeat />}
         {enabled && (
-          <button type="button" disabled={busy} onClick={(e) => {
-            e.currentTarget.form?.reset();
-            tell("");
-            change(!changing);
-          }}>
+          <label>
+            {l("Trenutni PIN za promene", "Current PIN for changes")}
+            <Pin />
+          </label>
+        )}
+        {!changing && (active || supported) && (
+          <button
+            type="button"
+            value="bio"
+            disabled={busy}
+            onClick={() => void apply("bio")}
+          >
+            <Fingerprint />
+            {active
+              ? l("Isključi biometriju", "Disable biometrics")
+              : l("Uključi biometriju", "Enable biometrics")}
+          </button>
+        )}
+        {!active && native?.available && !supported && (
+          <small>
+            {l(
+              "Za biometriju je potreban Android 11 ili noviji i registrovano lice ili otisak koje Android prihvata kao jaku biometriju.",
+              "Biometrics require Android 11 or later and a face or fingerprint enrolled as strong by Android.",
+            )}
+          </small>
+        )}
+        {(!enabled || changing) && (
+          <>
+            <label>
+              {changing
+                ? l("Novi PIN", "New PIN")
+                : l("Monetra PIN (opciono)", "Monetra PIN (optional)")}
+              <Pin name={changing ? "nextPin" : "pin"} />
+            </label>
+            <label>
+              {l("Ponovi PIN", "Repeat PIN")}
+              <Pin repeat />
+            </label>
+            <button disabled={busy || !crypto.subtle} type="submit">
+              {changing
+                ? l("Sačuvaj novi PIN", "Save new PIN")
+                : l("Uključi PIN", "Enable PIN")}
+            </button>
+          </>
+        )}
+        {enabled && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              form.current?.reset();
+              tell("");
+              change(!changing);
+            }}
+          >
             {changing ? l("Otkaži", "Cancel") : l("Promeni PIN", "Change PIN")}
           </button>
         )}
-        {message && <p role="status">{message}</p>}
-        {enabled && !changing && window.MonetraNative?.available && (
-          <>
-            <small>
-              {l(
-                "Uz tvoj pristanak Android automatski pokreće proveru lica ili otiska pri otvaranju zaključane Monetre. Možeš koristiti i zaključavanje uređaja. Za promenu zaštite unesi Monetra PIN.",
-                "Once enabled, Android starts face or fingerprint verification when you open a locked Monetra. Device credentials are also available. Enter your Monetra PIN to change protection.",
-              )}
-            </small>
-            {active || window.MonetraNative.available() ? (
-              <button name="action" value="bio" disabled={busy}>
-                <Fingerprint />
-                {active
-                  ? l("Isključi biometriju", "Disable biometrics")
-                  : l("Uključi biometriju", "Enable biometrics")}
-              </button>
-            ) : (
-              <p>
-                {l(
-                  "Potrebni su Android 11 i registrovana jaka biometrija.",
-                  "Requires Android 11 and enrolled strong biometrics.",
-                )}
-              </p>
-            )}
-          </>
-        )}
-        <button name="action" value={changing ? "change" : "disable"} disabled={busy || !crypto.subtle}>
-          {changing ? l("Sačuvaj novi PIN", "Save new PIN") : enabled
-            ? l("Isključi PIN", "Disable PIN")
-            : l("Uključi PIN", "Enable PIN")}
-        </button>
-      </form>
-      {enabled && (
-        <label>
-          {l("Zaključaj u pozadini", "Lock in background")}
-          <select
-            defaultValue={localStorage.getItem(timeout) || "0"}
-            onChange={(e) => localStorage.setItem(timeout, e.target.value)}
+        {enabled && !changing && (
+          <button
+            type="button"
+            onClick={() => void apply("disable")}
+            disabled={busy}
           >
-            {[0, 30, 60, 300, 900].map((n) => (
+            {l("Isključi PIN", "Disable PIN")}
+          </button>
+        )}
+      </form>
+      {(enabled || active) && !changing && (
+        <label>
+          {l("Zaključaj po odlasku u pozadinu", "Lock in background")}
+          <select
+            value={delay}
+            disabled={busy}
+            onChange={(e) => void apply("delay", Number(e.target.value))}
+          >
+            {delay === 900 && (
+              <option value="900" disabled>
+                15 min
+              </option>
+            )}
+            {delays.map((n) => (
               <option key={n} value={n}>
-                {n === 0
+                {!n
                   ? l("Odmah", "Immediately")
                   : n === 30
                     ? "30 s"
@@ -238,6 +419,7 @@ export function LockSettings() {
           </select>
         </label>
       )}
+      {message && <p role="status">{message}</p>}
     </section>
   );
 }
@@ -267,8 +449,9 @@ export function Gate({ children }: { children: ReactNode }) {
   const atGate = useRef(show);
   const armed = useRef(show);
   const busy = useRef(false);
-  const l = (sr: string, en: string) => localStorage.getItem("ui-lang") === "en" ? en : sr;
-  const enrolled = Boolean(localStorage.getItem(bio) && window.MonetraNative?.authenticate);
+  const l = (sr: string, en: string) =>
+    localStorage.getItem("ui-lang") === "en" ? en : sr;
+  const enrolled = hasBio();
   const enter = useCallback(() => {
     armed.current = false;
     atGate.current = false;
@@ -278,44 +461,56 @@ export function Gate({ children }: { children: ReactNode }) {
     fail(false);
     notify("");
   }, []);
-  const verify = useCallback(async (device: boolean, automatic = false) => {
-    const native = window.MonetraNative;
-    if (!atGate.current || !locked() || document.hidden || busy.current ||
-        !localStorage.getItem(bio) || !native?.authenticate ||
-        (automatic && !armed.current)) return;
-    try {
-      // A WebView may finish loading before the Activity has window focus.
-      if (native.canPrompt && !native.canPrompt()) return;
-      armed.current = false;
-      if (!device && native.available && !native.available()) {
+  const verify = useCallback(
+    async (device: boolean, automatic = false) => {
+      const native = window.MonetraNative;
+      if (
+        !atGate.current ||
+        !locked() ||
+        document.hidden ||
+        busy.current ||
+        !hasBio() ||
+        !native?.authenticate ||
+        (automatic && !armed.current)
+      )
+        return;
+      try {
+        // A WebView may finish loading before the Activity has window focus.
+        if (native.canPrompt && !native.canPrompt()) return;
+        armed.current = false;
+        if (!device && !available()) {
+          notify("missing");
+          return;
+        }
+      } catch {
+        armed.current = false;
         notify("missing");
         return;
       }
-    } catch {
-      armed.current = false;
-      notify("missing");
-      return;
-    }
-    const start = lockSequence;
-    busy.current = true;
-    setChecking(true);
-    setRequest(device ? "device" : "bio");
-    notify("");
-    fail(false);
-    try {
-      const verified = await promptUser(false, device);
-      if (start !== lockSequence || document.hidden || !atGate.current) return;
-      if (verified) enter();
-      else notify("cancel");
-    } finally {
-      busy.current = false;
-      setChecking(false);
-      setRequest("");
-    }
-  }, [enter]);
+      const start = lockSequence;
+      busy.current = true;
+      setChecking(true);
+      setRequest(device ? "device" : "bio");
+      notify("");
+      fail(false);
+      try {
+        const verified = await promptUser(false, device);
+        if (start !== lockSequence || document.hidden || !atGate.current)
+          return;
+        if (verified && hasBio()) enter();
+        else notify("cancel");
+      } finally {
+        busy.current = false;
+        setChecking(false);
+        setRequest("");
+      }
+    },
+    [enter],
+  );
   useLayoutEffect(() => {
     let timer = 0;
-    let away = 0;
+    let away = 0,
+      awayTick = 0;
     const reset = () => {
       if (away || document.hidden) return;
       clearTimeout(timer);
@@ -325,15 +520,20 @@ export function Gate({ children }: { children: ReactNode }) {
     const inputs = ["keydown", "pointerdown", "scroll"];
     inputs.forEach((k) => window.addEventListener(k, reset));
     function background() {
-      if (!locked() || away) return;
-      // Device credentials can pause the Activity while our prompt is active.
-      if (atGate.current && window.monetraAuth) return;
+      if (away) return;
+      // A real background transition invalidates pending settings changes,
+      // including first enrollment while no lock is active yet.
+      ++lockSequence;
+      cancelPrompt?.();
+      if (!locked()) return;
       away = Date.now();
+      awayTick = performance.now();
       if (atGate.current) armed.current = true;
       clearTimeout(timer);
-      const delay = Number(localStorage.getItem(timeout)) * 1000;
-      if (!delay) visibilityLock();
-      else timer = window.setTimeout(visibilityLock, delay);
+      const delay = seconds() * 1000;
+      if (!delay && !atGate.current) visibilityLock();
+      else if (!atGate.current)
+        timer = window.setTimeout(visibilityLock, delay);
     }
     function ready() {
       if (!away && !document.hidden) void verify(false, true);
@@ -341,11 +541,17 @@ export function Gate({ children }: { children: ReactNode }) {
     function resume() {
       if (document.hidden) return;
       if (
+        !atGate.current &&
         away &&
-        Date.now() - away >= Number(localStorage.getItem(timeout)) * 1000
+        (Date.now() < away ||
+          Math.max(Date.now() - away, performance.now() - awayTick) >=
+            seconds() * 1000)
       )
         visibilityLock();
-      else if (!atGate.current && !document.querySelector("[data-ledger][inert]"))
+      else if (
+        !atGate.current &&
+        !document.querySelector("[data-ledger][inert]")
+      )
         window.MonetraNative?.resumeCapture?.();
       away = 0;
       reset();
@@ -360,6 +566,7 @@ export function Gate({ children }: { children: ReactNode }) {
     window.addEventListener("monetra-resume", resume);
     window.addEventListener("monetra-background", background);
     function visibilityLock() {
+      clearTimeout(timer);
       ++lockSequence;
       cancelPrompt?.();
       window.MonetraNative?.protect?.();
@@ -368,7 +575,11 @@ export function Gate({ children }: { children: ReactNode }) {
         armed.current = true;
         fail(false);
         notify("");
-        document.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((el) => { el.value = ""; });
+        document
+          .querySelectorAll<HTMLInputElement>('input[type="password"]')
+          .forEach((el) => {
+            el.value = "";
+          });
         document
           .querySelector("dialog[open]")
           ?.dispatchEvent(new Event("cancel"));
@@ -378,6 +589,7 @@ export function Gate({ children }: { children: ReactNode }) {
     document.addEventListener("visibilitychange", visibility);
     ready();
     return () => {
+      cancelPrompt?.();
       window.removeEventListener("monetra-ready", ready);
       clearTimeout(timer);
       inputs.forEach((k) => window.removeEventListener(k, reset));
@@ -395,86 +607,153 @@ export function Gate({ children }: { children: ReactNode }) {
         </div>
       )}
       {show && (
-        <main className="lockScreen" lang={l("sr-Latn", "en")}
-          data-theme={localStorage.getItem("ui-theme") || "system"}>
+        <main
+          className="lockScreen"
+          lang={l("sr-Latn", "en")}
+          data-theme={localStorage.getItem("ui-theme") || "system"}
+        >
           <div className="lockPanel">
-            <div className="lockBrand"><img width="40" height="40" alt="" src="./192.png" />Monetra</div>
-            <div className="lockSymbol" data-waiting={request === "bio"} aria-hidden="true">
-              {enrolled ? <ScanFace size={46} strokeWidth={1.5} /> : <LockKeyhole size={38} strokeWidth={1.6} />}
+            <div className="lockBrand">
+              <img width="40" height="40" alt="" src="./192.png" />
+              Monetra
+            </div>
+            <div
+              className="lockSymbol"
+              data-waiting={request === "bio"}
+              aria-hidden="true"
+            >
+              {enrolled ? (
+                <ScanFace size={46} strokeWidth={1.5} />
+              ) : (
+                <LockKeyhole size={38} strokeWidth={1.6} />
+              )}
             </div>
             <h1>{l("Dobro došli", "Welcome back")}</h1>
             <p role="status" aria-live="polite">
-              {request === "bio" ? l("Potvrdi lice ili otisak prsta.", "Verify your face or fingerprint.")
-               : request === "device" ? l("Potvrdi zaključavanje uređaja.", "Confirm your device credentials.")
-               : notice === "missing" ? l("Biometrija nije dostupna. Unesi Monetra PIN.", "Biometrics unavailable. Enter your Monetra PIN.")
-               : notice === "cancel" ? l("Pokušaj ponovo ili unesi Monetra PIN.", "Try again or enter your Monetra PIN.")
-               : enrolled ? l("Otključaj svoje finansije.", "Unlock your finances.")
-               : l("Za nastavak unesi Monetra PIN.", "Enter your Monetra PIN to continue.")}
+              {request === "bio"
+                ? l(
+                    "Potvrdi lice ili otisak prsta.",
+                    "Verify your face or fingerprint.",
+                  )
+                : request === "device"
+                  ? l(
+                      "Potvrdi zaključavanje uređaja.",
+                      "Confirm your device credentials.",
+                    )
+                  : notice === "missing" && !hasPin()
+                    ? l(
+                        "Biometrija nije dostupna. Potvrdi zaključavanje uređaja.",
+                        "Biometrics unavailable. Verify your device lock.",
+                      )
+                    : notice === "cancel" && !hasPin()
+                      ? l(
+                          "Pokušaj ponovo ili potvrdi zaključavanje uređaja.",
+                          "Try again or verify your device lock.",
+                        )
+                      : notice === "missing"
+                        ? l(
+                            "Biometrija nije dostupna. Unesi Monetra PIN.",
+                            "Biometrics unavailable. Enter your Monetra PIN.",
+                          )
+                        : notice === "cancel"
+                          ? l(
+                              "Pokušaj ponovo ili unesi Monetra PIN.",
+                              "Try again or enter your Monetra PIN.",
+                            )
+                          : enrolled
+                            ? l(
+                                "Otključaj svoje finansije.",
+                                "Unlock your finances.",
+                              )
+                            : l(
+                                "Za nastavak unesi Monetra PIN.",
+                                "Enter your Monetra PIN to continue.",
+                              )}
             </p>
             {request !== "bio" && request !== "device" && (
               <>
                 {enrolled && (
-                  <button type="button" className="unlockBio" aria-label={l("Otključaj", "Unlock")}
-                    disabled={checking} onClick={() => void verify(false)}>
+                  <button
+                    type="button"
+                    className="unlockBio"
+                    aria-label={l("Otključaj", "Unlock")}
+                    disabled={checking}
+                    onClick={() => void verify(false)}
+                  >
                     <Fingerprint size={23} />
                     {l("Otključaj", "Unlock")}
                   </button>
                 )}
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    const form = e.currentTarget;
-                    if (busy.current || !atGate.current) return;
-                    armed.current = false;
-                    busy.current = true;
-                    notify("");
-                    setRequest("pin");
-                    const start = lockSequence;
-                    setChecking(true);
-                    try {
-                      if (attempts >= 3)
-                        await new Promise((r) =>
-                          setTimeout(
-                            r,
-                            Math.min(30000, 1000 * 2 ** Math.min(attempts - 2, 5)),
-                          ),
+                {hasPin() && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const form = e.currentTarget;
+                      if (busy.current || !atGate.current) return;
+                      armed.current = false;
+                      busy.current = true;
+                      notify("");
+                      setRequest("pin");
+                      const start = lockSequence;
+                      setChecking(true);
+                      try {
+                        if (attempts >= 3)
+                          await new Promise((r) =>
+                            setTimeout(
+                              r,
+                              Math.min(
+                                30000,
+                                1000 * 2 ** Math.min(attempts - 2, 5),
+                              ),
+                            ),
+                          );
+                        if (start !== lockSequence || document.hidden) return;
+                        const verified = await check(
+                          String(new FormData(form).get("pin")),
                         );
-                      if (start !== lockSequence || document.hidden) return;
-                      const verified = await check(String(new FormData(form).get("pin")));
-                      if (start !== lockSequence || document.hidden) return;
-                      if (verified) {
-                        enter();
-                      } else {
-                        form.reset();
+                        if (start !== lockSequence || document.hidden) return;
+                        if (verified) {
+                          enter();
+                        } else {
+                          form.reset();
+                          fail(true);
+                          setAttempts((a) => a + 1);
+                        }
+                      } catch {
                         fail(true);
-                        setAttempts((a) => a + 1);
+                      } finally {
+                        busy.current = false;
+                        setRequest("");
+                        setChecking(false);
                       }
-                    } catch {
-                      fail(true);
-                    } finally {
-                      busy.current = false;
-                      setRequest("");
-                      setChecking(false);
-                    }
-                  }}
-                >
-                  <label className="lockPin">
-                    <span>Monetra PIN</span>
-                    <Pin />
-                  </label>
-                  {error && <p className="out" role="alert">
-                    {localStorage.getItem("ui-lang") === "en"
-                      ? "Incorrect PIN or try again later."
-                      : "Pogrešan PIN ili sačekaj pre novog pokušaja."}
-                  </p>}
-                  <button disabled={checking} className="primary">
-                    {l("Nastavi PIN-om", "Continue with PIN")} <ArrowRight size={18} />
-                  </button>
-                </form>
+                    }}
+                  >
+                    <label className="lockPin">
+                      <span>Monetra PIN</span>
+                      <Pin />
+                    </label>
+                    {error && (
+                      <p className="out" role="alert">
+                        {localStorage.getItem("ui-lang") === "en"
+                          ? "Incorrect PIN or try again later."
+                          : "Pogrešan PIN ili sačekaj pre novog pokušaja."}
+                      </p>
+                    )}
+                    <button disabled={checking} className="primary">
+                      {l("Nastavi PIN-om", "Continue with PIN")}{" "}
+                      <ArrowRight size={18} />
+                    </button>
+                  </form>
+                )}
                 {enrolled && (
-                  <button type="button" className="unlockDevice" disabled={checking}
-                    onClick={() => void verify(true)}>
-                    <Smartphone size={17} />{l("Zaključavanje uređaja", "Device lock")}
+                  <button
+                    type="button"
+                    className="unlockDevice"
+                    disabled={checking}
+                    onClick={() => void verify(true)}
+                  >
+                    <Smartphone size={17} />
+                    {l("Zaključavanje uređaja", "Device lock")}
                   </button>
                 )}
               </>

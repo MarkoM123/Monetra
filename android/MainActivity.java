@@ -286,7 +286,11 @@ public final class MainActivity extends Activity {
     private final android.content.BroadcastReceiver screenOff=new android.content.BroadcastReceiver(){
         @Override public void onReceive(android.content.Context c,Intent i){
             cancelReset();
-            if(auth!=null)auth.cancel();
+            if(auth!=null){
+                android.os.CancellationSignal interrupted=auth;
+                auth=null; authNonce=null;
+                interrupted.cancel();
+            }
             protectScreen.run();
             web.evaluateJavascript("window.dispatchEvent(new Event('monetra-lock'))",null);
         }
@@ -317,7 +321,12 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public boolean available(){
             if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30)return false;
-            try{return getSystemService(android.hardware.biometrics.BiometricManager.class).canAuthenticate(15)==0;}
+            try{
+                return getSystemService(android.app.KeyguardManager.class).isDeviceSecure()
+                    && getSystemService(android.hardware.biometrics.BiometricManager.class).canAuthenticate(
+                        android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                        ==android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+            }
             catch(Exception ignored){return false;}
         }
         @JavascriptInterface public void authenticate(String nonce,boolean enroll,boolean credential,String lang){
@@ -325,6 +334,10 @@ public final class MainActivity extends Activity {
             runOnUiThread(()->{
                 if(!"rs.monetra.personal".equals(getPackageName())||!Distribution.isPlay()||Build.VERSION.SDK_INT<30||!canPrompt()||auth!=null){result(nonce,false);return;}
                 try{
+                    if (credential ? enroll || !getSystemService(android.app.KeyguardManager.class).isDeviceSecure() : !available()) {
+                        result(nonce,false);
+                        return;
+                    }
                     boolean sr="sr".equals(lang);
                     authNonce=nonce;
                     android.hardware.biometrics.BiometricPrompt.Builder builder=new android.hardware.biometrics.BiometricPrompt.Builder(MainActivity.this)
@@ -340,6 +353,13 @@ public final class MainActivity extends Activity {
                             if(!nonce.equals(authNonce))return;
                             auth=null; authNonce=null;
                             try{
+                                int expected=credential
+                                    ? android.hardware.biometrics.BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL
+                                    : android.hardware.biometrics.BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC;
+                                if (r.getAuthenticationType()!=expected || getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) {
+                                    result(nonce,false);
+                                    return;
+                                }
                                 if(!credential)r.getCryptoObject().getCipher().doFinal(nonce.getBytes(StandardCharsets.UTF_8));
                                 result(nonce,true);
                             }catch(Exception ignored){result(nonce,false);}

@@ -42,8 +42,8 @@ export function Support() {
       <details>
         <summary>{l("Kako da uključim otključavanje licem?", "How do I enable face unlock?")}</summary>
         <p>{l(
-          "U profilu otvori PIN, biometrija i zaključavanje. Podesi PIN, pa potvrdi uključivanje biometrije. Pri sledećem otvaranju Android sam pokreće proveru. Telefon bira podržano lice ili otisak. Posle otkazivanja možeš da koristiš PIN.",
-          "Open PIN, biometrics and lock in Profile. Set a PIN and confirm biometric access. Android prompts automatically at the next locked launch and selects a supported face or fingerprint. Cancel to use your PIN.",
+          "U profilu otvori PIN, biometrija i zaključavanje. Izaberi Uključi biometriju. Monetra PIN je opcioni. Pri sledećem otvaranju Android sam pokreće proveru. Telefon bira podržano lice ili otisak. Ako otkažeš, koristi zaključavanje uređaja ili podešeni Monetra PIN.",
+          "Open PIN, biometrics and lock in Profile. Choose Enable biometrics. A Monetra PIN is optional. Android prompts automatically at the next locked launch and selects a supported face or fingerprint. Cancel to use your device lock or configured Monetra PIN.",
         )}</p>
       </details>
       <details>

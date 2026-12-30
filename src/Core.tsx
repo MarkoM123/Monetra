@@ -735,7 +735,8 @@ function Home() {
   const list = overview(d);
   const [edit, reorder] = useState(false),
     [offer, dismiss] = useState(
-      () => !!window.MonetraNative?.available?.() && !localStorage.offered,
+      () => !!window.MonetraNative?.available?.() && !localStorage.offered &&
+        !localStorage.getItem("finance:screen:" + location.pathname + ":bio"),
     );
   const b = d.budgets.find((x) => !x.category && x.month === m);
   const used = b
@@ -776,8 +777,8 @@ function Home() {
           <h2>{l("Zaštiti svoje finansije", "Protect your finances")}</h2>
           <p>
             {l(
-              "Prvo postavi Monetra PIN, zatim uključi biometriju.",
-              "Set a Monetra PIN first, then enable biometrics.",
+              "Uključi biometriju samostalno ili uz Monetra PIN.",
+              "Use biometrics on their own or with a Monetra PIN.",
             )}
           </p>
           <button
