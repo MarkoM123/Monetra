@@ -1,4 +1,25 @@
-import { uid, type Tx, type Data } from "./model";
+import { uid, type Tx, type Data, type Settings } from "./model";
+import { parseMoney } from "./finance";
+
+// Accept the grouping shown by the app only for a complete local amount.
+// Plain input keeps its existing comma or dot decimal support.
+export function incomeAmount(raw: string, settings: Pick<Settings, "lang" | "locale">) {
+  const english = settings.lang === "en" && settings.locale === "en-US";
+  const text = raw.trim();
+  const grouped = english
+    ? /^[1-9]\d{0,2}(,\d{3})+(\.\d{1,2})?$/
+    : /^[1-9]\d{0,2}(\.\d{3})+(,\d{1,2})?$/;
+  try {
+    const value = parseMoney(grouped.test(text) ? text.replaceAll(english ? "," : ".", "") : text);
+    if (value <= 99999999999999) return value;
+  } catch {
+    // Explain the accepted format in the current UI language.
+  }
+  throw Error(settings.lang === "sr"
+    ? "Unesi pozitivan iznos, na primer 5000 ili 5.000,50."
+    : "Enter a positive amount, for example 5000 or " + (english ? "5,000.50." : "5.000,50."));
+}
+
 export function frequent(d: Data, type: Tx["type"]) {
   const valid = new Set(
     d.cats
