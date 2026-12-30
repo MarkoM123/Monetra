@@ -1,8 +1,8 @@
 import { merchantKey } from "./serbian";
 import { MemberField } from "./Household";
-import { canDivide, divide, frequent } from "./entry";
+import { incomeAmount, canDivide, divide, frequent } from "./entry";
 import { source } from "./overview";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Amount, Currency, Sheet, categories, useApp, type Editor, shortTime, sourceName } from "./ui";
 import {
   currencies,
@@ -45,6 +45,7 @@ export function Entry({
 }: Editor) {
   const { d, s, m, l, methods, types, go, open, money } = useApp(),
     finish = useFinish(kind === "tx" && !observed);
+  const savingIncome = useRef(false);
   const rule = existing || suggestion;
   const old = tx || rule;
   const [type, set] = useState<Tx["type"]>(old?.type || initial || "out"),
@@ -111,13 +112,15 @@ export function Entry({
           : undefined
       }
       submit={(f) => {
+        if (savingIncome.current) return;
+        const income = type === "in" && kind === "tx" && !repeat && !observed && !linked;
         const date = get(f, "date");
         if (opening && date < opening)
           throw Error(l("Datum je pre početnog stanja računa. Najraniji datum je ", "Date precedes the opening balance. Earliest date is ") + opening);
         const item = {
           id: suggestion ? uid() : old?.id || uid(),
           type,
-          amount: amount(f),
+          amount: income ? incomeAmount(get(f, "amount"), s) : amount(f),
           currency: currency(f),
           category: get(f, "category") || null,
           description: get(f, "description"),
@@ -169,7 +172,8 @@ export function Entry({
               alias +
               "?",
           );
-        finish((d) => {
+        savingIncome.current = income;
+        void finish((d) => {
           if (remember && alias && item.category)
             d.inbox?.rules.push({
               alias,
@@ -257,7 +261,7 @@ export function Entry({
             if (get(f, "partCategory"))
               divide(d, saved, get(f, "partCategory"), amount(f, "partAmount"));
           }
-        });
+        }).finally(() => { savingIncome.current = false; });
       }}
     >
       <div className="seg">
