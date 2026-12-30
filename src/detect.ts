@@ -35,7 +35,10 @@ const types = [
   ["withdrawal", /withdraw|bankomat|\batm\b|podizanje|isplata gotovine/],
   ["cardTransfer", /card.to.card|kartice na karticu/],
   ["transfer", /transfer|prenos|preba[čc]|nalog\b/],
-  ["deposit", /\b(?:deposit|credited|uplata|upla[ćc]eno|priliv|odobrenje ra[čc]una)\b/],
+  [
+    "deposit",
+    /\b(?:deposit|credited|uplata|upla[ćc]eno|priliv|odobrenje ra[čc]una)\b/,
+  ],
   ["debit", /\b(?:odliv|isplata|debit(?:ed)?|zadu[žz]enje ra[čc]una)\b/],
   ["fee", /^(?:bankarska )?(?:provizija|naknada|fee)\b/],
   ["balance", /balance|stanje|raspolo[žz]/],
@@ -115,17 +118,26 @@ function yettelBalances(text: string, code: string) {
 // Recognize only known bank channels. Never normalize the sender itself.
 export function bankChannel(source: string) {
   if (yettelSource(source) || source === "rs.yettelbank.app") return "yettel";
-  if (/^sms:direct:(?:posted|postanska)$/i.test(source) || source === "rs.asseco.android.ae.bps") return "bps";
+  if (
+    /^sms:direct:(?:posted|postanska)$/i.test(source) ||
+    source === "rs.asseco.android.ae.bps"
+  )
+    return "bps";
 }
 export function receiptText(source: string, text: string) {
   const bank = bankChannel(source);
   const app = !source.startsWith("sms:") && bank;
-  let clean = bankText(text).replace(/\r\n?/g,"\n");
+  let clean = bankText(text).replace(/\r\n?/g, "\n");
   // Android appends a title. Strip just one neutral bank name, never a status.
-  if (app === "yettel") clean = clean.replace(/^(?:Yettel\s*Bank(?:a)?|Jetel banka)\s*\n\s*/i,"");
-  if (app === "bps") clean = clean.replace(/^(?:BP[ŠS]|(?:Banka )?Po[šs]tanska [šs]tedionica|mBanking BP[ŠS])\s*\n\s*/i,"");
+  if (app === "yettel")
+    clean = clean.replace(/^(?:Yettel\s*Bank(?:a)?|Jetel banka)\s*\n\s*/i, "");
+  if (app === "bps")
+    clean = clean.replace(
+      /^(?:BP[ŠS]|(?:Banka )?Po[šs]tanska [šs]tedionica|mBanking BP[ŠS])\s*\n\s*/i,
+      "",
+    );
   if (source === "hr.asseco.android.intesa.isbd.bib")
-    clean = clean.replace(/^(?:Banca Intesa|Intesa Mobi)\s*\n\s*/i,"");
+    clean = clean.replace(/^(?:Banca Intesa|Intesa Mobi)\s*\n\s*/i, "");
   const domestic = !!bank || source === "hr.asseco.android.intesa.isbd.bib";
   const ungroup = (n: string) => n.replace(/[. ]/g, "");
   return domestic
@@ -390,8 +402,10 @@ export function detect({ text, time, ...event }: Raw) {
   const purchaseType =
     primary || (cardText && labeled ? "card" : debit ? "debit" : undefined);
   // A balance suffix cannot change the direction of a transaction.
-  const type = status && ["failed","pending","refund","reversal"].includes(status)
-    ? status : purchaseType || (status === "balance" ? "balance" : "unknown");
+  const type =
+    status && ["failed", "pending", "refund", "reversal"].includes(status)
+      ? status
+      : purchaseType || (status === "balance" ? "balance" : "unknown");
   const codes = currencies.join("|");
   const money = [
     ...purchase.matchAll(
@@ -414,7 +428,14 @@ export function detect({ text, time, ...event }: Raw) {
     !/[$€£]|\b(?:USD|GBP|EUR|CHF|HUF|BAM|TRY|CAD|AUD|JPY|CNY|PLN|RON|HRK)\b/i.test(
       purchase,
     );
-  const code = (dinarDebit || (cardText && !!bankChannel(event.source) && !money.length && /^din(?:ara)?$/i.test(labeled?.[3] || ""))) ? "RSD" : (m?.[1] || m?.[4])?.toUpperCase();
+  const code =
+    dinarDebit ||
+    (cardText &&
+      !!bankChannel(event.source) &&
+      !money.length &&
+      /^din(?:ara)?$/i.test(labeled?.[3] || ""))
+      ? "RSD"
+      : (m?.[1] || m?.[4])?.toUpperCase();
   const currency = currencies.find(
     (c) => c === (code === "€" ? "EUR" : code === "£" ? "GBP" : code),
   );
@@ -453,17 +474,36 @@ export function detect({ text, time, ...event }: Raw) {
     day = new Date(time - dt.getTimezoneOffset() * 60000)
       .toISOString()
       .slice(0, 10);
-  const dates = [...purchase.matchAll(/\b(?:(\d{1,2})[./](\d{1,2})[./](\d{4})|\d{4}-\d\d-\d\d)\b/g)];
+  const dates = [
+    ...purchase.matchAll(
+      /\b(?:(\d{1,2})[./](\d{1,2})[./](\d{4})|\d{4}-\d\d-\d\d)\b/g,
+    ),
+  ];
   const supplied = dates[0];
   const date = supplied?.[3]
-    ? [supplied[3], supplied[2].padStart(2,"0"), supplied[1].padStart(2,"0")].join("-")
+    ? [
+        supplied[3],
+        supplied[2].padStart(2, "0"),
+        supplied[1].padStart(2, "0"),
+      ].join("-")
     : supplied?.[0] || day;
   const forGrouping = s.replace(/\b\d{1,2}[./]\d{1,2}[./]\d{4}\b/g, "DATE");
-  const genericCard = /^\s*karticom\s+(?:br(?:oj)?\.?\s*)?(?:[*•x]{2,} *)?\d{4}[ ,]+iznos\b/i.test(purchase);
-  const unsafeCard = cardText && !!labeled && (!genericCard || !tail || /^[+−-]|\b(?:akcija|popust|ponuda|mogu[ćc]e|probna|test|promo|ako|primer|planirano|potro[šs]i)\b/i.test(purchase));
+  const genericCard =
+    /^\s*karticom\s+(?:br(?:oj)?\.?\s*)?(?:[*•x]{2,} *)?\d{4}[ ,]+iznos\b/i.test(
+      purchase,
+    );
+  const unsafeCard =
+    cardText &&
+    !!labeled &&
+    (!genericCard ||
+      !tail ||
+      /^[+−-]|\b(?:akcija|popust|ponuda|mogu[ćc]e|probna|test|promo|ako|primer|planirano|potro[šs]i)\b/i.test(
+        purchase,
+      ));
 
   const risk =
-    dates.length > 1 || unsafeCard ||
+    dates.length > 1 ||
+    unsafeCard ||
     endings.length > 1 ||
     (labeledAmount !== undefined && value !== labeledAmount) ||
     /\b(?:provizija|naknada|fee|otp|kod|pin|lozinka|password|code|rezervacija|pokusaj|upit|možete|mozete|isplata|potvrdi)\b|https?:|\d{12,}/i.test(
