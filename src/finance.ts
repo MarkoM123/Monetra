@@ -128,6 +128,7 @@ export function generate(d: Data, now = today()) {
   let count = 0;
   const ratesByDate = new Map(d.rateHistory.map(x => [x.date, x]));
   for (const r of d.rules) {
+    if (r.subscription) continue; // Tracking never writes a transaction.
     while (r.active && r.next && r.next <= now && (!r.end || r.next <= r.end)) {
       if (++count > 50000)
         throw Error("Previše ponavljanja / Too many occurrences");
