@@ -20,92 +20,8 @@ export function layout(d: Data) {
   const order = d.settings.homeOrder || [];
   return [...new Set([...order, ...sections])];
 }
-export function owner(d: Data, t: Tx | Rule) {
-  return (
-    t.member ?? d.accounts.find((a) => a.id === t.account)?.member ?? "shared"
-  );
-}
-export function recurring(d: Data, now = today()) {
-  const active = new Set(
-    d.accounts.filter((a) => !a.archived).map((a) => a.id),
-  );
-  const key = (t: Tx | Rule) =>
-    JSON.stringify([
-      owner(d, t),
-      t.account,
-      t.currency,
-      merchantKey(t.description),
-    ]);
-  const known = new Set(d.rules.filter((r) => r.type === "out").map(key));
-  const groups = new Map<string, Tx[]>();
-  const start = shift(now.slice(0, 7), -3) + "-01";
-  for (const t of d.transactions) {
-    if (
-      t.type !== "out" ||
-      t.auto ||
-      !t.account ||
-      !active.has(t.account) ||
-      t.date < start ||
-      t.date > now ||
-      merchantKey(t.description).length < 3
-    )
-      continue;
-    const k = key(t);
-    if (known.has(k)) continue;
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k)!.push(t);
-  }
-  const found: Rule[] = [];
-  for (const group of groups.values()) {
-    if (group.length < 3) continue;
-    const [a, b, c] = group.sort((a, b) => b.date.localeCompare(a.date));
-    const month = a.date.slice(0, 7);
-    if (
-      group.some(
-        (t, i) => i > 0 && t.date.slice(0, 7) === group[i - 1].date.slice(0, 7),
-      )
-    )
-      continue;
-    if (
-      b.date.slice(0, 7) !== shift(month, -1) ||
-      c.date.slice(0, 7) !== shift(month, -2) ||
-      a.amount !== b.amount ||
-      a.amount !== c.amount
-    )
-      continue;
-    const day = Math.max(...[a, b, c].map((t) => Number(t.date.slice(-2))));
-    if (
-      [a, b, c].some(
-        (t) => Math.abs(days(t.date, at(t.date.slice(0, 7), day))) > 3,
-      )
-    )
-      continue;
-    const next = at(shift(month, 1), day);
-    if (next <= now) continue;
-    found.push({
-      id: a.id,
-      account: a.account,
-      member: a.member,
-      cardId: a.cardId,
-      type: "out",
-      amount: a.amount,
-      currency: a.currency,
-      category: a.category,
-      description: a.description,
-      notes: "",
-      tags: "",
-      method: a.method,
-      start: next,
-      next,
-      end: "",
-      active: true,
-      step: 1,
-      unit: "month",
-      last: "",
-    });
-  }
-  return found.sort((a, b) => a.next.localeCompare(b.next));
-}
+export { owner, recurring } from "./subscriptions";
+import { projectedRules } from "./subscriptions";
 export function obligations(
   d: Data,
   now = today(),
@@ -115,7 +31,7 @@ export function obligations(
     d.transactions.filter((t) => t.auto).map((t) => t.auto + "|" + t.date),
   );
   const entries: { date: string; rule: Rule; value: number }[] = [];
-  for (const r of d.rules) {
+  for (const r of projectedRules(d,now)) {
     if (!r.active || r.type !== "out" || !r.next) continue;
     for (
       let day = r.next;

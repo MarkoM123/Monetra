@@ -467,7 +467,7 @@ export function Rules() {
         )}
       </p>
       <Suggestions empty />
-      {d.rules.map((r) => {
+      {d.rules.filter(r=>!r.subscription).map((r) => {
         const expired = !r.next || (r.end && r.next > r.end);
         return (
           <section key={r.id} id={"notice-" + r.id} tabIndex={-1}>

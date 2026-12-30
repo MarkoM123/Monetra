@@ -1,3 +1,4 @@
+import { projectedRules } from "./subscriptions";
 import { Support, diagnosticText, buildLabel } from "./Support";
 import { latestCheck, undoCorrection } from "./reconcile";
 import { analysisRange, monthEnd, type RangeKind } from "./analysisRange";
@@ -69,12 +70,12 @@ const over = (d: Data, m: string) =>
       b.month === m && spent(d, rows(d, m), b.category, b.currency) > b.amount,
   );
 const due = (d: Data) =>
-  d.rules.filter(
+  projectedRules(d).filter(
     (r) =>
       r.active &&
       r.type === "out" &&
-      days(today(), r.next) >= 0 &&
-      days(today(), r.next) <= 7,
+      (r.previous !== undefined || (days(today(), r.next) >= 0 &&
+      days(today(), r.next) <= 7)),
   );
 export function count(d: Data, m: string) {
   return (
@@ -400,7 +401,7 @@ function Alerts() {
       ))}
       {due(d).map((r) => (
         <button key={r.id} className="notice" onClick={() => go("rules")}>
-          {date(r.next)} · {r.description} · {money(r.amount, r.currency)}
+          {r.previous !== undefined && l("Promena iznosa · ", "Price change · ")}{date(r.next)} · {r.description} · {money(r.amount, r.currency)}
         </button>
       ))}
       {full && !hide && !status().smsOn && (
@@ -532,7 +533,7 @@ function Profile() {
     ["backup", "Kopije, vraćanje i izvoz", "Backup, restore and export"],
     ["budgets", "Budžeti", "Budgets"],
     ["goals", "Ciljevi", "Goals"],
-    ["rules", "Ponavljajuće transakcije", "Schedules"],
+    ["rules", "Pretplate i ponavljajuće transakcije", "Subscriptions and schedules"],
     ["categories", "Kategorije", "Categories"],
   ];
   return (

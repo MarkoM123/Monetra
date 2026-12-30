@@ -113,7 +113,7 @@ test("recurring suggestion requires three consistent months, no side effects or 
   d.rules.push({ ...r, id: uid() });
   assert.equal(recurring(d, "2026-04-01").length, 0);
   d.rules = [];
-  d.transactions[1].amount++;
+  d.transactions[1].amount *= 4;
   assert.equal(recurring(d, "2026-04-01").length, 0);
   d.transactions.pop();
   assert.equal(recurring(d, "2026-04-01").length, 0);

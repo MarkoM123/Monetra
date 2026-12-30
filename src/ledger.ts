@@ -1,3 +1,4 @@
+import { projectedRules } from "./subscriptions";
 import {
   initial,
   legacySchema,
@@ -367,7 +368,7 @@ export function report(d: Data, m: string, now = today()) {
     }));
   const breakdown = (key: "frequency" | "necessity", v: string) =>
     sum(values.filter((a) => a.kind[key] === v).map((a) => a.value));
-  const upcoming = d.rules
+  const upcoming = projectedRules(d,now)
     .filter((r) => r.active && r.type === "out")
     .flatMap((r) => {
       const list: { rule: Rule; date: string; value: number }[] = [];

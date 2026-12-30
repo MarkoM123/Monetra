@@ -153,6 +153,7 @@ const tx = z.strictObject({
   fx: fxSchema.optional(),
 });
 const rule = z.strictObject({
+  subscription: z.enum(["tracking","paused","cancelled","declined"]).optional(),
   ...item,
   start: date,
   end: date.or(z.literal("")),
@@ -394,6 +395,8 @@ export const schema = baseSchema.superRefine((d, c) => {
       fail();
   for (const r of d.rules)
     if (
+      (r.subscription && (r.type!=="out" || !r.account || r.active !== (r.subscription==="tracking") ||
+        !(r.unit==="month" ? [1,3].includes(r.step) : (r.unit==="week" || r.unit==="year") && r.step===1))) ||
       (r.end && r.end < r.start) ||
       (r.next && (r.next < r.start || r.next <= r.last))
     )

@@ -1,3 +1,4 @@
+import { projectedRules } from "./subscriptions";
 import type { Data, Tx } from "./model";
 import { days, spent, rows, today, at, shift, period } from "./finance";
 import { overview } from "./overview";
@@ -138,7 +139,7 @@ export function notices(
         focus: b.id,
       });
   }
-  for (const r of d.rules)
+  for (const r of projectedRules(d))
     if (
       r.active &&
       r.type === "out" &&
