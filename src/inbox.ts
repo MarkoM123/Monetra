@@ -246,6 +246,8 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   );
   const mapping =
     links.length &&
+    new Set(links.map((m) => (m.source.startsWith("sms:") ? "sms" : "push")))
+      .size === links.length &&
     new Set(links.map((m) => m.account)).size === 1 &&
     !incompatibleCard(d, links[0].last, links[0].account)
       ? links[0]
@@ -292,7 +294,9 @@ export function ingest(d: Data, r: Raw, statementAccount?: string) {
   if (
     !statementAccount &&
     ["card", "completed"].includes(e.type) &&
-    ((/raspolo[žz]iv|\bstanje\b|\bbalance\b/i.test(r.text) && !e.available) ||
+    ((bank &&
+      /raspolo[žz]iv|\bstanje\b|\bbalance\b/i.test(r.text) &&
+      !e.available) ||
       /\b(?:ponuda|akcija|popust|nagrad\w*|bonus|promo\w*|primer|testna|probna|potvrdi|sumnjiv\w*|cashback|offer|reward|discount|preporuk\w*)\b/i.test(
         r.text,
       ))
