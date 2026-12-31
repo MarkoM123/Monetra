@@ -1,4 +1,4 @@
-import type { AnalysisRange } from "./analysisRange";
+import { comparison, dailyExpense, type AnalysisRange } from "./analysisRange";
 import { completeConversion, missingRates, nbsLabel } from "./rates";
 import { printReport } from "./platform";
 import { Intelligence } from "./wealth";
@@ -36,8 +36,8 @@ function MissingConversions({ entries }: { entries: Tx[] }) {
       </h2>
       <p>
         {l(
-          "Za potpune zbirove dopuni kurs za dan transakcije. Prikazan je sačuvan kurs za taj datum ako postoji. Potvrda menja samo prazna polja izabrane stavke.",
-          "Fill in the rate for the transaction date to complete totals. A saved rate for that day is suggested if available. Only missing fields on the selected entry will change.",
+          "Rezultati su nepotpuni. Za potpune zbirove dopuni kurs za dan transakcije. Prikazan je sačuvan kurs za taj datum ako postoji. Potvrda menja samo prazna polja izabrane stavke.",
+          "Incomplete results. Fill in the rate for the transaction date to complete totals. A saved rate for that day is suggested if available. Only missing fields on the selected entry will change.",
         )}
       </p>
       {entries.slice(0, limit).map((t) => {
@@ -136,6 +136,10 @@ export function Dashboard({
       ),
     [s, ts],
   );
+  const prior = useMemo(() => comparison(d, range), [d, range]);
+  const prev = prior && !prior.incomplete ? prior : null;
+  const [average, setAverage] = useState(false);
+  const [all, expand] = useState(false);
   if (gaps.length) return <MissingConversions entries={gaps} />;
   const { income, expense, rate, net } = totals(s, ts),
     groups = aggregate(d, ts);
@@ -143,7 +147,29 @@ export function Dashboard({
     used = b ? (spent(d, ts, null, b.currency) / b.amount) * 100 : null;
   const start = from;
   const out = ts.filter((t) => t.type === "out");
-  const largest = out.sort((a, b) => convert(s, b) - convert(s, a))[0];
+  const largest = [...out]
+    .sort((a, b) => convert(s, b) - convert(s, a))
+    .slice(0, 5);
+  const entries = ts.filter((t) => t.type !== "move");
+  const delta = (a: number, b: number) =>
+    (a > b ? "+" : "") +
+    money(a - b) +
+    (b > 0 ? " · " + pct((100 * (a - b)) / b) : "");
+  const changes = groups.map((g) => ({
+    ...g,
+    before: prev?.categories.get(g.cat.id)?.value || 0,
+  }));
+  const highlight = changes
+    .filter(
+      (g) =>
+        g.before > 0 &&
+        g.count >= 2 &&
+        (prev?.categories.get(g.cat.id)?.count || 0) >= 2 &&
+        Math.abs(g.value - g.before) / g.before >= 0.0005,
+    )
+    .sort(
+      (a, b) => Math.abs(b.value - b.before) - Math.abs(a.value - a.before),
+    )[0];
   function peak(week: boolean) {
     const map = new Map<string, number>();
     for (const t of out) {
@@ -192,13 +218,119 @@ export function Dashboard({
               </button>
             ))}
           </div>
+          <details
+            data-net
+            onToggle={(e) => {
+              if (e.currentTarget.open) showFlow("net");
+              else showFlow((x) => (x === "net" ? "" : x));
+            }}
+            open={flow === "net"}
+          >
+            <summary>
+              {l(
+                "Obračun neto toka i štednje",
+                "Net flow and savings calculation",
+              )}
+            </summary>
+            <small>
+              {l(
+                "Prihodi − rashodi. Stopa štednje je neto tok podeljen prihodima.",
+                "Income − expenses. Savings rate is net flow divided by income.",
+              )}
+            </small>
+            {flow === "net" && <Activity list={entries} />}
+          </details>
           {income > 0 && (
             <Line a={l("Stopa štednje", "Savings rate")} b={pct(rate)} />
           )}
-          {flow && (
+          {flow && flow !== "net" && (
             <Activity key={flow} list={ts.filter((t) => t.type === flow)} />
           )}
         </section>
+        {entries.length > 0 && (
+          <section data-summary>
+            <h2>{l("Pregled perioda", "Period overview")}</h2>
+            <details onToggle={(e) => setAverage(e.currentTarget.open)}>
+              <summary>
+                {l("Dnevni prosek rashoda", "Average daily spending")} ·{" "}
+                {money(dailyExpense(expense, range))}
+              </summary>
+              <small>
+                {money(expense)} ÷ {days(from, to) + 1}{" "}
+                {l("kalendarskih dana", "calendar days")}
+              </small>
+              {average && <Activity list={out} />}
+            </details>
+            {prior?.incomplete && (
+              <p>
+                {l(
+                  "Poređenje nije dostupno. Prethodnom periodu nedostaje kurs.",
+                  "Comparison unavailable. Missing historical rate in the prior period.",
+                )}
+              </p>
+            )}
+            {prev && range.previous && (
+              <>
+                <h3>
+                  {l("Promena u odnosu na", "Change compared with")}{" "}
+                  {date(range.previous.from)} – {date(range.previous.to)}
+                </h3>
+                {(["income", "expense", "net"] as const).map((key, i) => (
+                  <details key={key}>
+                    <summary>
+                      {
+                        [
+                          l("Prihodi", "Income"),
+                          l("Rashodi", "Expenses"),
+                          l("Neto tok", "Net flow"),
+                        ][i]
+                      }{" "}
+                      · {delta([income, expense, net][i], prev.amounts[key])}
+                    </summary>
+                    <small>
+                      {l("Prethodno", "Previous")} · {money(prev.amounts[key])}
+                    </small>
+                    <Activity
+                      list={prev.list.filter(
+                        (t) => i === 2 || t.type === (i ? "out" : "in"),
+                      )}
+                    />
+                  </details>
+                ))}
+                {highlight && (
+                  <p>
+                    {highlight.cat.name} · {l("Potrošnja je ", "Spending ")}
+                    {highlight.value > highlight.before
+                      ? l("porasla za ", "increased by ")
+                      : l("opala za ", "decreased by ")}
+                    {pct(
+                      (100 * Math.abs(highlight.value - highlight.before)) /
+                        highlight.before,
+                    )}
+                  </p>
+                )}
+              </>
+            )}
+            {largest.length > 0 && (
+              <details>
+                <summary>
+                  {l(
+                    "Najveći pojedinačni rashodi",
+                    "Largest individual expenses",
+                  )}
+                </summary>
+                {largest.map((t) => (
+                  <div key={t.id}>
+                    <small>
+                      {date(t.date)} · {money(convert(s, t))}
+                    </small>
+                    <Transactions list={[t]} />
+                  </div>
+                ))}
+              </details>
+            )}
+          </section>
+        )}
         {range.kind === "1" && !filtered && b && (
           <section>
             <header>
@@ -249,15 +381,29 @@ export function Dashboard({
                             expense) *
                           100
                         }
-                        onClick={() =>
-                          choose(category === g.cat.id ? "" : g.cat.id)
-                        }
+                        onClick={() => {
+                          expand(true);
+                          choose(category === g.cat.id ? "" : g.cat.id);
+                        }}
                       />
                     ))}
                 </svg>
               </div>
             )}
-            {groups.map((g) => (
+            {groups.length > 5 && !all && (
+              <small>
+                {l("Pet najvećih kategorija", "Top five categories")}
+              </small>
+            )}
+            {prev && (
+              <small>
+                {l(
+                  "Promene prema prethodnom periodu",
+                  "Changes vs prior period",
+                )}
+              </small>
+            )}
+            {changes.slice(0, all ? undefined : 5).map((g) => (
               <button
                 key={g.cat.id}
                 className="item"
@@ -269,11 +415,48 @@ export function Dashboard({
                 <strong>
                   {money(g.value)}
                   <small>
+                    {prev && (
+                      <>
+                        {delta(g.value, g.before)}
+                        <br />
+                      </>
+                    )}
                     {pct(expense ? (100 * g.value) / expense : null)}
                   </small>
                 </strong>
               </button>
             ))}
+            {groups.length > 5 && (
+              <button onClick={() => expand(!all)}>
+                {all
+                  ? l("Prvih pet", "Top five")
+                  : l("Sve kategorije", "All categories")}
+              </button>
+            )}
+            {prev &&
+              [...prev.categories.values()]
+                .filter((g) => !groups.some((x) => x.cat.id === g.cat.id))
+                .map((g) => (
+                  <details key={g.cat.id}>
+                    <summary>
+                      {g.cat.name} · {delta(0, g.value)}
+                    </summary>
+                    <Activity
+                      list={prev.list.filter((t) => matches(d, t, g.cat.id))}
+                    />
+                  </details>
+                ))}
+            {category && prev && prev.categories.has(category) && (
+              <details key={category + "prior"}>
+                <summary>
+                  {l("Prethodno", "Previous")} ·{" "}
+                  {money(prev.categories.get(category)!.value)}
+                </summary>
+                <Activity
+                  list={prev.list.filter((t) => matches(d, t, category))}
+                />
+              </details>
+            )}
             {category && (
               <Activity
                 key={category}
@@ -309,14 +492,6 @@ export function Dashboard({
             )}
             {range.kind !== "1" && (
               <>
-                <Line
-                  a={l("Najveći rashod", "Largest expense")}
-                  b={
-                    largest
-                      ? date(largest.date) + " · " + money(convert(s, largest))
-                      : "—"
-                  }
-                />
                 <Line a={l("Najskuplji dan", "Peak day")} b={peak(false)} />
                 <Line
                   a={l(

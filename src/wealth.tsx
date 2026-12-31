@@ -573,10 +573,10 @@ export function Intelligence() {
   return (
     <section>
       <h2>{l("Finansijski pregled", "Financial intelligence")}</h2>
-      {sufficient(currentRows(d, m)) && Number.isFinite(r.forecastExpense) ? (
+      {sufficient(currentRows(d, m)) && Number.isFinite(r.forecastExpense) && Number.isFinite(r.forecastSavings) ? (
         <>
           <Line
-            a={l("Procena rashoda", "Estimated expenses")}
+            a={l("Projekcija rashoda do kraja meseca", "Projected month-end expenses")}
             b={money(r.forecastExpense)}
           />
           <Line

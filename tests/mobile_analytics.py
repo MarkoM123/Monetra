@@ -39,6 +39,10 @@ with sync_playwright() as p:
     add("in", "1000", "2024-02-29", "Income test")
     add("out", "600", "2024-02-29", "Purchase test")
     add("out", "50", "2024-03-01", "Outside")
+    if os.getenv("UPGRADE_SITE"):
+        os.replace("fresh", "site")
+        t.route("**/*", lambda route: route.continue_())
+        t.reload()
     t.locator("nav button").nth(3).click()
     selector = t.locator("[name=analysisPeriod]")
     expect(selector).to_have_count(1)
@@ -46,6 +50,11 @@ with sync_playwright() as p:
     selector.select_option("day")
     t.fill("[name=analysisAnchor]", "2024-02-29")
     expect(t.locator(".hero h1")).to_contain_text("400")
+    t.locator("[data-net] summary").click()
+    expect(t.locator("[data-net] .item")).to_have_count(2)
+    expect(t.locator("[data-net]")).not_to_contain_text("Outside")
+    t.locator("[data-net] summary").click()
+    expect(t.locator("[data-summary] summary").first).to_contain_text("600")
     expect(t.locator(".dayplot button")).to_have_count(1)
     t.locator(".dayplot button").click()
     detail = t.locator("section").filter(has=t.locator(".dayplot")).last
@@ -63,6 +72,10 @@ with sync_playwright() as p:
     t.fill("[name=from]", "2024-02-29")
     t.fill("[name=to]", "2024-03-01")
     expect(t.locator(".hero h1")).to_contain_text("350")
+    average = t.locator("[data-summary] summary").first
+    expect(average).to_contain_text("325")
+    average.click()
+    expect(t.locator("[data-summary] .chartEntries .item")).to_have_count(2)
     expect(t.locator(".bars button")).to_have_count(2)
     t.fill("[name=from]", "2024-03-02")
     expect(t.locator(".hero")).to_have_count(0)
