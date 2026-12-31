@@ -23,7 +23,7 @@ on:
         description: 'Unique increasing Play versionCode (>=10001); never reuse a published code'
         required: true
         type: string
-        default: '10019'
+        default: '10020'
 
 permissions:
   contents: read

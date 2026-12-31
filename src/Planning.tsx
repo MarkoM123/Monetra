@@ -8,7 +8,7 @@ import {
   breakdown,
   type Block,
 } from "./planning";
-import { useApp, Line, Transactions, pct, decimal } from "./ui";
+import { useApp, Line, Transactions, decimal } from "./ui";
 import { parseMoney, today, days } from "./finance";
 import {
   projectedRules,
@@ -626,17 +626,14 @@ export function Insights({ range }: { range: AnalysisRange }) {
   const [by, group] = useState("merchant");
   const [limit, more] = useState(12);
   const { from, to } = range;
-  const cycle = range.kind === "cycle";
+
   const result = useMemo(() => breakdown(d, from, to, by), [d, from, to, by]);
-  const previous = useMemo(() => range.previous
-    ? breakdown(d, range.previous.from, range.previous.to, by)
-    : null, [d, range.previous, by]);
   if (!result.data.length || !Number.isFinite(result.net)) return null;
   const peak = result.data.reduce((v, x) => Math.max(v, x.value), 1);
   return (
     <details className="explore">
       <summary>
-        {l("Poređenje perioda i potrošnja", "Compare periods and spending")}
+        {l("Potrošnja po grupama", "Spending by group")}
       </summary>
         <select
           aria-label={l("Grupisanje", "Group by")}
@@ -660,21 +657,6 @@ export function Insights({ range }: { range: AnalysisRange }) {
             </option>
           ))}
         </select>
-              {previous &&
-                previous.expense > 0 &&
-                Number.isFinite(previous.expense) && (
-                  <Line
-                    a={cycle ? l("Promena prema prethodnom ciklusu plate", "Change vs prior pay cycle") :
-                      l(
-                        "Promena rashoda prema prethodnih ",
-                        "Expense change vs prior ",
-                      ) +
-                      (days(from, to) + 1) +
-                      l(" dana", " days")
-                    }
-                    b={pct(100 * (result.expense / previous.expense - 1))}
-                  />
-                )}
               {result.data.slice(0, limit).map((x) => (
                 <details key={by + ":" + x.id}>
                   <summary>
