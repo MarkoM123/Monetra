@@ -182,7 +182,10 @@ const budget = z.strictObject({
   currency,
 });
 export const sections = [
+  "alerts",
   "balance",
+  "flow",
+  "quick",
   "budget",
   "accounts",
   "recent",

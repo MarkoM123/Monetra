@@ -18,7 +18,25 @@ import { sections } from "./model";
 export type Block = (typeof sections)[number];
 export function layout(d: Data) {
   const order = d.settings.homeOrder || [];
-  return [...new Set([...order, ...sections])];
+  const result = [...new Set([...order, ...sections])];
+  // Older layouts always displayed alerts first and cash flow inside balance.
+  if (!order.includes("alerts")) {
+    result.splice(result.indexOf("alerts"), 1);
+    result.unshift("alerts");
+  }
+  if (!order.includes("flow")) {
+    result.splice(result.indexOf("flow"), 1);
+    result.splice(result.indexOf("balance") + 1, 0, "flow");
+  }
+  return result;
+}
+export function hiddenBlocks(d: Data): Block[] {
+  const hidden = new Set<Block>(d.settings.homeHidden ?? ["upcoming", "payday", "subscriptions"]);
+  // Before the inline shortcuts existed, only the global + menu was visible.
+  if (!d.settings.homeOrder?.includes("quick")) hidden.add("quick");
+  if (!d.settings.homeOrder?.includes("quick") && !d.settings.portfolioWidget)
+    hidden.add("portfolio");
+  return [...hidden];
 }
 export { owner, recurring } from "./subscriptions";
 import { projectedRules } from "./subscriptions";

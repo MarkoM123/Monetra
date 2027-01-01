@@ -159,11 +159,11 @@ test("runway applies the tighter cap without subtracting the same bill twice", (
 });
 test("old layout defaults, restored ordering and new settings round trip", () => {
   const { d } = fixture();
-  assert.equal(layout(d)[0], "balance");
+  assert.deepEqual(layout(d).slice(0,3), ["alerts", "balance", "flow"]);
   d.settings.homeOrder = ["recent", "accounts"];
   d.settings.homeHidden = ["daily"];
   const copy = schema.parse(JSON.parse(JSON.stringify(d)));
-  assert.equal(layout(copy)[0], "recent");
+  assert.deepEqual(layout(copy).slice(0,5), ["alerts", "recent", "accounts", "balance", "flow"]);
   assert.deepEqual(copy.settings.homeHidden, ["daily"]);
 });
 

@@ -6,7 +6,7 @@ import { PeriodPicker } from "./PeriodPicker";
 import { CashTrend } from "./CashTrend";
 import { MonthlyReview } from "./MonthlyReview";
 import { Household } from "./Household";
-import { owner } from "./planning";
+import { owner, hiddenBlocks } from "./planning";
 import { Arrange, Blocks, Insights } from "./Planning";
 import {
   Landmark,
@@ -510,7 +510,7 @@ function UserGuide() {
 }
 function Profile() {
   const [pendingWidget, setPendingWidget] = useState<boolean | null>(null);
-  const { go, l, save, s } = useApp();
+  const { go, l, save, s, d } = useApp();
   const entries = [
     ["setup", "Vođeno podešavanje", "Guided setup"],
     ["accounts", "Računi i gotovina", "Accounts and cash"],
@@ -670,13 +670,17 @@ function Profile() {
                 <input
                   type="checkbox"
                   name="portfolioWidget"
-                  checked={pendingWidget ?? !!s.portfolioWidget}
+                  checked={pendingWidget ?? !hiddenBlocks(d).includes("portfolio")}
                   disabled={pendingWidget !== null}
                   onChange={(e) => {
                     const value = e.target.checked;
                     setPendingWidget(value);
                     void save((data) => {
                       data.settings.portfolioWidget = value;
+                      if (data.settings.homeOrder?.includes("quick")) {
+                        const hidden = hiddenBlocks(data).filter(k => k !== "portfolio");
+                        data.settings.homeHidden = value ? hidden : [...hidden, "portfolio"];
+                      }
                     }).finally(() => setPendingWidget(null));
                   }}
                 />
@@ -725,6 +729,33 @@ function Profile() {
     </div>
   );
 }
+export function QuickActions({ close }: { close?: () => void }) {
+  const { l, open, d } = useApp();
+  return (["out", "in", "move"] as const).map((initial, i) => (
+    <button
+      key={initial}
+      className={i === 0 ? "primary" : ""}
+      data-add={close ? initial : undefined}
+      onClick={() => {
+        close?.();
+        open({
+          kind: "tx",
+          initial,
+          account:
+            initial === "out" && localStorage.cashFirst === "1"
+              ? d.accounts.find((a) => !a.archived && a.type === "cash")
+                  ?.id
+              : undefined,
+        });
+      }}
+    >
+      {l(
+        ["Dodaj trošak", "Dodaj prihod", "Prenos novca"][i],
+        ["Add expense", "Add income", "Transfer"][i],
+      )}
+    </button>
+  ));
+}
 function Home() {
   const { d, m, money, go, l, save, s } = useApp();
   const flow = totals(
@@ -769,10 +800,10 @@ function Home() {
       if (!byDay.has(t.date)) byDay.set(t.date, []);
       byDay.get(t.date)!.push(t);
     }
-  const investments = s.portfolioWidget ? portfolio(d) : null;
+  const investments = hiddenBlocks(d).includes("portfolio") ? null : portfolio(d);
   return (
     <>
-      <Alerts />
+      <Arrange home />
       {offer && (
         <section>
           <h2>{l("Zaštiti svoje finansije", "Protect your finances")}</h2>
@@ -802,11 +833,18 @@ function Home() {
       )}
       <Blocks>
         {{
+          alerts: <Alerts />,
+          quick: (
+            <section>
+              <h2>{l("Brze akcije", "Quick actions")}</h2>
+              <QuickActions />
+            </section>
+          ),
           upcoming: null,
           payday: null,
           subscriptions: null,
           balance: (
-            <section className="hero compact">
+            <>
               <details>
                 <summary>
                   <small>
@@ -827,6 +865,15 @@ function Home() {
                   <Line a={l("Neto imovina", "Net worth")} b={money(worth)} />
                 )}
               </details>
+              {!Number.isFinite(cash) && (
+                <button onClick={() => go("settings", {focus: "rates"})}>
+                  {l("Nedostaje kurs", "Missing exchange rate")}
+                </button>
+              )}
+            </>
+          ),
+          flow: (
+            <>
               <small>
                 {l("Rezultat za", "Result for")}{" "}
                 {new Intl.DateTimeFormat(l("sr-Latn-RS", "en"), {
@@ -834,11 +881,6 @@ function Home() {
                   year: "numeric",
                 }).format(new Date(m + "-01T12:00"))}
               </small>
-              {!Number.isFinite(cash) && (
-                <button onClick={() => go("settings", {focus: "rates"})}>
-                  {l("Nedostaje kurs", "Missing exchange rate")}
-                </button>
-              )}
               <div className="pair">
                 {(["in", "out"] as const).map((t) => (
                   <button
@@ -859,7 +901,7 @@ function Home() {
                 a={l("Mesečni rezultat", "Monthly result")}
                 b={money(flow.net)}
               />
-            </section>
+            </>
           ),
           budget: b ? (
             <section>
