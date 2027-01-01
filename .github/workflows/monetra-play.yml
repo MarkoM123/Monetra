@@ -101,7 +101,7 @@ jobs:
           node --import tsx tools/make-play-demo.mts "$RUNNER_TEMP/monetra-demo.json"
           TEST_URL=http://127.0.0.1:4175/Monetra/ PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" DEMO_BACKUP="$RUNNER_TEMP/monetra-demo.json" python tests/play_store_previews.py
           rm -f "$RUNNER_TEMP/monetra-demo.json"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: Monetra-Play-listing-previews-not-for-submission
           path: ${{ runner.temp }}/play-store-previews/
@@ -130,18 +130,18 @@ jobs:
             fi
           fi
           rm -f out-play/Monetra.aab
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: github.event_name == 'pull_request'
         with:
           name: Monetra-Core-QA-disposable-signature
           path: core-qa/
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: play-qa-evidence-not-for-release
           path: out-play/
           if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: play-verified-web-assets
           path: dist/
@@ -213,7 +213,7 @@ jobs:
           done
           cp out-play/{Monetra.aab.sha256,Monetra.apk.sha256,upload-certificate.txt,apk-verification.txt,qa-badging.txt,manifest.xml} private-delivery/
           printf '%s\n' "$GITHUB_SHA" "$VERSION_CODE" "$VERSION_NAME" "$(date -u +%FT%TZ)" > private-delivery/provenance.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: Monetra-Full-Play-signed-candidate
           path: private-delivery/
