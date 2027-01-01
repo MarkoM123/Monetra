@@ -2,6 +2,7 @@ import type { AnalysisRange } from "./analysisRange";
 import { useMemo, useState } from "react";
 import {
   layout,
+  hiddenBlocks,
   recurring,
   obligations,
   runway,
@@ -17,19 +18,23 @@ import {
   type Projection,
 } from "./subscriptions";
 import { uid, validDate, type Rule } from "./model";
-const defaultHidden: Block[] = ["upcoming", "payday", "subscriptions"];
-export function Arrange() {
+export function Arrange({ home = false }: { home?: boolean }) {
   const { l, d, s, save } = useApp();
+  const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<{
     key: Block;
     checked: boolean;
   } | null>(null);
   const order = layout(d),
-    hidden = s.homeHidden || defaultHidden;
+    hidden = hiddenBlocks(d);
+  const busy = saving || !!pending;
   const titles: Record<Block, string> = {
-    balance: l("Stanje", "Balance"),
+    alerts: l("Finansijska upozorenja", "Financial alerts"),
+    balance: l("Ukupno stanje", "Total balance"),
+    flow: l("Prihodi i rashodi", "Income and expenses"),
+    quick: l("Brze akcije", "Quick actions"),
     budget: l("Budžet", "Budget"),
-    accounts: l("Računi", "Accounts"),
+    accounts: l("Moji računi", "My accounts"),
     recent: l("Poslednje transakcije", "Latest activity"),
     daily: l("Potrošnja po danima", "Daily spending"),
     upcoming: l("Predstojeće obaveze", "Upcoming bills"),
@@ -38,31 +43,27 @@ export function Arrange() {
     portfolio: "Portfolio",
   };
   return (
-    <details className="arrange">
-      <summary>{l("Prilagodi početnu", "Customize home")}</summary>
+    <details className={home ? "arrange explore" : "arrange"}>
+      <summary>{l("Uredi početni ekran", "Edit home screen")}</summary>
       {order.map((key, i) => (
         <div key={key} data-block={key}>
           <label>
             <input
               type="checkbox"
-              disabled={!!pending || key === "balance"}
+              disabled={busy}
               checked={
                 pending?.key === key
                   ? pending.checked
-                  : key === "portfolio"
-                    ? !!s.portfolioWidget
-                    : !hidden.includes(key)
+                  : !hidden.includes(key)
               }
               onChange={(e) => {
                 const checked = e.target.checked;
                 setPending({ key, checked });
                 void save((data) => {
-                  if (key === "portfolio")
-                    data.settings.portfolioWidget = checked;
-                  else
-                    data.settings.homeHidden = checked
-                      ? hidden.filter((x) => x !== key)
-                      : [...hidden, key];
+                  data.settings.homeOrder = order;
+                  data.settings.homeHidden = checked
+                    ? hidden.filter((x) => x !== key)
+                    : [...hidden, key];
                 }).finally(() => setPending(null));
               }}
             />
@@ -71,16 +72,18 @@ export function Arrange() {
           {[-1, 1].map((n) => (
             <button
               key={n}
-              disabled={!order[i + n]}
+              disabled={busy || !order[i + n]}
               aria-label={
                 titles[key] + (n < 0 ? l(" gore", " up") : l(" dole", " down"))
               }
               onClick={() => {
                 const next = order.slice();
                 next.splice(i + n, 0, ...next.splice(i, 1));
+                setSaving(true);
                 void save((data) => {
                   data.settings.homeOrder = next;
-                });
+                  data.settings.homeHidden = hidden;
+                }).finally(() => setSaving(false));
               }}
             >
               {n < 0 ? "↑" : "↓"}
@@ -89,16 +92,18 @@ export function Arrange() {
         </div>
       ))}
       <button
-        onClick={() =>
-          save((data) => {
+        disabled={busy}
+        onClick={() => {
+          setSaving(true);
+          void save((data) => {
             delete data.settings.homeOrder;
             delete data.settings.homeHidden;
-          })
-        }
+          }).finally(() => setSaving(false));
+        }}
       >
         {l("Vrati početni raspored", "Reset layout")}
       </button>
-      <form
+      {!home && <form
         onSubmit={(e) => {
           e.preventDefault();
           const raw = String(
@@ -134,7 +139,7 @@ export function Arrange() {
           </small>
         )}
         <button>{l("Sačuvaj rezervu", "Save reserve")}</button>
-      </form>
+      </form>}
     </details>
   );
 }
@@ -595,19 +600,22 @@ export function Blocks({
 }: {
   children: Record<Block, React.ReactNode>;
 }) {
-  const { d, s } = useApp();
+  const { d } = useApp();
+  const hidden = hiddenBlocks(d);
+  const visible = layout(d).filter(k => !hidden.includes(k));
+  // Keep the original combined card whenever the two parts are adjacent.
+  const joined = visible.includes("balance") && visible.indexOf("flow") === visible.indexOf("balance") + 1;
   return (
     <>
-      {layout(d)
-        .filter(
-          (k) =>
-            k === "balance" ||
-            k === "portfolio" ||
-            !(s.homeHidden || defaultHidden).includes(k),
-        )
+      {visible.filter(k => k !== "flow" || !joined)
         .map((k) => (
           <div key={k} data-home={k}>
-            {k === "subscriptions" ? (
+            {k === "balance" || k === "flow" ? (
+              <section className="hero compact">
+                {children[k]}
+                {joined && children.flow}
+              </section>
+            ) : k === "subscriptions" ? (
               <Suggestions />
             ) : k === "upcoming" ? (
               <Upcoming />

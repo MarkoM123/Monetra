@@ -23,7 +23,7 @@ on:
         description: 'Unique increasing Play versionCode (>=10001); never reuse a published code'
         required: true
         type: string
-        default: '10020'
+        default: '10021'
 
 permissions:
   contents: read
@@ -96,6 +96,7 @@ jobs:
           TEST_URL=http://127.0.0.1:4175/Monetra/ python tests/mobile_income.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ python tests/mobile_subscriptions.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ python tests/mobile_analytics.py
+          TEST_URL=http://127.0.0.1:4175/Monetra/ python tests/mobile_home.py
           TEST_URL=http://127.0.0.1:4175/Monetra/ CHROME="" python tests/mobile_household.py
           node --import tsx tools/make-play-demo.mts "$RUNNER_TEMP/monetra-demo.json"
           TEST_URL=http://127.0.0.1:4175/Monetra/ PREVIEW_DIR="$RUNNER_TEMP/play-store-previews" DEMO_BACKUP="$RUNNER_TEMP/monetra-demo.json" python tests/play_store_previews.py

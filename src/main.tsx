@@ -30,7 +30,7 @@ import { withHistory } from "./journal";
 import { db, commit } from "./db";
 import { Context, format, type Save, type Editor, type Filter } from "./ui";
 import { Entry, OtherEditor } from "./editors";
-import { Core } from "./Core";
+import { Core, QuickActions } from "./Core";
 import { Budgets, Categories, History, Rules, Goals } from "./pages";
 import { Accounts, Portfolio } from "./wealth";
 import { Preferences } from "./settings";
@@ -442,30 +442,7 @@ function App() {
             <h2>{l("Dodaj", "Add")}</h2>
             <button onClick={() => add(false)}>×</button>
           </header>
-          {(["out", "in", "move"] as const).map((initial, i) => (
-            <button
-              key={initial}
-              className={i === 0 ? "primary" : ""}
-              data-add={initial}
-              onClick={() => {
-                add(false);
-                open({
-                  kind: "tx",
-                  initial,
-                  account:
-                    initial === "out" && localStorage.cashFirst === "1"
-                      ? d.accounts.find((a) => !a.archived && a.type === "cash")
-                          ?.id
-                      : undefined,
-                });
-              }}
-            >
-              {l(
-                ["Dodaj trošak", "Dodaj prihod", "Prenos novca"][i],
-                ["Add expense", "Add income", "Transfer"][i],
-              )}
-            </button>
-          ))}
+          <QuickActions close={() => add(false)} />
         </dialog>
       )}
       {page !== "setup" && (
